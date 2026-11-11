@@ -1687,6 +1687,12 @@ func (s *Server) runStationApp(log func(string, ...any), req DeployRequest, snap
 		return err
 	}
 
+	// The readiness wait can be long. Plan the transition from the current
+	// row so lane settings saved meanwhile are not overwritten.
+	if fresh, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && fresh != nil {
+		state = fresh
+	}
+
 	recreateProxy := !runtime.IsRunning(appBaseContainerName(req.App, req.Env, req.Branch)) || activeSlot == ""
 	if state != nil {
 		prevMode := firstNonEmpty(strings.ToLower(strings.TrimSpace(state.Mode)), "port")

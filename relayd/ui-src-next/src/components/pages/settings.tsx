@@ -304,7 +304,7 @@ export function SettingsPage({
       const payload = toApiPayload(config);
       await saveAppConfig(selectedEnv, payload);
       setNotice({
-        tone: "warn",
+        tone: "ok",
         text: "Saved. The next deploy picks up this config automatically. Use Restart to apply it to the running container now.",
       });
       await onUpdated();

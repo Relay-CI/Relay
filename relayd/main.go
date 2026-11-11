@@ -1357,8 +1357,11 @@ func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if proxyChanged {
 			s.startACMEListener()
-			if err := s.ensureGlobalProxy(); err != nil {
+			if err := s.ensureGlobalProxy(); err != nil && globalProxyConfigApplied(err) {
+				fmt.Fprintf(os.Stderr, "global proxy: %v\n", err)
+			} else if err != nil {
 				_ = s.writeServerConfig(previous)
+				_ = s.ensureGlobalProxy()
 				httpError(w, 500, "failed to refresh global proxy: "+err.Error())
 				return
 			}
@@ -2869,6 +2872,10 @@ func (s *Server) handleDeploys(w http.ResponseWriter, r *http.Request) {
 			httpError(w, 400, "repo_url required for git deploys")
 			return
 		}
+		if err := s.validateDeployPublicHosts(r, req.PublicHost, req.PublicHosts); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
 		if _, ok := s.requireLaneAccess(w, r, req.App, req.Env, "deployer"); !ok {
 			return
 		}
@@ -2978,6 +2985,10 @@ func (s *Server) handleLogsByID(w http.ResponseWriter, r *http.Request) {
 			httpError(w, 404, "not found")
 			return
 		}
+	}
+
+	if _, ok := s.requireLaneAccess(w, r, d.App, d.Env, "viewer"); !ok {
+		return
 	}
 
 	f, err := os.Open(d.LogPath)
@@ -3302,6 +3313,9 @@ func (s *Server) handleRuntimeLogTargets(w http.ResponseWriter, r *http.Request)
 	env := DeployEnv(strings.TrimSpace(r.URL.Query().Get("env")))
 	if app == "" || branch == "" || env == "" {
 		httpError(w, 400, "app, env, and branch are required")
+		return
+	}
+	if _, ok := s.requireLaneAccess(w, r, app, normalizeDeployEnv(string(env)), "viewer"); !ok {
 		return
 	}
 
@@ -4351,6 +4365,10 @@ func (s *Server) handleSyncFinish(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, err.Error())
 		return
 	}
+	if err := s.validateDeployPublicHosts(r, body.PublicHost, nil); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
 
 	// Persist engine preference to app state when provided so that runDeploy
 	// picks it up even if no prior app state exists (first deploy of a new project).
@@ -4855,6 +4873,9 @@ func (s *Server) handleAppStop(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "app, branch, env required")
 		return
 	}
+	if _, ok := s.requireLaneAccess(w, r, req.App, req.Env, "deployer"); !ok {
+		return
+	}
 
 	s.stopDockerAppLane(req.App, req.Env, req.Branch)
 	_ = s.stopStationLane(req.App, req.Env, req.Branch)
@@ -4883,6 +4904,9 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "app, branch, env required")
 		return
 	}
+	if _, ok := s.requireLaneAccess(w, r, req.App, req.Env, "deployer"); !ok {
+		return
+	}
 
 	st, err := s.getAppState(req.App, req.Env, req.Branch)
 	if err != nil || st == nil || st.CurrentImage == "" {
@@ -4953,12 +4977,15 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 			httpError(w, 500, err.Error())
 			return
 		}
-		if current, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && current != nil {
-			st.ActiveSlot = current.ActiveSlot
-			st.StandbySlot = current.StandbySlot
-			st.DrainUntil = current.DrainUntil
-			st.TrafficMode = current.TrafficMode
+	}
+	// The run above already stored the lane's new slot assignment. Continue
+	// from that row: saving the copy read before the run would record the
+	// previous slot as active again and drop anything saved in between.
+	if current, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && current != nil {
+		if engine != EngineDocker {
+			current.HostPort = st.HostPort
 		}
+		st = current
 	}
 	st.Stopped = false
 	s.constrainAppState(st)
@@ -4984,6 +5011,9 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "app, branch, env required")
 		return
 	}
+	if _, ok := s.requireLaneAccess(w, r, req.App, req.Env, "deployer"); !ok {
+		return
+	}
 
 	st, err := s.getAppState(req.App, req.Env, req.Branch)
 	if err != nil || st == nil || st.CurrentImage == "" {
@@ -5054,12 +5084,15 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 			httpError(w, 500, err.Error())
 			return
 		}
-		if current, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && current != nil {
-			st.ActiveSlot = current.ActiveSlot
-			st.StandbySlot = current.StandbySlot
-			st.DrainUntil = current.DrainUntil
-			st.TrafficMode = current.TrafficMode
+	}
+	// The run above already stored the lane's new slot assignment. Continue
+	// from that row: saving the copy read before the run would record the
+	// previous slot as active again and drop anything saved in between.
+	if current, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && current != nil {
+		if engine != EngineDocker {
+			current.HostPort = st.HostPort
 		}
+		st = current
 	}
 	st.Stopped = false
 	s.constrainAppState(st)
@@ -5121,6 +5154,10 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 		laneLock.Lock()
 		defer laneLock.Unlock()
 		st, stateErr := s.getAppState(body.App, body.Env, body.Branch)
+		if errors.Is(stateErr, sql.ErrNoRows) {
+			// A lane that does not exist yet is created by this request.
+			st, stateErr = nil, nil
+		}
 		if stateErr != nil {
 			httpError(w, 500, "failed to load app state: "+stateErr.Error())
 			return
@@ -5248,6 +5285,10 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 			st.WebhookSecret = strings.TrimSpace(*body.WebhookSecret)
 		}
 		if body.NotificationWebhooks != nil {
+			if err := validateNotificationWebhooks(*body.NotificationWebhooks); err != nil {
+				httpError(w, 400, err.Error())
+				return
+			}
 			st.NotificationWebhooks = normalizeNotificationWebhooks(*body.NotificationWebhooks)
 		}
 		if body.TrafficSplitPercent != nil {
@@ -5332,12 +5373,19 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 			proxyNeedsRefresh = !samePublicHosts(previousState.PublicHosts, st.PublicHosts) || previousState.HostPort != st.HostPort
 		}
 		if proxyNeedsRefresh {
-			if err := s.ensureGlobalProxy(); err != nil {
+			if err := s.ensureGlobalProxy(); err != nil && globalProxyConfigApplied(err) {
+				// The new routes are live; only some other lane could not be
+				// attached. Rolling this lane back would leave the saved hosts
+				// behind what the proxy serves until the next deploy drops them.
+				fmt.Fprintf(os.Stderr, "global proxy: %v\n", err)
+			} else if err != nil {
 				if previousState != nil {
 					_ = s.saveAppState(previousState)
 				} else {
 					_, _ = s.db.Exec(`DELETE FROM app_state WHERE app=? AND env=? AND branch=?`, st.App, string(st.Env), st.Branch)
 				}
+				// Put the proxy back in step with the restored lane settings.
+				_ = s.ensureGlobalProxy()
 				httpError(w, 500, "failed to refresh global proxy: "+err.Error())
 				return
 			}
@@ -5350,6 +5398,10 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 			previousState.Mode != st.Mode || previousState.HostPort != st.HostPort || previousState.PublicHost != st.PublicHost) {
 			if err := s.refreshLiveLaneTrafficPolicyLocked(st, previousState); err != nil {
 				_ = s.saveAppState(previousState)
+				if proxyNeedsRefresh {
+					// The global proxy already took the new hosts above.
+					_ = s.ensureGlobalProxy()
+				}
 				httpError(w, 500, "failed to apply traffic policy: "+err.Error())
 				return
 			}
@@ -8002,6 +8054,20 @@ func customHostRuleBlock(rule customHostRule, relayPort int) (string, error) {
 	}
 }
 
+// globalProxyAttachError reports app networks the global proxy could not join.
+// The Caddyfile was still written and loaded, so the saved routes are live.
+type globalProxyAttachError struct{ err error }
+
+func (e *globalProxyAttachError) Error() string { return e.err.Error() }
+func (e *globalProxyAttachError) Unwrap() error { return e.err }
+
+// globalProxyConfigApplied reports whether err only describes lanes the proxy
+// could not attach to, as opposed to a configuration the proxy did not load.
+func globalProxyConfigApplied(err error) bool {
+	_, ok := err.(*globalProxyAttachError)
+	return ok
+}
+
 func (s *Server) ensureGlobalProxy() error {
 	s.globalProxyMu.Lock()
 	defer s.globalProxyMu.Unlock()
@@ -8138,7 +8204,10 @@ func (s *Server) ensureGlobalProxy() error {
 				connectErrs = append(connectErrs, fmt.Errorf("connect global proxy to %s: %w", network, err))
 			}
 		}
-		return errors.Join(connectErrs...)
+		if len(connectErrs) == 0 {
+			return nil
+		}
+		return &globalProxyAttachError{err: errors.Join(connectErrs...)}
 	}
 
 	image := getenv("RELAY_CADDY_IMAGE", "caddy:alpine")
@@ -8365,6 +8434,18 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 		return err
 	}
 
+	// Keep the route reload and its matching state transition atomic with
+	// respect to delayed drain cleanup from earlier deployments.
+	proxyLock := s.edgeProxyLock(req.App, req.Env, req.Branch)
+	proxyLock.Lock()
+	defer proxyLock.Unlock()
+	// The candidate can take minutes to become ready. Lane settings saved in
+	// that time (hosts, limits, access policy) must not be overwritten by the
+	// copy read before the wait, so plan the transition from the current row.
+	if fresh, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && fresh != nil {
+		state = fresh
+	}
+
 	recreateEdge := !s.runtime.IsRunning(appBaseContainerName(req.App, req.Env, req.Branch)) || activeSlot == ""
 	recreateEdge = recreateEdge || edgeProxyBindingChanged(state, mode, hostPort, req.PublicHost)
 	if !recreateEdge && edgeProxyPublishedPortChanged(s.runtime, req.App, req.Env, req.Branch, hostPort, mode, req.PublicHost) {
@@ -8377,11 +8458,6 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 	if trafficMode == "session" {
 		splitPercent = 100
 	}
-	// Keep the route reload and its matching state transition atomic with
-	// respect to delayed drain cleanup from earlier deployments.
-	proxyLock := s.edgeProxyLock(req.App, req.Env, req.Branch)
-	proxyLock.Lock()
-	defer proxyLock.Unlock()
 	canary := trafficMode != "session" && splitPercent > 0 && splitPercent < 100
 	drainUntil := time.Now().Add(s.rolloutDrainDuration()).UnixMilli()
 	if trafficMode == "session" {
@@ -9152,6 +9228,11 @@ func (s *Server) laneAccessAllowed(sess *UserSession, app string, env DeployEnv,
 
 func (s *Server) requireLaneAccess(w http.ResponseWriter, r *http.Request, app string, env DeployEnv, requiredRole string) (*UserSession, bool) {
 	if !s.hasUsers() {
+		return nil, true
+	}
+	// Unix-socket requests are authenticated by the socket's file permissions,
+	// the same rule authorize applies to them.
+	if r != nil && r.Context().Value(ctxKeySocket) == true {
 		return nil, true
 	}
 	sess := s.validateUserSession(r)
@@ -10073,7 +10154,7 @@ func (s *Server) emitDeployNotificationsByID(deployID string) {
 	}
 	body, _ := json.Marshal(payload)
 	go func() {
-		client := &http.Client{Timeout: 5 * time.Second}
+		client := notificationWebhookClient()
 		for _, endpoint := range webhooks {
 			req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
 			if err != nil {
@@ -10283,6 +10364,22 @@ func (s *Server) loadSessionsFromDB() error {
 
 // ---------------------- Helpers ----------------------
 
+// validateDeployPublicHosts applies the lane settings host rules to hosts that
+// arrive on a deploy request. They are written into the global proxy config,
+// so they must be plain hostnames and must not claim the dashboard host.
+func (s *Server) validateDeployPublicHosts(r *http.Request, publicHost string, publicHosts []string) error {
+	if err := validateProxyHostname(publicHost, "public_host"); err != nil {
+		return err
+	}
+	for _, host := range publicHosts {
+		if err := validateProxyHostname(host, "public_hosts"); err != nil {
+			return err
+		}
+	}
+	_, hosts := canonicalizePublicHosts(publicHost, publicHosts)
+	return validateAppPublicHosts(hosts, normalizedRequestHost(r), s.serverDashboardHost())
+}
+
 func validateDeployRequest(req DeployRequest) error {
 	if req.App == "" {
 		return fmt.Errorf("app required")
@@ -10454,7 +10551,10 @@ func normalizeNotificationWebhooks(value string) string {
 			continue
 		}
 		parsed, err := url.Parse(line)
-		if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		if err != nil || parsed.Host == "" {
+			continue
+		}
+		if scheme := strings.ToLower(parsed.Scheme); scheme != "http" && scheme != "https" {
 			continue
 		}
 		line = parsed.String()

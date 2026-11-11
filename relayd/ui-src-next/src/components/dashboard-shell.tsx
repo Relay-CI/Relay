@@ -519,7 +519,8 @@ function CreateProjectModal({ onClose, onCreated }: CreateProjectModalProps) {
     try {
       await saveAppConfig(
         { app: name.trim(), env, branch },
-        { engine, mode },
+        // The API only knows "port" and "traefik"; "static" is the UI label.
+        { engine, mode: mode === "static" ? "traefik" : "port" },
       );
       onCreated(name.trim());
     } catch (err) {

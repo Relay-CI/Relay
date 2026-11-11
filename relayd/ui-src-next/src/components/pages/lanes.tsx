@@ -94,7 +94,11 @@ function CreateLaneModal({ app, onClose, onCreated }: CreateLaneModalProps) {
     setBusy(true);
     setError(null);
     try {
-      await saveAppConfig({ app, env: resolvedEnv, branch }, { engine, mode });
+      // The API only knows "port" and "traefik"; "static" is the UI label.
+      await saveAppConfig(
+        { app, env: resolvedEnv, branch },
+        { engine, mode: mode === "static" ? "traefik" : "port" },
+      );
       onCreated();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to create lane");
