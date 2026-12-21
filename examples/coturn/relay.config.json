@@ -1,0 +1,1 @@
+{ "kind": "coturn", "protocol": "turn", "service_port": 3478 }

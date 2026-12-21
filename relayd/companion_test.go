@@ -2,6 +2,9 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -75,4 +78,41 @@ func TestOrchestrateCompanionsKeepsCallerFailurePolicy(t *testing.T) {
 			t.Fatalf("warning policy returned error: %v", err)
 		}
 	})
+}
+
+func TestPostgresCompanionCredentials(t *testing.T) {
+	s := newPreviewPortTestServer(t)
+	svc := ServiceConfig{Name: "db", Type: "postgres", Env: map[string]string{"POSTGRES_USER": "app@host", "POSTGRES_PASSWORD": "p:a/@#?%", "POSTGRES_DB": "my db"}}
+	var logs []string
+	log := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	result, err := s.orchestrateCompanions(log, "demo", EnvDev, "main", []ServiceConfig{svc}, false, true, companionFailureFatal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(result.Environment["DB_URL"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	pw, _ := u.User.Password()
+	if pw != svc.Env["POSTGRES_PASSWORD"] || u.User.Username() != "app@host" || u.Path != "/my db" {
+		t.Fatal("credentials did not round-trip")
+	}
+	state, err := s.getProjectService("demo", "dev", "main", "db")
+	if err != nil || state.EnvVal != "" || strings.Contains(strings.Join(logs, "\n"), "postgres://") {
+		t.Fatal("connection URL persisted or logged")
+	}
+	for _, mounts := range [][]string{nil, {"my-data:/var/lib/postgresql/data"}} {
+		svc.Volumes = mounts
+		args := strings.Join(serviceBaseArgs(svc, "data"), "\n")
+		for k, v := range svc.Env {
+			if !strings.Contains(args, k+"="+v) {
+				t.Errorf("missing %s", k)
+			}
+		}
+	}
+}
+func TestPostgresStartupError(t *testing.T) {
+	if databaseStartupError("FATAL: password authentication failed (SQLSTATE 28P01)") == nil || databaseStartupError("connection refused") != nil {
+		t.Fatal("wrong startup diagnosis")
+	}
 }

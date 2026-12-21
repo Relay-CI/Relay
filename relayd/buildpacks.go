@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"text/template"
 )
@@ -105,6 +106,7 @@ func monorepoSubdirHint(repoDir string, packs []Buildpack, cfg *RelayConfig) str
 // defaultBuildpacks returns the ordered list of buildpacks we support.
 func defaultBuildpacks() []Buildpack {
 	return []Buildpack{
+		&CoturnBuildpack{},
 		&NodeNextStandaloneBuildpack{},
 		&NodeNextBuildpack{},
 		// SvelteKit and Remix must be checked before NodeVite: both also ship
@@ -183,7 +185,7 @@ func (b *PluginBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConf
 			return err
 		}
 		if spec.WriteDefaultConf {
-			return writeStaticDockerArtifacts(repoDir, rendered, spec.WasmMime)
+			return writeStaticDockerArtifacts(repoDir, rendered, spec.WasmMime, servicePort)
 		}
 		return os.WriteFile(filepath.Join(repoDir, "Dockerfile"), []byte(rendered), 0644)
 	}
@@ -296,7 +298,7 @@ func (b *NodeNextBuildpack) Detect(repoDir string, cfg *RelayConfig) bool {
 	if cfg != nil && strings.EqualFold(cfg.Kind, "next-standalone") {
 		return true
 	}
-	return fileExists(filepath.Join(repoDir, "next.config.js")) ||
+	return hasPackageDependency(repoDir, "next") || fileExists(filepath.Join(repoDir, "next.config.js")) ||
 		fileExists(filepath.Join(repoDir, "next.config.mjs")) ||
 		fileExists(filepath.Join(repoDir, "next.config.cjs")) ||
 		fileExists(filepath.Join(repoDir, "next.config.ts")) ||
@@ -310,11 +312,11 @@ func (b *NodeNextBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayCo
 	if cfg != nil && strings.EqualFold(cfg.Kind, "next-standalone") {
 		standalone = true
 	}
-	exported := isNextExportEnabled(repoDir)
+	exported := isNextExportEnabled(repoDir) || (cfg != nil && strings.EqualFold(cfg.Kind, "next-export"))
 
 	port := 3000
 	install := firstNonEmpty(req.InstallCmd, nodeInstallCmd(repoDir))
-	build := nodeBuildCmdWithMemoryGuard(firstNonEmpty(req.BuildCmd, nodeDefaultBuildCmd(repoDir)))
+	build := nodeBuildCmdWithMemoryGuard(firstNonEmpty(req.BuildCmd, firstNonEmpty(nodeDefaultBuildCmd(repoDir), "./node_modules/.bin/next build")))
 	// Unique ID per deployment lane so each app's .next/cache stays isolated.
 	laneID := fmt.Sprintf("%s-%s-%s", safe(req.App), safe(string(req.Env)), safe(req.Branch))
 
@@ -336,8 +338,7 @@ func (b *NodeNextBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayCo
 FROM %s AS deps
 WORKDIR /app
 ENV CI=true
-COPY package.json ./
-COPY package-lock.json* pnpm-lock.yaml* yarn.lock* ./
+COPY package.json package-lock.json* pnpm-lock.yaml* yarn.lock* ./
 %s
 
 FROM deps AS builder
@@ -372,7 +373,7 @@ CMD ["node","server.js"]
 		runImg := getenv("RELAY_NGINX_IMAGE", "nginx:alpine")
 		return BuildPlan{
 			Kind:        "next-export",
-			ServicePort: 80,
+			ServicePort: staticPort(req, cfg),
 			BuildImage:  firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg),
 			RunImage:    firstNonEmpty(cfgStr(cfg, "RunImage"), runImg),
 			InstallCmd:  install,
@@ -384,8 +385,7 @@ CMD ["node","server.js"]
 FROM %s AS deps
 WORKDIR /app
 ENV CI=true
-COPY package.json ./
-COPY package-lock.json* pnpm-lock.yaml* yarn.lock* ./
+COPY package.json package-lock.json* pnpm-lock.yaml* yarn.lock* ./
 %s
 
 FROM deps AS builder
@@ -398,29 +398,7 @@ COPY default.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 `, firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg), nodeRunStepWithCaches(repoDir, "", install), nodeRunStepWithCaches(repoDir, laneID, build, "/app/.next/cache"), firstNonEmpty(cfgStr(cfg, "RunImage"), runImg))
 
-				writeRelayDockerignore(repoDir)
-				if err := os.WriteFile(filepath.Join(repoDir, "Dockerfile"), []byte(df), 0644); err != nil {
-					return err
-				}
-				defPath := filepath.Join(repoDir, "default.conf")
-				marker := filepath.Join(repoDir, ".relay_default_conf_created")
-				if !fileExists(defPath) {
-					defaultConf := `server {
-	listen 80;
-	server_name _;
-	root /usr/share/nginx/html;
-	index index.html;
-	location / {
-		try_files $uri $uri/ /index.html;
-	}
-}
-`
-					if err := os.WriteFile(defPath, []byte(defaultConf), 0644); err != nil {
-						return err
-					}
-					_ = os.WriteFile(marker, []byte("1"), 0644)
-				}
-				return nil
+				return writeStaticDockerArtifacts(repoDir, df, false, staticPort(req, cfg))
 			},
 			Cleanup: func(repoDir string) error {
 				cleanupRelayDockerignore(repoDir)
@@ -452,8 +430,7 @@ EXPOSE 80
 FROM %s AS deps
 WORKDIR /app
 ENV CI=true
-COPY package.json ./
-COPY package-lock.json* pnpm-lock.yaml* yarn.lock* ./
+COPY package.json package-lock.json* pnpm-lock.yaml* yarn.lock* ./
 %s
 
 FROM deps AS builder
@@ -491,7 +468,9 @@ func (b *NodeViteBuildpack) Detect(repoDir string, cfg *RelayConfig) bool {
 	if cfg != nil && strings.EqualFold(cfg.Kind, "vite-static") {
 		return true
 	}
-	return fileExists(filepath.Join(repoDir, "vite.config.ts")) ||
+	return (hasPackageDependency(repoDir, "vite") && (strings.Contains(nodePackageScript(repoDir, "build"), "vite build") || fileExists(filepath.Join(repoDir, "index.html")))) ||
+		fileExists(filepath.Join(repoDir, "vite.config.mts")) || fileExists(filepath.Join(repoDir, "vite.config.cjs")) ||
+		fileExists(filepath.Join(repoDir, "vite.config.cts")) || fileExists(filepath.Join(repoDir, "vite.config.ts")) ||
 		fileExists(filepath.Join(repoDir, "vite.config.js")) ||
 		fileExists(filepath.Join(repoDir, "vite.config.mjs"))
 }
@@ -499,11 +478,11 @@ func (b *NodeViteBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayCo
 	buildImg := getenv("RELAY_NODE_IMAGE", "node:22")
 	runImg := getenv("RELAY_NGINX_IMAGE", "nginx:alpine")
 	install := firstNonEmpty(req.InstallCmd, nodeInstallCmd(repoDir))
-	build := nodeBuildCmdWithMemoryGuard(firstNonEmpty(req.BuildCmd, nodeDefaultBuildCmd(repoDir)))
+	build := nodeBuildCmdWithMemoryGuard(firstNonEmpty(req.BuildCmd, firstNonEmpty(nodeDefaultBuildCmd(repoDir), "./node_modules/.bin/vite build")))
 
 	return BuildPlan{
 		Kind:        "vite-static",
-		ServicePort: 80,
+		ServicePort: staticPort(req, cfg),
 		BuildImage:  firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg),
 		RunImage:    firstNonEmpty(cfgStr(cfg, "RunImage"), runImg),
 		InstallCmd:  install,
@@ -516,8 +495,7 @@ func (b *NodeViteBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayCo
 			df := fmt.Sprintf(`# syntax=docker/dockerfile:1.7
 FROM %s AS deps
 WORKDIR /app
-COPY package.json ./
-COPY package-lock.json* pnpm-lock.yaml* yarn.lock* ./
+COPY package.json package-lock.json* pnpm-lock.yaml* yarn.lock* ./
 %s
 
 FROM deps AS builder
@@ -530,31 +508,7 @@ COPY default.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 `, firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg), nodeRunStepWithCaches(repoDir, "", install), nodeRunStepWithCaches(repoDir, "", build), firstNonEmpty(cfgStr(cfg, "RunImage"), runImg))
 
-			writeRelayDockerignore(repoDir)
-			if err := os.WriteFile(filepath.Join(repoDir, "Dockerfile"), []byte(df), 0644); err != nil {
-				return err
-			}
-			// Only write default.conf if the repo doesn't provide one already
-			defPath := filepath.Join(repoDir, "default.conf")
-			marker := filepath.Join(repoDir, ".relay_default_conf_created")
-			if !fileExists(defPath) {
-				defaultConf := `server {
-			listen 80;
-			server_name _;
-			root /usr/share/nginx/html;
-			index index.html;
-			location / {
-				try_files $uri $uri/ /index.html;
-			}
-			}
-`
-				if err := os.WriteFile(defPath, []byte(defaultConf), 0644); err != nil {
-					return err
-				}
-				_ = os.WriteFile(marker, []byte("1"), 0644)
-				return nil
-			}
-			return nil
+			return writeStaticDockerArtifacts(repoDir, df, false, staticPort(req, cfg))
 		},
 		Cleanup: func(repoDir string) error {
 			cleanupRelayDockerignore(repoDir)
@@ -598,8 +552,7 @@ func nodeServerBuildpackPlan(kind string, req DeployRequest, repoDir string, cfg
 FROM %s AS deps
 WORKDIR /app
 ENV CI=true
-COPY package.json ./
-COPY package-lock.json* pnpm-lock.yaml* yarn.lock* ./
+COPY package.json package-lock.json* pnpm-lock.yaml* yarn.lock* ./
 %s
 
 FROM deps AS builder
@@ -798,7 +751,7 @@ func (b *ExpoWebBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayCon
 
 	return BuildPlan{
 		Kind:        "expo-web",
-		ServicePort: 80,
+		ServicePort: staticPort(req, cfg),
 		BuildImage:  firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg),
 		RunImage:    firstNonEmpty(cfgStr(cfg, "RunImage"), runImg),
 		InstallCmd:  install,
@@ -807,8 +760,7 @@ func (b *ExpoWebBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayCon
 			df := fmt.Sprintf(`# syntax=docker/dockerfile:1.7
 FROM %s AS deps
 WORKDIR /app
-COPY package.json ./
-COPY package-lock.json* pnpm-lock.yaml* yarn.lock* ./
+COPY package.json package-lock.json* pnpm-lock.yaml* yarn.lock* ./
 %s
 
 FROM deps AS builder
@@ -821,7 +773,7 @@ COPY default.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 `, firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg), nodeRunStepWithCaches(repoDir, "", install), nodeRunStepWithCaches(repoDir, "", build), firstNonEmpty(cfgStr(cfg, "RunImage"), runImg))
 
-			return writeStaticDockerArtifacts(repoDir, df, false)
+			return writeStaticDockerArtifacts(repoDir, df, false, staticPort(req, cfg))
 		},
 		Cleanup: func(repoDir string) error {
 			return cleanupStaticDockerArtifacts(repoDir, true)
@@ -870,8 +822,7 @@ func (b *SprintUIBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayCo
 FROM %s AS deps
 WORKDIR /app
 ENV CI=true
-COPY package.json ./
-COPY package-lock.json* pnpm-lock.yaml* yarn.lock* ./
+COPY package.json package-lock.json* pnpm-lock.yaml* yarn.lock* ./
 %s
 
 FROM deps AS builder
@@ -977,7 +928,14 @@ func (b *NodeGenericBuildpack) Detect(repoDir string, cfg *RelayConfig) bool {
 	if cfg != nil && strings.EqualFold(cfg.Kind, "node") {
 		return true
 	}
-	return fileExists(filepath.Join(repoDir, "package.json"))
+	if plainNodeManifest(repoDir) && (fileExists(filepath.Join(repoDir, "index.html")) || fileExists(filepath.Join(repoDir, "public", "index.html")) || fileExists(filepath.Join(repoDir, "go.mod")) || fileExists(filepath.Join(repoDir, "requirements.txt"))) {
+		return false
+	}
+	if fileExists(filepath.Join(repoDir, "package.json")) {
+		return true
+	}
+	return !fileExists(filepath.Join(repoDir, "index.html")) && !fileExists(filepath.Join(repoDir, "go.mod")) && !fileExists(filepath.Join(repoDir, "requirements.txt")) && strings.HasPrefix(nodeDefaultStartCmd(repoDir), "node ")
+
 }
 func (b *NodeGenericBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConfig) (BuildPlan, error) {
 	buildImg := getenv("RELAY_NODE_IMAGE", "node:22")
@@ -987,6 +945,14 @@ func (b *NodeGenericBuildpack) Plan(req DeployRequest, repoDir string, cfg *Rela
 	start := firstNonEmpty(req.StartCmd, nodeDefaultStartCmd(repoDir))
 	port := firstNonZero(req.ServicePort, 3000)
 
+	if !fileExists(filepath.Join(repoDir, "package.json")) && req.InstallCmd == "" && req.BuildCmd == "" {
+		image := firstNonEmpty(cfgStr(cfg, "RunImage"), runImg)
+		return BuildPlan{Kind: "node", RunImage: image, ServicePort: port, StartCmd: start, WriteDockerfile: func(dir string) error {
+			writeRelayDockerignore(dir)
+			df := fmt.Sprintf("FROM %s\nWORKDIR /app\nCOPY . .\nENV PORT=%d\nEXPOSE %d\nCMD %s\n", image, port, port, shellJSON(start))
+			return os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(df), 0644)
+		}, Cleanup: func(dir string) error { cleanupGeneratedBuildpackFiles(dir); return nil }}, nil
+	}
 	return BuildPlan{
 		Kind:        "node",
 		ServicePort: port,
@@ -1001,8 +967,7 @@ func (b *NodeGenericBuildpack) Plan(req DeployRequest, repoDir string, cfg *Rela
 FROM %s AS deps
 WORKDIR /app
 ENV CI=true
-COPY package.json ./
-COPY package-lock.json* pnpm-lock.yaml* yarn.lock* ./
+COPY package.json package-lock.json* pnpm-lock.yaml* yarn.lock* ./
 %s
 
 FROM deps AS builder
@@ -1041,17 +1006,44 @@ func (b *GoBuildpack) Detect(repoDir string, cfg *RelayConfig) bool {
 	if cfg != nil && strings.EqualFold(cfg.Kind, "go") {
 		return true
 	}
-	return fileExists(filepath.Join(repoDir, "go.mod"))
+	return fileExists(filepath.Join(repoDir, "go.mod")) || goModulePrefix(repoDir) != ""
 }
 func (b *GoBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConfig) (BuildPlan, error) {
-	buildImg := getenv("RELAY_GO_IMAGE", "golang:1.22")
+	prefix := goModulePrefix(repoDir)
+	module := filepath.Join(repoDir, prefix)
+	target, err := goMainTarget(module)
+	if err != nil && req.BuildCmd == "" {
+		return BuildPlan{}, err
+	}
+	buildImg := "golang:1.22"
+	if mod, err := os.ReadFile(filepath.Join(module, "go.mod")); err == nil {
+		if match := regexp.MustCompile(`(?m)^go[ \t]+([0-9]+\.[0-9]+)(?:\.[0-9]+)?(?:\s|$)`).FindSubmatch(mod); match != nil {
+			buildImg = "golang:" + string(match[1])
+		}
+	}
+	buildImg = getenv("RELAY_GO_IMAGE", buildImg)
+	modFiles := prefix + "go.mod"
+	flags := ""
+	if fileExists(filepath.Join(module, "go.sum")) {
+		modFiles += " " + prefix + "go.sum"
+	} else {
+		flags = "-mod=mod "
+	}
 	runImg := getenv("RELAY_GO_RUN_IMAGE", "gcr.io/distroless/base-debian12")
-
 	port := firstNonZero(req.ServicePort, 8080)
-	install := "" // go mod download included in build
-	build := firstNonEmpty(req.BuildCmd, fmt.Sprintf(`sh -lc "go mod download && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags=\"-s -w\" -o /out/app ./"`))
-	start := firstNonEmpty(req.StartCmd, `/app/app`)
-
+	install := firstNonEmpty(req.InstallCmd, "go mod download")
+	build := firstNonEmpty(req.BuildCmd, `CGO_ENABLED=0 GOOS=linux go build `+flags+`-trimpath -ldflags="-s -w" -o /out/app `+target)
+	start := firstNonEmpty(req.StartCmd, "/app/app")
+	var assets strings.Builder
+	for _, name := range []string{"migrations", "templates", "static", "public", "web-client"} {
+		source := prefix + name
+		if name == "web-client" {
+			source = name
+		}
+		if realDirectory(filepath.Join(repoDir, source)) {
+			fmt.Fprintf(&assets, "COPY %s /app/%s\n", source, name)
+		}
+	}
 	return BuildPlan{
 		Kind:        "go",
 		ServicePort: port,
@@ -1062,20 +1054,19 @@ func (b *GoBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConfig) 
 		StartCmd:    start,
 		WriteDockerfile: func(repoDir string) error {
 			df := fmt.Sprintf(`FROM %s AS builder
-		WORKDIR /src
-		COPY go.mod go.sum ./
-		RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build go mod download
-		COPY . .
-		RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/app ./
-
-		FROM %s
-		WORKDIR /app
-		COPY --from=builder /out/app /app/app
-		ENV PORT=%d
-		EXPOSE %d
-		USER 65532:65532
-		ENTRYPOINT ["/app/app"]
-		`, firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg), firstNonEmpty(cfgStr(cfg, "RunImage"), runImg), port, port)
+WORKDIR /src
+COPY %s ./
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build %s
+COPY %s .
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build %s
+FROM %s
+WORKDIR /app
+COPY --from=builder /out/app /app/app
+%sENV PORT=%d
+EXPOSE %d
+USER 65532:65532
+ENTRYPOINT ["/app/app"]
+`, firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg), modFiles, install, firstNonEmpty(prefix, "."), build, firstNonEmpty(cfgStr(cfg, "RunImage"), runImg), assets.String(), port, port)
 			return os.WriteFile(filepath.Join(repoDir, "Dockerfile"), []byte(df), 0644)
 		},
 		// Verify is not performed on host; docker build will fail if build step fails.
@@ -1157,7 +1148,7 @@ func (b *PythonBuildpack) Detect(repoDir string, cfg *RelayConfig) bool {
 		strings.EqualFold(cfg.Kind, "fastapi") || strings.EqualFold(cfg.Kind, "flask")) {
 		return true
 	}
-	return fileExists(filepath.Join(repoDir, "requirements.txt")) ||
+	return fileExists(filepath.Join(repoDir, "main.py")) || fileExists(filepath.Join(repoDir, "app.py")) || fileExists(filepath.Join(repoDir, "requirements.txt")) ||
 		fileExists(filepath.Join(repoDir, "pyproject.toml")) ||
 		fileExists(filepath.Join(repoDir, "Pipfile")) ||
 		fileExists(filepath.Join(repoDir, "manage.py"))
@@ -1193,7 +1184,14 @@ func (b *PythonBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConf
 		WriteDockerfile: func(repoDir string) error {
 			install := firstNonEmpty(req.InstallCmd, pythonInstallCmd(repoDir))
 			if strings.TrimSpace(install) == "" {
-				install = `sh -lc "pip install -U pip"`
+				switch kind {
+				case "fastapi":
+					install = "pip install fastapi uvicorn"
+				case "flask":
+					install = "pip install flask"
+				default:
+					install = "true"
+				}
 			}
 			cacheMount := "--mount=type=cache,target=/root/.cache/pip"
 
@@ -1435,10 +1433,22 @@ func (b *CCppBuildpack) Detect(repoDir string, cfg *RelayConfig) bool {
 	if cfg != nil && (strings.EqualFold(cfg.Kind, "c") || strings.EqualFold(cfg.Kind, "cpp") || strings.EqualFold(cfg.Kind, "c-cpp")) {
 		return true
 	}
-	if fileExists(filepath.Join(repoDir, "CMakeLists.txt")) || fileExists(filepath.Join(repoDir, "Makefile")) {
+	if fileExists(filepath.Join(repoDir, "CMakeLists.txt")) {
 		return true
 	}
-	return len(findFilesByExt(repoDir, ".c", ".cc", ".cpp", ".cxx")) > 0
+	for _, dir := range []string{"", "src"} {
+		entries, _ := os.ReadDir(filepath.Join(repoDir, dir))
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			switch filepath.Ext(entry.Name()) {
+			case ".c", ".cc", ".cpp", ".cxx":
+				return true
+			}
+		}
+	}
+	return false
 }
 func (b *CCppBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConfig) (BuildPlan, error) {
 	buildImg := getenv("RELAY_CC_IMAGE", "debian:bookworm")
@@ -1470,6 +1480,9 @@ ENV PORT=%d
 EXPOSE %d
 CMD ["/app/app"]
 `, firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg), install, build, firstNonEmpty(cfgStr(cfg, "RunImage"), runImg), port, port)
+			if req.StartCmd != "" {
+				df = strings.Replace(df, `CMD ["/app/app"]`, "CMD "+shellJSON(start), 1)
+			}
 			return os.WriteFile(filepath.Join(repoDir, "Dockerfile"), []byte(df), 0644)
 		},
 		Cleanup: func(repoDir string) error {
@@ -1487,16 +1500,13 @@ func (b *WasmStaticBuildpack) Detect(repoDir string, cfg *RelayConfig) bool {
 	if cfg != nil && strings.EqualFold(cfg.Kind, "wasm-static") {
 		return true
 	}
-	if !hasWasmAssets(repoDir) {
-		return false
-	}
-	return fileExists(filepath.Join(repoDir, "index.html")) || fileExists(filepath.Join(repoDir, "public", "index.html"))
+	return (fileExists(filepath.Join(repoDir, "index.html")) || fileExists(filepath.Join(repoDir, "public", "index.html"))) && hasWasmAssets(repoDir)
 }
 func (b *WasmStaticBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConfig) (BuildPlan, error) {
 	runImg := getenv("RELAY_NGINX_IMAGE", "nginx:alpine")
 	return BuildPlan{
 		Kind:        "wasm-static",
-		ServicePort: 80,
+		ServicePort: staticPort(req, cfg),
 		RunImage:    firstNonEmpty(cfgStr(cfg, "RunImage"), runImg),
 		WriteDockerfile: func(repoDir string) error {
 			root := "."
@@ -1508,7 +1518,7 @@ COPY %s /usr/share/nginx/html
 COPY default.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 `, firstNonEmpty(cfgStr(cfg, "RunImage"), runImg), root)
-			return writeStaticDockerArtifacts(repoDir, df, true)
+			return writeStaticDockerArtifacts(repoDir, df, true, staticPort(req, cfg))
 		},
 		Cleanup: func(repoDir string) error {
 			return cleanupStaticDockerArtifacts(repoDir, false)
@@ -1524,18 +1534,18 @@ func (b *StaticBuildpack) Detect(repoDir string, cfg *RelayConfig) bool {
 		return true
 	}
 	// If there's an index.html at root and no package.json/go.mod/etc, treat as static
-	if fileExists(filepath.Join(repoDir, "index.html")) && !fileExists(filepath.Join(repoDir, "package.json")) && !fileExists(filepath.Join(repoDir, "go.mod")) {
+	if fileExists(filepath.Join(repoDir, "index.html")) && (!fileExists(filepath.Join(repoDir, "package.json")) || plainNodeManifest(repoDir)) && !fileExists(filepath.Join(repoDir, "go.mod")) {
 		return true
 	}
 	// common "public" static folder
-	if fileExists(filepath.Join(repoDir, "public", "index.html")) && !fileExists(filepath.Join(repoDir, "package.json")) && !fileExists(filepath.Join(repoDir, "go.mod")) {
+	if fileExists(filepath.Join(repoDir, "public", "index.html")) && (!fileExists(filepath.Join(repoDir, "package.json")) || plainNodeManifest(repoDir)) && !fileExists(filepath.Join(repoDir, "go.mod")) {
 		return true
 	}
 	return false
 }
 func (b *StaticBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConfig) (BuildPlan, error) {
 	runImg := getenv("RELAY_NGINX_IMAGE", "nginx:alpine")
-	port := 80
+	port := staticPort(req, cfg)
 	return BuildPlan{
 		Kind:        "static",
 		ServicePort: port,
@@ -1552,7 +1562,7 @@ COPY %s /usr/share/nginx/html
 COPY default.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 `, firstNonEmpty(cfgStr(cfg, "RunImage"), runImg), root)
-			return writeStaticDockerArtifacts(repoDir, df, false)
+			return writeStaticDockerArtifacts(repoDir, df, false, staticPort(req, cfg))
 		},
 		Cleanup: func(repoDir string) error {
 			return cleanupStaticDockerArtifacts(repoDir, false)

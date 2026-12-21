@@ -117,6 +117,19 @@ relay agent status                 Show installed/latest versions and outdated s
 
 ---
 
+## TCP, UDP, TURN and workers
+
+On an updated Docker agent, use a public lane to publish a service directly on the host. Relay keeps the management API on HTTPS. Direct ports bypass HTTP authentication and TLS termination. A replacement briefly interrupts connections.
+
+```sh
+relay deploy --protocol tcp --service-port 9000 --host-port 19000
+relay deploy --protocol udp --service-port 9200
+relay deploy --protocol tcp+udp --service-port 9200
+relay deploy --protocol worker
+```
+
+Run these commands in separate projects. For a standalone TURN server, use `{"kind":"coturn","protocol":"turn"}` in `relay.config.json` and configure `TURN_HOST`, `TURN_EXTERNAL_IP` and `TURN_SECRET`. [Service examples and TURN configuration](examples/README.md).
+
 ## Buildpacks
 
 Relay auto-detects your framework:
@@ -196,7 +209,13 @@ Relay now supports monorepo app roots and custom build contexts directly in `rel
 - `build_context` selects the Docker build context when it differs from the app root.
 - `dockerfile` points to a repo-relative Dockerfile or Containerfile.
 
-If you do not set `dockerfile`, Relay auto-detects root and nested `Dockerfile`, `dockerfile`, `Containerfile`, or `containerfile` files under the selected roots before falling back to buildpack detection.
+An explicit `dockerfile` or a Dockerfile or Containerfile directly in the selected app root takes priority. Otherwise Relay tries the app's buildpacks before searching for unrelated nested Dockerfiles. Set `kind` to select a specific buildpack when several match.
+
+For a repository without a runnable root app, Relay checks common folders such as `backend`, `frontend`, `web`, `apps/*`, `packages/*` and `services/*`. A single detected app becomes its own build context. If several apps match, select one with `{"project_root":"apps/api"}`. Apps that need shared dependencies outside that folder may still require a custom build context and Dockerfile.
+
+- npm builds use `npm ci` with a package lock and `npm install` without one. Optional platform dependencies stay enabled.
+- Go builds look for a main package in the module root, direct subfolders and `cmd/*`. When several commands match, set `build_cmd` to a command such as `CGO_ENABLED=0 go build -o /out/app ./cmd/api`. Relay can bundle a Go module in `backend/` with a plain `web-client/index.html` and backend migrations.
+- Generated nginx images run as UID 101 and use `/tmp` for their PID and temporary files. Keep a custom `default.conf` aligned with `service_port`. Rebuild existing apps after updating the agent to pick up the new runtime.
 
 These same fields are editable in the dashboard under **Settings -> Build layout**.
 

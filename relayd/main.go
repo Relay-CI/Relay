@@ -942,15 +942,16 @@ func (s *Server) buildDoctorReport() doctorReport {
 
 	// Per-app lane health
 	appRows, appErr := s.db.Query(
-		`SELECT app, env, branch, COALESCE(active_slot,''), COALESCE(stopped,0)
+		`SELECT app, env, branch, COALESCE(active_slot,''), COALESCE(stopped,0), COALESCE(mode,'')
 		 FROM app_state ORDER BY app, env, branch`,
 	)
 	if appErr == nil {
 		defer appRows.Close()
 		for appRows.Next() {
 			var lane appDoctorLane
+			var serviceMode string
 			var stopped int
-			if err := appRows.Scan(&lane.App, &lane.Env, &lane.Branch, &lane.ActiveSlot, &stopped); err != nil {
+			if err := appRows.Scan(&lane.App, &lane.Env, &lane.Branch, &lane.ActiveSlot, &stopped, &serviceMode); err != nil {
 				continue
 			}
 			if stopped != 0 {
@@ -961,7 +962,9 @@ func (s *Server) buildDoctorReport() doctorReport {
 			}
 
 			edgeName := appBaseContainerName(lane.App, DeployEnv(lane.Env), lane.Branch)
-			if s.runtime.IsRunning(edgeName) {
+			if directMode(serviceMode) {
+				lane.EdgeStatus = "not applicable"
+			} else if s.runtime.IsRunning(edgeName) {
 				lane.EdgeStatus = "running"
 			} else if s.runtime.ContainerExists(edgeName) {
 				lane.EdgeStatus = "stopped"
@@ -1049,7 +1052,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := s.db.Query(
-		`SELECT app, env, branch, COALESCE(active_slot,''), COALESCE(stopped,0)
+		`SELECT app, env, branch, COALESCE(active_slot,''), COALESCE(stopped,0), COALESCE(mode,'')
 		 FROM app_state ORDER BY app, env, branch`,
 	)
 	if err != nil {
@@ -1061,8 +1064,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	var entries []appEntry
 	for rows.Next() {
 		var e appEntry
+		var serviceMode string
 		var stopped int
-		if err := rows.Scan(&e.App, &e.Env, &e.Branch, &e.ActiveSlot, &stopped); err != nil {
+		if err := rows.Scan(&e.App, &e.Env, &e.Branch, &e.ActiveSlot, &stopped, &serviceMode); err != nil {
 			continue
 		}
 		e.Stopped = stopped != 0
@@ -1090,7 +1094,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			e.Health = "stopped"
 		case e.ActiveSlot == "":
 			e.Health = "down"
-		case e.ActiveState != nil && e.ActiveState.Running && e.EdgeRunning:
+		case e.ActiveState != nil && e.ActiveState.Running && (directMode(serviceMode) || e.EdgeRunning):
 			e.Health = "healthy"
 		case e.ActiveState != nil && (e.ActiveState.Running || e.EdgeRunning):
 			e.Health = "degraded"
@@ -4408,6 +4412,10 @@ func (s *Server) handleSyncFinish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mode := strings.ToLower(strings.TrimSpace(body.Mode))
+	if mode != "" && mode != "port" && mode != "traefik" && !directMode(mode) {
+		httpError(w, 400, "unsupported deploy mode")
+		return
+	}
 
 	source := strings.TrimSpace(body.Source)
 	if source == "" {
@@ -5213,8 +5221,8 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Mode != nil {
 			mode := strings.ToLower(strings.TrimSpace(*body.Mode))
-			if mode != "" && mode != "port" && mode != "traefik" {
-				httpError(w, 400, "mode must be port or traefik")
+			if mode != "" && mode != "port" && mode != "traefik" && !directMode(mode) {
+				httpError(w, 400, "mode must be port, traefik, tcp, udp, tcp+udp, turn or worker")
 				return
 			}
 			st.Mode = mode
@@ -5355,6 +5363,16 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 		policy := s.lanePolicy(st.Env)
 		if normalizeAccessPolicy(st.AccessPolicy) == "" {
 			st.AccessPolicy = policy.DefaultAccessPolicy
+		}
+		if previousState != nil && !previousState.Stopped && previousState.CurrentImage != "" && (directMode(previousState.Mode) || directMode(st.Mode)) && (st.Mode != previousState.Mode || st.HostPort != previousState.HostPort || st.ServicePort != previousState.ServicePort || st.Engine != previousState.Engine) {
+			httpError(w, 409, "stop the lane before changing direct bindings in settings")
+			return
+		}
+		if directMode(st.Mode) {
+			if err := validateDirect(DeployRequest{Mode: st.Mode, HostPort: st.HostPort, ServicePort: st.ServicePort, TrafficMode: st.TrafficMode}, firstNonEmptyEngine(st.Engine), st); err != nil {
+				httpError(w, 400, err.Error())
+				return
+			}
 		}
 		if previousState != nil && previousState.TrafficMode != st.TrafficMode &&
 			normalizeActiveSlot(previousState.StandbySlot) != "" {
@@ -5918,6 +5936,12 @@ func (s *Server) mergeLaneSecretsIntoEnv(app string, env DeployEnv, branch strin
 		return 0
 	}
 	for k, v := range secs {
+		if log != nil && target[k] != "" && target[k] != v && strings.HasSuffix(k, "_URL") {
+			log("warning: lane secret %s overrides the generated companion URL", k)
+		}
+		if log != nil && k == "DATABASE_URL" && target["DB_URL"] != "" {
+			log("warning: both DATABASE_URL and DB_URL are set. Check which your app uses")
+		}
 		target[k] = v
 	}
 	return len(secs)
@@ -6084,8 +6108,10 @@ func (s *Server) runDeploy(job DeployJob) {
 	log := func(format string, args ...any) {
 		fmt.Fprintf(logf, format+"\n", args...)
 	}
-	s.assignPreviewHostPort(s.runtimeForEngine(engine), &req, state, log)
-	s.resolvePortConflict(s.runtimeForEngine(engine), &req, log)
+	if job.Rollback && !directMode(req.Mode) {
+		s.assignPreviewHostPort(s.runtimeForEngine(engine), &req, state, log)
+		s.resolvePortConflict(s.runtimeForEngine(engine), &req, log)
+	}
 
 	// Resolve workspace path.
 	workspaceEnv := normalizeDeployEnv(string(req.WorkspaceEnv))
@@ -6153,6 +6179,10 @@ func (s *Server) runDeploy(job DeployJob) {
 
 	// If rollback: we only re-run container with previous image
 	if job.Rollback {
+		if directMode(req.Mode) && engine != EngineDocker {
+			failDeploy(s, d, fmt.Errorf("unsupported engine"), "direct services require Docker")
+			return
+		}
 		log("rollback requested -> image=%s", job.RollbackImage)
 		state, _ := s.getAppState(req.App, req.Env, req.Branch)
 		prevCurrent := ""
@@ -6229,6 +6259,14 @@ func (s *Server) runDeploy(job DeployJob) {
 	var cfg *RelayConfig
 	if c, err := readRelayConfig(repoDir); err == nil {
 		cfg = c
+	} else if !os.IsNotExist(err) {
+		failDeploy(s, d, err, "invalid relay.config.json: "+err.Error())
+		return
+	}
+	if cfg != nil {
+		req.BuildCmd = firstNonEmpty(req.BuildCmd, cfg.BuildCmd)
+		req.InstallCmd = firstNonEmpty(req.InstallCmd, cfg.InstallCmd)
+		req.StartCmd = firstNonEmpty(req.StartCmd, cfg.StartCmd)
 	}
 	if cfg != nil && strings.TrimSpace(cfg.ReadinessPath) != "" {
 		path := strings.TrimSpace(cfg.ReadinessPath)
@@ -6243,6 +6281,16 @@ func (s *Server) runDeploy(job DeployJob) {
 		}
 	}
 
+	if err := s.configureService(&req, job.Req, cfg, state, engine); err != nil {
+		failDeploy(s, d, err, err.Error())
+		return
+	}
+	if !directMode(req.Mode) {
+		s.assignPreviewHostPort(s.runtimeForEngine(engine), &req, state, log)
+		s.resolvePortConflict(s.runtimeForEngine(engine), &req, log)
+	} else {
+		log("service mode: %s (no HTTP routing)", req.Mode)
+	}
 	effectiveProjectRoot := ""
 	effectiveBuildContext := ""
 	effectiveDockerfile := ""
@@ -6261,6 +6309,25 @@ func (s *Server) runDeploy(job DeployJob) {
 		effectiveDockerfile = strings.TrimSpace(cfg.Dockerfile)
 	}
 
+	var pack Buildpack
+	var matchedNames []string
+	autoRoot := effectiveProjectRoot == "" && (effectiveBuildContext == "" || effectiveBuildContext == ".") && effectiveDockerfile == "" && (cfg == nil || cfg.Kind == "" || cfg.Kind == "auto")
+	if autoRoot && len(candidateDockerfiles(repoDir)) == 0 {
+		pack, matchedNames = chooseBuildpack(repoDir, s.buildpacks, cfg)
+		if pack == nil || (pack.Name() == "node-generic" && plainNodeManifest(repoDir)) {
+			inferred, rootErr := discoverAppRoot(repoDir, s.buildpacks)
+			if rootErr != nil {
+				failDeploy(s, d, rootErr, rootErr.Error())
+				return
+			}
+			if inferred != "" {
+				pack = nil
+				effectiveProjectRoot = inferred
+				effectiveBuildContext = ""
+				log("detected project root: %s", inferred)
+			}
+		}
+	}
 	projectRootDir, _, err := resolveRepoRelativePath(repoDir, effectiveProjectRoot)
 	if err != nil {
 		end := time.Now()
@@ -6290,8 +6357,15 @@ func (s *Server) runDeploy(job DeployJob) {
 	customDockerfile := ""
 	if effectiveDockerfile != "" {
 		customDockerfile = effectiveDockerfile
+	} else if candidates := candidateDockerfiles(projectRootDir); len(candidates) > 0 {
+		customDockerfile, _ = filepath.Rel(repoDir, candidates[0])
 	} else {
-		customDockerfile = detectUserDockerfile(repoDir, projectRootDir, buildContextDir)
+		if pack == nil {
+			pack, matchedNames = chooseBuildpack(projectRootDir, s.buildpacks, cfg)
+		}
+		if pack == nil && effectiveProjectRoot == "" && (cfg == nil || cfg.Kind == "") {
+			customDockerfile = detectUserDockerfile(repoDir, projectRootDir, buildContextDir)
+		}
 	}
 	if customDockerfile != "" {
 		cfgServicePort := 0
@@ -6345,22 +6419,7 @@ func (s *Server) runDeploy(job DeployJob) {
 			Verify:          nil,
 		}
 	} else {
-		// Select buildpack (ConfigBuildpack has priority if cfg exists). Keep
-		// scanning after the first match so an ambiguous repo (e.g. both
-		// go.mod and package.json at the root) is visible in the build log
-		// instead of being silently resolved by list order.
-		var pack Buildpack
-		var matchedNames []string
-		for _, bp := range s.buildpacks {
-			ok := bp.Detect(projectRootDir, cfg)
-			log("buildpack detect: %s -> %v", bp.Name(), ok)
-			if ok {
-				matchedNames = append(matchedNames, bp.Name())
-				if pack == nil {
-					pack = bp
-				}
-			}
-		}
+
 		if len(matchedNames) > 1 {
 			log("warning: %d buildpacks matched (%s) — selected %q by priority order; set \"kind\" in relay.config.json to pin this explicitly if that's wrong", len(matchedNames), strings.Join(matchedNames, ", "), pack.Name())
 		}
@@ -6368,7 +6427,10 @@ func (s *Server) runDeploy(job DeployJob) {
 			end := time.Now()
 			d.Status = StatusFailed
 			d.EndedAt = &end
-			d.Error = "no buildpack matched (add relay.config.json or a recognizable project file)." + monorepoSubdirHint(projectRootDir, s.buildpacks, cfg)
+			d.Error = "no buildpack matched. Set project_root or kind in relay.config.json." + monorepoSubdirHint(projectRootDir, s.buildpacks, cfg)
+			if cfg != nil && cfg.Kind != "" && cfg.Kind != "auto" {
+				d.Error = "unknown buildpack kind: " + cfg.Kind
+			}
 			_ = s.updateDeployStatus(d.ID, d.Status, d.Error, d.StartedAt, d.EndedAt, "", "")
 			return
 		}
@@ -6419,7 +6481,10 @@ func (s *Server) runDeploy(job DeployJob) {
 	}
 
 	buildEnv := map[string]string{}
-	buildSecretCount := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, buildEnv, log)
+	buildSecretCount := 0
+	if plan.Kind != "coturn" {
+		buildSecretCount = s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, buildEnv, log)
+	}
 	buildEnvB64 := encodeBuildEnvArgValue(buildEnv)
 	if buildSecretCount > 0 {
 		log("build env: injected %d lane secret(s) into build steps", buildSecretCount)
@@ -6589,7 +6654,7 @@ func (s *Server) runDeploy(job DeployJob) {
 	if req.ServicePort == 0 {
 		req.ServicePort = plan.ServicePort
 	}
-	if req.PublicHost == "" {
+	if req.PublicHost == "" && !directMode(req.Mode) {
 		if host := s.autoPreviewHostFull(req.Env, req.App, req.Branch, req.PublicHost); host != "" {
 			req.PublicHost = host
 			req.Mode = "traefik"
@@ -6851,9 +6916,9 @@ func dockerPath(p string) string {
 	return filepath.ToSlash(filepath.Clean(p))
 }
 
-func logRuntimeContainerDiagnostics(runtime ContainerRuntime, log func(string, ...any), name string) {
+func logRuntimeContainerDiagnostics(runtime ContainerRuntime, log func(string, ...any), name string) (cause error) {
 	if log == nil {
-		return
+		return nil
 	}
 	if _, ok := runtime.(*StationRuntime); ok {
 		if rec, _ := latestStationContainerByApp(name); rec != nil {
@@ -6891,10 +6956,19 @@ func logRuntimeContainerDiagnostics(runtime ContainerRuntime, log func(string, .
 			log("container %s logs unavailable: %v (%s)", name, logsErr, strings.TrimSpace(string(logs)))
 		} else if trimmed := strings.TrimSpace(string(logs)); trimmed != "" {
 			log("container output:\n%s", trimmed)
+			cause = databaseStartupError(trimmed)
 		} else {
 			log("container log is empty")
 		}
 	}
+	return cause
+}
+
+func databaseStartupError(output string) error {
+	if strings.Contains(output, "SQLSTATE 28P01") {
+		return fmt.Errorf("PostgreSQL rejected the app credentials (SQLSTATE 28P01). Check DATABASE_URL and companion URL overrides against the existing database role. Changing POSTGRES_PASSWORD does not update an initialized volume")
+	}
+	return nil
 }
 
 func (s *Server) waitForRuntimeContainerReady(runtime ContainerRuntime, log func(string, ...any), name string, port int, timeout time.Duration) error {
@@ -6933,8 +7007,18 @@ func (s *Server) waitForRuntimeContainerReadyOnPath(runtime ContainerRuntime, lo
 			if log != nil {
 				log("container %s exited before becoming ready", name)
 			}
-			logRuntimeContainerDiagnostics(runtime, log, name)
+			if err := logRuntimeContainerDiagnostics(runtime, log, name); err != nil {
+				return err
+			}
 			return fmt.Errorf("container %s exited before becoming ready on port %d", name, port)
+		}
+		// Docker reports Running=true even during a restart loop.
+		if _, docker := runtime.(*DockerRuntime); docker && attempts > 0 && attempts%10 == 0 {
+			if state := dockerInspectState(name); state != nil && state.Status == "restarting" {
+				if output, err := exec.Command("docker", "logs", "--tail", "40", name).CombinedOutput(); err == nil && strings.Count(string(output), "SQLSTATE 28P01") >= 2 {
+					return databaseStartupError(string(output))
+				}
+			}
 		}
 		if log != nil && attempts > 0 && attempts%10 == 0 {
 			log("waiting for %s to accept traffic on port %d", name, port)
@@ -6968,7 +7052,9 @@ func (s *Server) waitForRuntimeContainerReadyOnPath(runtime ContainerRuntime, lo
 		}
 	}
 	if _, ok := runtime.(*DockerRuntime); ok {
-		logRuntimeContainerDiagnostics(runtime, log, name)
+		if err := logRuntimeContainerDiagnostics(runtime, log, name); err != nil {
+			return err
+		}
 	}
 	return fmt.Errorf("container %s did not become ready on port %d within %s", name, port, timeout)
 }
@@ -7401,7 +7487,7 @@ func (s *Server) ensureEdgeProxy(log func(string, ...any), app string, env Deplo
 // either app slot. That distinction matters for rolling releases: clients must
 // receive their affinity cookie while the old slot is still the live target.
 func (s *Server) refreshLiveLaneTrafficPolicyLocked(st, previous *AppState) error {
-	if st == nil || st.Stopped {
+	if st == nil || st.Stopped || directMode(st.Mode) {
 		return nil
 	}
 	runtime := s.runtimeForEngine(st.Engine)
@@ -8368,6 +8454,10 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 	}
 	if err := s.runtime.EnsureNetwork(networkName); err != nil {
 		return fmt.Errorf("ensure app network: %w", err)
+	}
+
+	if directMode(mode) {
+		return s.swapDirect(log, req, imageTag, networkName, extraEnv)
 	}
 
 	// Resolve port conflict for restart/runContainer paths that bypass runDeploy.
@@ -10393,8 +10483,8 @@ func validateDeployRequest(req DeployRequest) error {
 	}
 	if req.Mode != "" {
 		m := strings.ToLower(strings.TrimSpace(req.Mode))
-		if m != "port" && m != "traefik" {
-			return fmt.Errorf("mode must be port or traefik")
+		if m != "port" && m != "traefik" && !directMode(m) {
+			return fmt.Errorf("mode must be port, traefik, tcp, udp, tcp+udp, turn or worker")
 		}
 	}
 	if req.TrafficMode != "" {

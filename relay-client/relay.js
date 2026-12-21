@@ -12,7 +12,7 @@ if (process.platform === "win32") {
  *
  * Transport modes
  * â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
- * HTTP (default)   --url http://127.0.0.1:8080  --token TOKEN
+ * HTTPS (default)   --url https://127.0.0.1:8080  --token TOKEN
  * Unix socket      --socket /path/to/relay.sock   (no token needed â€” socket ACL is auth)
  *                  env: RELAY_SOCKET=/path/to/relay.sock
  *
@@ -49,6 +49,10 @@ const crypto = require("crypto");
 const { execSync, spawnSync } = require("child_process");
 const { putBundleBatched } = require("./sync-bundle");
 const {
+  serverUrl: parseServerUrl,
+  deploymentHost,
+  serviceOptions,
+  directModes,
   resolveDeployArgs,
   resolveServerArgs,
   resolveTransport,
@@ -455,18 +459,12 @@ function openInBrowser(url) {
   const { spawn } = require("child_process");
   try {
     let child;
-    if (process.platform === "win32") {
-      child = spawn("cmd", ["/c", "start", "", url], {
+    if (process.platform === "win32" || isWSL()) {
+      // Avoid cmd.exe interpreting the callback port separator as a command.
+      child = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
-      });
-    } else if (isWSL()) {
-      // cmd.exe is reachable from WSL2 via the Windows interop path and
-      // opens the URL in the Windows-side default browser.
-      child = spawn("cmd.exe", ["/c", "start", "", url], {
-        detached: true,
-        stdio: "ignore",
       });
     } else {
       const openCmd = process.platform === "darwin" ? "open" : "xdg-open";
@@ -766,8 +764,8 @@ async function runSetupWizard(args, cfgPath, missingFields = []) {
   let useSocket = Boolean(socket && !url);
   if (needConn) {
     const connRaw = await prompt(
-      `Connection type  ${c.dim}[socket = local Unix socket,  http = remote / token]${c.reset}`,
-      useSocket ? "socket" : "http",
+      `Connection type  ${c.dim}[socket = local Unix socket,  https = remote / token]${c.reset}`,
+      useSocket ? "socket" : "https",
     );
     useSocket = connRaw.toLowerCase().startsWith("s");
 
@@ -779,10 +777,11 @@ async function runSetupWizard(args, cfgPath, missingFields = []) {
       url = null;
     } else {
       if (needAll || missing.has("url") || !url) {
-        url = await prompt("Server URL", url || "http://127.0.0.1:8080");
+        url = await prompt("Server URL", url || "https://127.0.0.1:8080");
       } else {
         showConfigField("Server URL", url);
       }
+      url = parseServerUrl(url);
       const configMatchesServer =
         !existingCfg.url ||
         normalizeServerUrl(existingCfg.url) === normalizeServerUrl(url);
@@ -802,7 +801,7 @@ async function runSetupWizard(args, cfgPath, missingFields = []) {
     // All connection fields already set — just echo them.
     if (socket) showConfigField("Socket   ", socket);
     else {
-      showConfigField("Server URL", url || "http://127.0.0.1:8080");
+      showConfigField("Server URL", url || "https://127.0.0.1:8080");
       console.log(`  ${c.dim}Auth token: (using saved token)${c.reset}`);
     }
   }
@@ -867,14 +866,12 @@ async function runSetupWizard(args, cfgPath, missingFields = []) {
   if (saveRaw.toLowerCase().startsWith("y")) {
     const cfg = {};
     if (socket) cfg.socket = socket;
-    if (url) cfg.url = url;
-    if (token) cfg.token = token;
+    if (url && !socket) cfg.url = parseServerUrl(url);
+    if (token) cfg.token = token === getServerSession(cfg.url)?.token ? undefined : token;
     if (app) cfg.app = app;
     if (env) cfg.env = env;
     if (branch) cfg.branch = branch;
     cfg.engine = engine;
-    // Merge with existing config so fields like `token` set by `relay login`
-    // are never lost when the wizard is triggered for missing deploy fields.
     saveRelayConfig(cfg, path.dirname(cfgPath));
     ok(`Saved ${cfgPath}`);
   }
@@ -951,7 +948,7 @@ async function resolveOrSetup(args, { needDeploy = false } = {}) {
     if (dirCfg.path) {
       if (!args.url && !args.socket && dirCfg.data.url) args.url = dirCfg.data.url;
       if (!args.socket && dirCfg.data.socket) args.socket = dirCfg.data.socket;
-      if (!args.token && dirCfg.data.token) args.token = dirCfg.data.token;
+      // resolveTransport scopes saved credentials to the selected server.
       if (!args.app && dirCfg.data.app) args.app = dirCfg.data.app;
       if (!args.env && dirCfg.data.env) args.env = dirCfg.data.env;
       if (!args.branch && dirCfg.data.branch) args.branch = dirCfg.data.branch;
@@ -1030,7 +1027,7 @@ async function resolveOrSetup(args, { needDeploy = false } = {}) {
 // â”€â”€â”€ Transport layer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 //
 // A "transport" is one of:
-//   { kind: "http",   baseUrl: "http://127.0.0.1:8080", token: "..." }
+//   { kind: "http",   baseUrl: "https://127.0.0.1:8080", token: "..." }
 //   { kind: "socket", socketPath: "/run/relay.sock",    token: ""    }
 //
 // All request helpers below accept a transport and route accordingly.
@@ -1101,6 +1098,7 @@ function rawRequest(
   // HTTP transport â€” use global fetch (Node 18+)
   const url = `${transport.baseUrl.replace(/\/$/, "")}${apiPath}`;
   const fetchOpts = {
+    redirect: "error",
     method,
     headers: {
       "Content-Type": "application/json",
@@ -1184,6 +1182,7 @@ function putFile(transport, apiPath, absPath) {
   // HTTP â€” streaming PUT via fetch
   const url = `${transport.baseUrl.replace(/\/$/, "")}${apiPath}`;
   return fetch(url, {
+    redirect: "error",
     method: "PUT",
     headers: tokenHeader(transport.token),
     duplex: "half",
@@ -1255,7 +1254,7 @@ function streamSSELines(transport, apiPath) {
     });
   }
   const url = `${transport.baseUrl.replace(/\/$/, "")}${apiPath}`;
-  return fetch(url, { method: "GET", headers: tokenHeader(transport.token) }).then((res) => {
+  return fetch(url, { redirect: "error", method: "GET", headers: tokenHeader(transport.token) }).then((res) => {
     if (!res.ok) return res.text().then((t) => { throw new Error(`HTTP ${res.status}: ${t}`); });
     const { Readable } = require("stream");
     return consume(Readable.fromWeb(res.body));
@@ -1402,6 +1401,7 @@ function streamLogsTransport(transport, deployId) {
   // HTTP transport
   const url = `${transport.baseUrl.replace(/\/$/, "")}${apiPath}`;
   return fetch(url, {
+    redirect: "error",
     method: "GET",
     headers: tokenHeader(transport.token),
   }).then((res) => {
@@ -1457,7 +1457,7 @@ function defaultIgnore(rel) {
       return true;
     }
   }
-  if (rel === ".relay.json" || rel === ".relayrc" || rel === ".relayrc.json") {
+  if (rel === ".relay/config.json" || rel === ".relay.json" || rel === ".relayrc" || rel === ".relayrc.json") {
     return true;
   }
   return false;
@@ -1629,16 +1629,23 @@ ${c.bold}USAGE${c.reset}
 
 ${c.bold}TRANSPORT FLAGS${c.reset} (global, apply to all commands)
   --socket <path>          Unix socket path  [env: RELAY_SOCKET]
-  --url    <url>           HTTP base URL     [env: RELAY_URL,   default: http://127.0.0.1:8080]
+  --url    <url>           HTTPS base URL     [env: RELAY_URL,   default: https://127.0.0.1:8080]
   --token  <token>         Auth token        [env: RELAY_TOKEN] (not needed with --socket)
 
 ${c.bold}COMMANDS${c.reset}
+  ${c.cyan}login${c.reset} [hostname]             Sign in over HTTPS (--no-browser prints the link)
+  ${c.cyan}logout${c.reset}                       End the current session
   ${c.cyan}init${c.reset}                         Write .relay.json with current flag values
     --engine <docker|station>    Runtime engine (default: docker)
   ${c.cyan}deploy${c.reset}                       Sync workspace and build + roll out
     --app   --env  --branch  --dir
     --engine <docker|station>
-    --mode  --host-port  --service-port  --public-host
+    --protocol <tcp|udp|tcp+udp|turn|worker>  Docker service without HTTP routing
+    --host-port <port>       Public port on the Docker host
+    --service-port <port>    Container listener (also passed as PORT)
+    --mode <port|traefik>    HTTP routing
+    --hostname <app.example.com>  Set public HTTPS hostname (alias --public-host)
+    --no-prompt                   Skip the optional hostname prompt
     --install-cmd  --build-cmd  --start-cmd
     --stream                 Stream build logs until complete
     --replicas <n>           Containers per release (load-balanced, 1-16)
@@ -2013,8 +2020,10 @@ async function main() {
       const cfgOut = {};
       if (args.socket || process.env.RELAY_SOCKET)
         cfgOut.socket = args.socket || process.env.RELAY_SOCKET;
-      if (args.url || process.env.RELAY_URL)
-        cfgOut.url = args.url || process.env.RELAY_URL;
+      if (args.url || process.env.RELAY_URL) {
+        cfgOut.url = parseServerUrl(args.url || process.env.RELAY_URL);
+        if (normalizeServerUrl(loadRelayConfig().data.url) !== cfgOut.url) cfgOut.token = undefined;
+      }
       if (args.token || process.env.RELAY_TOKEN)
         cfgOut.token = args.token || process.env.RELAY_TOKEN;
       if (args.app || process.env.RELAY_APP)
@@ -2044,57 +2053,53 @@ async function main() {
   if (cmd === "login") {
     const existingConfig = loadRelayConfig(process.cwd());
     const existingCfg = existingConfig.data || {};
-    const explicitLoginUrl = args.url || process.env.RELAY_URL || "";
-    const defaultLoginUrl = existingCfg.url || "http://127.0.0.1:8080";
+    const explicitLoginUrl = args.url || args._[1] || process.env.RELAY_URL || "";
+    const defaultLoginUrl = existingCfg.url || "https://127.0.0.1:8080";
     const rawServerUrl =
       explicitLoginUrl ||
       (process.stdin.isTTY
         ? await prompt("Server URL", defaultLoginUrl)
         : defaultLoginUrl);
-    const serverUrl = rawServerUrl.replace(/\/+$/, "");
+    const serverUrl = parseServerUrl(rawServerUrl);
     // Start the local callback server on a random port (port 0 lets the OS
     // pick a free one).  Using a single server avoids the TOCTOU race of the
     // old probe-close-rebind pattern.
-    let authCodeResolve, authCodeReject;
-    const authCodePromise = new Promise((res, rej) => {
-      authCodeResolve = res;
-      authCodeReject = rej;
+    const callbackSrv = http.createServer();
+    await new Promise((resolve, reject) => {
+      callbackSrv.once("error", reject);
+      callbackSrv.listen(0, "127.0.0.1", resolve);
     });
-    const callbackSrv = http.createServer((req, cbRes) => {
-      const u = new URL(req.url, `http://127.0.0.1`);
-      const code = u.searchParams.get("code");
-      const user = u.searchParams.get("user");
-      const role = u.searchParams.get("role");
-      cbRes.writeHead(200, { "Content-Type": "text/html" });
-      cbRes.end(renderCLILoginCallbackPage(user, role));
-      callbackSrv.close();
-      if (code) authCodeResolve(code);
-      else authCodeReject(new Error("no code in callback"));
-    });
-    callbackSrv.on("error", (srvErr) => {
-      callbackSrv.close();
-      authCodeReject(new Error(`callback server error: ${srvErr.message}`));
-    });
-    await new Promise((res, rej) =>
-      callbackSrv.listen(0, "127.0.0.1", res).on("error", rej),
-    );
     const callbackPort = callbackSrv.address().port;
-    setTimeout(
-      () => {
-        callbackSrv.close();
-        authCodeReject(new Error("login timed out"));
-      },
-      5 * 60 * 1000,
-    );
+    let callbackResponse;
+    let timer;
+    const authCodePromise = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("login timed out")), 300000);
+      callbackSrv.once("error", reject);
+      callbackSrv.on("request", (req, res) => {
+        const u = new URL("http://127.0.0.1" + (req.url.startsWith("/") ? req.url : "/"));
+        const code = u.searchParams.get("code");
+        if (req.method !== "GET" || u.pathname !== "/callback" || !code || callbackResponse) {
+          res.writeHead(404).end();
+          return;
+        }
+        res.setHeader("Connection", "close");
+        callbackResponse = res;
+        resolve(code);
+      });
+    });
 
     const loginUrl = `${serverUrl}/dashboard/?cli=1&port=${callbackPort}`;
-    console.log(`\n  ${c.bold}Opening browser to log in…${c.reset}`);
+    console.log(`\n  ${c.bold}Sign in with your browser${c.reset}`);
     console.log(`  ${c.dim}Server:${c.reset} ${c.cyan}${serverUrl}${c.reset}`);
     console.log(
-      `  ${c.dim}If it doesn't open, visit:${c.reset}  ${c.cyan}${loginUrl}${c.reset}\n`,
+      `  ${c.dim}Login link:${c.reset}  ${c.cyan}${loginUrl}${c.reset}\n`,
     );
-    openInBrowser(loginUrl);
-    const authCode = await authCodePromise.catch((e) => die(e.message));
+    if (!args["no-browser"]) openInBrowser(loginUrl);
+    const authCode = await authCodePromise.finally(() => {
+      clearTimeout(timer);
+      callbackSrv.close();
+      callbackSrv.closeIdleConnections?.();
+    });
 
     // Exchange one-time code for a bearer token.
     let tokenResp;
@@ -2106,17 +2111,21 @@ async function main() {
         { code: authCode },
       );
     } catch (e) {
-      die(`Token exchange failed: ${e.message}`);
+      callbackResponse.writeHead(502).end("Login failed. See the terminal.");
+      throw e;
     }
-    if (!tokenResp || !tokenResp.token)
-      die(`Login failed: ${tokenResp?.error || "no token returned"}`);
+    if (!tokenResp?.token) {
+      callbackResponse.writeHead(401).end("Login failed. See the terminal.");
+      throw new Error(tokenResp?.error || "Login failed. No token returned.");
+    }
 
     setServerSession(serverUrl, {
       token: tokenResp.token,
       username: tokenResp.username || "",
       role: tokenResp.role || "",
     });
-    const repositoryRoot = findRepositoryRoot(process.cwd());
+    const repositoryRoot = findRepositoryRoot(process.cwd()) ||
+      (fs.existsSync(path.resolve("relay.json")) || fs.existsSync(path.resolve(".relay/config.json")) ? process.cwd() : null);
     let projectBinding = "";
     if (repositoryRoot) {
       const bindingDir = existingConfig.path
@@ -2126,7 +2135,7 @@ async function main() {
           : path.dirname(existingConfig.path)
         : repositoryRoot;
       projectBinding = saveRelayConfig(
-        { url: serverUrl, token: undefined },
+        { url: serverUrl, token: undefined, socket: undefined },
         bindingDir,
       );
     } else if (
@@ -2135,7 +2144,7 @@ async function main() {
       path.resolve(process.cwd()) !== path.resolve(os.homedir())
     ) {
       projectBinding = saveRelayConfig(
-        { url: serverUrl, token: undefined },
+        { url: serverUrl, token: undefined, socket: undefined },
         process.cwd(),
       );
     }
@@ -2145,7 +2154,9 @@ async function main() {
     ok(
       `Logged in as ${c.bold}${tokenResp.username}${c.reset} (${tokenResp.role})  →  ${savedPath}`,
     );
-    process.exit(0);
+    callbackResponse.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" });
+    callbackResponse.end(renderCLILoginCallbackPage(tokenResp.username, tokenResp.role));
+    return;
   }
 
   // ── logout ────────────────────────────────────────────────────────────────────
@@ -2271,6 +2282,8 @@ async function main() {
           const sc = statusColor(status);
           const location = env.stopped
             ? "offline"
+            : directModes.has(env.mode)
+              ? env.mode === "worker" ? "worker" : env.mode + ":" + env.host_port
             : env.public_host || env.host_port
               ? env.public_host || `port:${env.host_port}`
               : "no url";
@@ -3121,6 +3134,7 @@ async function main() {
   const branch = resolved.branch;
   const dir = resolved.dir || ".";
 
+  let previousLane;
   // ── Overwrite protection ───────────────────────────────────────────────────
   // If the project exists on the server but its repo_url doesn't match the
   // current git remote, only owners/admins may proceed.  Members/deployers are
@@ -3130,6 +3144,7 @@ async function main() {
       const projects = await apiJSON(transport, "GET", "/api/projects");
       const serverProject = Array.isArray(projects) ? projects.find((p) => p.name === app) : null;
       if (serverProject) {
+        previousLane = serverProject.envs?.find(e => e.env === env && e.branch === branch);
         let localRepoURL = "";
         try {
           localRepoURL = String(
@@ -3172,30 +3187,13 @@ async function main() {
       if (e.status && e.status >= 500) warn(`Could not verify project ownership: ${e.message}`);
     }
   }
-  const hasModeOverride = Object.prototype.hasOwnProperty.call(args, "mode");
-  const hasHostPortOverride = Object.prototype.hasOwnProperty.call(
-    args,
-    "host-port",
-  );
-  const hasServicePortOverride = Object.prototype.hasOwnProperty.call(
-    args,
-    "service-port",
-  );
-  const hasPublicHostOverride = Object.prototype.hasOwnProperty.call(
-    args,
-    "public-host",
-  );
-  const mode = hasModeOverride ? String(args["mode"]).trim() : "";
-  const hostPort = hasHostPortOverride ? Number(args["host-port"]) || 0 : 0;
-  const servicePort = hasServicePortOverride
-    ? Number(args["service-port"]) || 0
-    : 0;
-  const publicHost = hasPublicHostOverride
-    ? String(args["public-host"]).trim()
-    : "";
-
   const rootDir = path.resolve(dir);
   const cfg = await readJSONIfExists(path.join(rootDir, "relay.config.json"));
+  const options = serviceOptions(args, cfg, previousLane);
+  const {mode, host: hostPort, service: servicePort} = options;
+  const route = options.direct ? {} : await deploymentHost(args, process.stdin.isTTY && !process.env.CI && !args.force, prompt);
+  if (route.public_host) info("Public URL https://" + route.public_host);
+  if (options.direct) info(mode === "worker" ? "Worker without public ports" : mode + " publishes directly on the Docker host without HTTP authentication");
   const localDefaults = await readJSONIfExists(
     path.join(rootDir, ".relay.json"),
   );
@@ -3375,10 +3373,10 @@ async function main() {
     start_cmd: startCmd,
   };
   if (engine) deployPayload.engine = engine;
-  if (hasModeOverride) deployPayload.mode = mode;
-  if (hasHostPortOverride) deployPayload.host_port = hostPort;
-  if (hasServicePortOverride) deployPayload.service_port = servicePort;
-  if (hasPublicHostOverride) deployPayload.public_host = publicHost;
+  if (options.explicit) deployPayload.mode = mode;
+  if (hostPort !== undefined) deployPayload.host_port = hostPort;
+  if (servicePort !== undefined) deployPayload.service_port = servicePort;
+  Object.assign(deployPayload, route);
   if (args["force-drain"] === "true") deployPayload.force_drain = true;
   if (args.variant && args.variant !== "true") {
     deployPayload.variant = String(args.variant);
@@ -3444,8 +3442,8 @@ async function main() {
             new Date(finalDeploy.ended_at) - new Date(finalDeploy.started_at),
           )
         : totalElapsed;
-    const previewURL =
-      finalDeploy.preview_url ||
+    const activeMode = appState?.mode || appState?.Mode || mode;
+    const previewURL = directModes.has(activeMode) ? "" : finalDeploy.preview_url ||
       (hostPort ? `http://127.0.0.1:${hostPort}` : "");
 
     if (String(finalStatus).toLowerCase() === "success") {
@@ -3462,6 +3460,8 @@ async function main() {
         ok(
           `deploy ready in ${c.bold}${duration}${c.reset}  ${c.dim}(stream ${streamElapsed}, total ${totalElapsed})${c.reset}`,
         );
+        if (directModes.has(activeMode) && activeMode !== "worker")
+          info(activeMode + " listening on host port " + (appState?.host_port || appState?.HostPort || hostPort || servicePort || 3478));
         if (previewURL) console.log(`  ${c.cyan}${previewURL}${c.reset}`);
       }
     } else {

@@ -111,6 +111,10 @@ func buildSuccessfulLaneState(in successfulLaneTransition) *AppState {
 		state.HostPortExplicit = persistedHostPortExplicit(req, in.Current, in.Previous)
 	}
 	state.ServicePort = firstNonZero(req.ServicePort, state.ServicePort)
+	if state.Mode == "worker" {
+		state.HostPort = 0
+		state.HostPortExplicit = false
+	}
 	if strings.TrimSpace(req.PublicHost) != "" {
 		state.PublicHost = req.PublicHost
 	}
@@ -160,6 +164,10 @@ func buildRollbackLaneState(in rollbackLaneTransition) *AppState {
 		state.HostPortExplicit = persistedHostPortExplicit(req, in.Current)
 	}
 	state.ServicePort = firstNonZero(req.ServicePort, state.ServicePort)
+	if state.Mode == "worker" {
+		state.HostPort = 0
+		state.HostPortExplicit = false
+	}
 	if strings.TrimSpace(req.PublicHost) != "" {
 		state.PublicHost = req.PublicHost
 	}

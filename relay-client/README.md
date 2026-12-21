@@ -5,6 +5,26 @@
 
 Zero-dependency Node 18+ CLI for the [Relay](https://github.com/Relay-CI/Relay) self-hosted deployment platform.
 
+## TCP, UDP, TURN and workers
+
+On an updated Docker agent, use a public lane to publish a service directly on the host. Relay keeps the management API on HTTPS. Direct ports bypass HTTP authentication and TLS termination. A replacement briefly interrupts connections.
+
+```sh
+relay deploy --protocol tcp --service-port 9000 --host-port 19000
+relay deploy --protocol udp --service-port 9200
+relay deploy --protocol tcp+udp --service-port 9200
+relay deploy --protocol worker
+```
+
+Run these commands in separate projects. For a standalone TURN server, use `{"kind":"coturn","protocol":"turn"}` in `relay.config.json` and configure `TURN_HOST`, `TURN_EXTERNAL_IP` and `TURN_SECRET`. [Service examples and TURN configuration](https://github.com/Relay-CI/Relay/tree/main/examples).
+
+## Login and public hostnames
+
+Run `relay login admin.example.com` to sign in over HTTPS. Use `--no-browser` to open the printed link manually. The browser returns a one-time code to a temporary HTTP listener on 127.0.0.1. Local Unix sockets remain available with `--socket`.
+
+Run `relay deploy --hostname app.example.com` to request an HTTPS route. Point the hostname at your Relay proxy first. In a terminal, plain `relay deploy` asks for the hostname. Press Enter to keep the existing route or use automatic routing. CI, piped input and `--no-prompt` skip the hostname question. The existing `--public-host` flag is also accepted.
+
+
 - Syncs only changed files (sha256 diff)
 - Auto-detects buildpacks (Node, Go, Python, Rust, .NET, Java, C/C++, WASM, static)
 - Streams build + deploy logs in real time
@@ -101,7 +121,7 @@ With explicit flags (overrides `.relay.json`):
 
 ```bash
 relay deploy \
-  --url http://127.0.0.1:8080 \
+  --url https://relay.example.com \
   --token YOURTOKEN \
   --app myapp \
   --env preview \
@@ -128,7 +148,7 @@ These override defaults from config files / agent buildpacks:
 ```bash
 relay init
 # or with flags:
-relay init --url http://127.0.0.1:8080 --token YOURTOKEN --app myapp --env preview
+relay init --url https://relay.example.com --token YOURTOKEN --app myapp --env preview
 ```
 
 ### `start` / `stop` / `restart`
@@ -195,7 +215,7 @@ relay doctor
 
 | Flag             | Required | Example                                | Notes                                                   |
 | ---------------- | -------: | -------------------------------------- | ------------------------------------------------------- |
-| `--url`          |  usually | `http://127.0.0.1:8080`                | Relay Agent base URL                                    |
+| `--url`          |  usually | `https://127.0.0.1:8080`                | Relay Agent base URL                                    |
 | `--token`        |      yes | `abcd...`                              | X-Relay-Token / Bearer auth                             |
 | `--app`          |      yes | `moneypasar`                           | Workspace key                                           |
 | `--env`          |      yes | `preview`, `dev`, `staging`, or `prod` | Determines the lane policy used by the agent            |
@@ -215,7 +235,7 @@ The CLI merges settings in this order (highest priority first):
 2. Local `.relay.json` (created by `init`)
 3. The saved login for that exact server URL in `~/.relay-state.json`
 4. Environment variables (`RELAY_URL`, `RELAY_TOKEN`, `RELAY_APP`, `RELAY_ENV`, `RELAY_BRANCH`)
-5. Fallback defaults (`url=http://127.0.0.1:8080`, `env=preview`, `branch=main`, `dir=.`)
+5. Fallback defaults (`url=https://127.0.0.1:8080`, `env=preview`, `branch=main`, `dir=.`)
 
 `.relay.json` lookup stops at the current Git repository root, so a config in your home directory or another repository cannot silently select the deployment server. When `--dir` is supplied, Relay loads connection settings from that directory rather than the shell's current directory.
 
@@ -274,7 +294,7 @@ The CLI also stores a local workspace fingerprint. If the server workspace chang
 Run `init` or provide the flags:
 
 ```bash
-node relay-deploy.js init --url http://127.0.0.1:8080 --token YOURTOKEN --app myapp --env preview --branch main --dir .
+node relay-deploy.js init --url https://relay.example.com --token YOURTOKEN --app myapp --env preview --branch main --dir .
 ```
 
 ### Upload is slow on big repos

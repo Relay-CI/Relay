@@ -13,6 +13,8 @@ import (
 // ---------------------- Config ----------------------
 
 type RelayConfig struct {
+	Protocol      string   `json:"protocol,omitempty"`
+	HostPort      int      `json:"host_port,omitempty"`
 	Kind          string   `json:"kind"`                     // optional hint; else auto-detect
 	BuildImage    string   `json:"build_image"`              // docker image to run install/build
 	RunImage      string   `json:"run_image"`                // runtime image; if empty, defaults per pack

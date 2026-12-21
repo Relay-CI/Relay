@@ -241,6 +241,10 @@ func (s *Server) handleAppScale(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 404, "lane not found")
 		return
 	}
+	if directMode(st.Mode) {
+		httpError(w, 400, "direct services support one replica")
+		return
+	}
 	if firstNonEmptyEngine(st.Engine) != EngineDocker {
 		httpError(w, 400, "replicas require the docker engine")
 		return

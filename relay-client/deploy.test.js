@@ -58,3 +58,68 @@ test("project URL resolves the login token saved for that server", (t) => {
   assert.equal(transport.baseUrl, "https://server-b.example");
   assert.equal(transport.token, "token-b");
 });
+
+const { serverUrl, deploymentHost } = require("./deploy");
+
+test("HTTPS server selection preserves prefixes and rejects plaintext", () => {
+  assert.equal(serverUrl("Admin.Example.com:9090/relay/"), "https://admin.example.com:9090/relay");
+  assert.throws(() => resolveTransport({url:"http://example.com", token:"x"}), /HTTPS/);
+  assert.throws(() => serverUrl("https://user:pass@example.com"), /credentials/);
+});
+
+test("hostname prompt is optional and preserves automatic routing", async () => {
+  assert.deepEqual(await deploymentHost({}, true, async () => ""), {});
+  assert.deepEqual(await deploymentHost({}, false, assert.fail), {});
+  assert.deepEqual(await deploymentHost({"no-prompt":true}, true, assert.fail), {});
+  const route = {public_host:"app.example.com", mode:"traefik"};
+  assert.deepEqual(await deploymentHost({}, true, async () => "https://APP.example.com/"), route);
+  for (const flag of ["hostname","public-host"])
+    assert.deepEqual(await deploymentHost({[flag]:"app.example.com"}, false, assert.fail), route);
+  for (const hostname of ["http://x.com","a..com","foo.com:80","x.com/path","true"])
+    await assert.rejects(deploymentHost({hostname}, false), /hostname/);
+});
+
+test("browser login ignores unrelated requests and binds the active config", {timeout:10000}, async t => {
+  const dir = tempDir(t);
+  const state = path.join(dir,"state.json");
+  const cfg = path.join(dir,".relay","config.json");
+  fs.mkdirSync(path.dirname(cfg));
+  fs.writeFileSync(cfg, JSON.stringify({app:"demo", token:"old"}));
+  const mock = path.join(dir,"mock.cjs");
+  fs.writeFileSync(mock, [
+    'global.fetch = async (url, opts) => {',
+    'if (url !== "https://admin.example.com/api/auth/cli/exchange" || JSON.parse(opts.body).code !== "abc") throw Error("wrong exchange");',
+    'return Response.json({token:"fresh", username:"admin", role:"owner"}); };'
+  ].join("\n"));
+  const child = require("child_process").spawn(process.execPath,
+    ["-r",mock,path.join(__dirname,"relay.js"),"login","admin.example.com","--no-browser"],
+    {cwd:dir,env:{...process.env,RELAY_STATE_PATH:state,RELAY_URL:""}});
+  t.after(() => child.kill());
+  const done = require("events").once(child,"exit");
+  let output = "";
+  for await (const chunk of child.stdout) {
+    output += chunk;
+    const match = output.match(/cli=1&port=(\d+)/);
+    if (!match) continue;
+    const local = "http://127.0.0.1:" + match[1];
+    assert.equal((await fetch(local+"/favicon.ico")).status,404);
+    assert.equal((await fetch(local+"/callback?code=abc")).status,200);
+    break;
+  }
+  assert.equal((await done)[0],0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(cfg)),{app:"demo",url:"https://admin.example.com"});
+  assert.equal(JSON.parse(fs.readFileSync(state)).server_sessions["https://admin.example.com"].token,"fresh");
+});
+
+test("direct service flags and configuration", () => {
+  const {serviceOptions} = require("./deploy");
+  assert.deepEqual(serviceOptions({protocol:"tcp", "host-port":"9100"}, {service_port:9000}),
+    {mode:"tcp",host:9100,service:9000,direct:true,explicit:true});
+  assert.equal(serviceOptions({}, {protocol:"turn"}).direct,true);
+  assert.equal(serviceOptions({}, null, {mode:"udp"}).direct,true);
+  assert.equal(serviceOptions({mode:"traefik"}).direct,false);
+  for (const args of [{protocol:"bogus"},{protocol:"worker","host-port":"9000"},
+    {protocol:"udp","service-port":"70000"},{protocol:"tcp",hostname:"x.test"},
+    {protocol:"tcp+udp",replicas:"2"},{protocol:"turn",variant:"test"}])
+    assert.throws(() => serviceOptions(args));
+});

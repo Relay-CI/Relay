@@ -179,12 +179,12 @@ func wrapDockerRunCommandForBuildEnv(cmd string) (string, bool) {
 	if strings.HasPrefix(cmd, "[") {
 		return wrapDockerRunExecCommandForBuildEnv(cmd)
 	}
-	script := fmt.Sprintf(`if [ -n "${%s:-}" ]; then eval "$(printf '%%s' "$%s" | base64 -d)"; fi; exec /bin/sh -lc %s`,
+	script := fmt.Sprintf(`if [ -n "${%s:-}" ]; then eval "$(printf '%%s' "$%s" | base64 -d)"; fi; exec /bin/sh -c %s`,
 		relayBuildEnvArg,
 		relayBuildEnvArg,
 		shQuote(cmd),
 	)
-	return fmt.Sprintf("/bin/sh -lc %s", shQuote(script)), true
+	return fmt.Sprintf("/bin/sh -c %s", shQuote(script)), true
 }
 
 func wrapDockerRunExecCommandForBuildEnv(cmd string) (string, bool) {
@@ -196,7 +196,7 @@ func wrapDockerRunExecCommandForBuildEnv(cmd string) (string, bool) {
 		relayBuildEnvArg,
 		relayBuildEnvArg,
 	)
-	wrapped := append([]string{"/bin/sh", "-lc", script}, argv...)
+	wrapped := append([]string{"/bin/sh", "-c", script}, argv...)
 	encoded, err := json.Marshal(wrapped)
 	if err != nil {
 		return "", false
@@ -395,12 +395,10 @@ func nodeInstallCmd(repoDir string) string {
 	case "yarn":
 		return "corepack enable && yarn install --frozen-lockfile --silent"
 	default:
-		// --no-optional skips packages listed under optionalDependencies (native
-		// speed-up modules, platform-specific binaries, etc.) which are the
-		// heaviest to install and the first to exhaust memory during post-install
-		// scripts. Apps that genuinely need an optional dep can override via
-		// relay.config.json install_cmd.
-		return "npm ci --prefer-offline --no-audit --no-fund --no-optional"
+		if fileExists(filepath.Join(repoDir, "package-lock.json")) {
+			return "npm ci --prefer-offline --no-audit --no-fund"
+		}
+		return "npm install --prefer-offline --no-audit --no-fund"
 	}
 }
 
@@ -411,7 +409,7 @@ func nodeProdInstallCmd(repoDir string) string {
 	case "yarn":
 		return "corepack enable && yarn install --frozen-lockfile --production=true --silent"
 	default:
-		return "npm ci --omit=dev --prefer-offline --no-audit --no-fund --no-optional"
+		return nodeInstallCmd(repoDir) + " --omit=dev"
 	}
 }
 
@@ -569,7 +567,7 @@ func nodeDefaultStartCmd(repoDir string) string {
 		}
 		return "npm start"
 	}
-	for _, name := range []string{"server.js", "index.js"} {
+	for _, name := range []string{"server.js", "index.js", "app.js", "server.mjs", "index.mjs", "app.mjs", "server.cjs", "index.cjs", "app.cjs", "src/server.js", "src/index.js", "src/app.js"} {
 		if fileExists(filepath.Join(repoDir, name)) {
 			return "node " + name
 		}
@@ -607,7 +605,7 @@ func writeRelayDockerignore(repoDir string) {
 	if fileExists(filepath.Join(repoDir, ".dockerignore")) {
 		return // respect the user's own .dockerignore
 	}
-	content := ".git\nnode_modules\n.next\ndist\nbuild\n*.log\n.env\n.env.*\n!.env.example\n!.env.sample\n!.env.template\n"
+	content := ".git\n.relay\n.relay.json\nnode_modules\n.next\ndist\nbuild\n*.log\n.env\n.env.*\n!.env.example\n!.env.sample\n!.env.template\n"
 	_ = os.WriteFile(filepath.Join(repoDir, ".dockerignore"), []byte(content), 0644)
 	_ = os.WriteFile(filepath.Join(repoDir, ".relay_dockerignore_created"), []byte("1"), 0644)
 }
@@ -1013,21 +1011,44 @@ func dotnetPickEntry(repoDir string) string {
 
 func cCppDefaultBuildCmd(repoDir string) string {
 	if fileExists(filepath.Join(repoDir, "CMakeLists.txt")) {
-		return `sh -lc "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release -j && bin=$(find build -type f -perm /111 ! -name '*.so' ! -name '*.a' | head -n1); test -n \"$bin\"; mkdir -p /out; cp \"$bin\" /out/app"`
+		return `set -e; cmake -S . -B build -DCMAKE_BUILD_TYPE=Release; cmake --build build --config Release -j2; bin=$(find build -type f -executable ! -path '*/CMakeFiles/*' ! -name '*.so*' ! -name '*.a' -print -quit); test -n "$bin"; install -D "$bin" /out/app`
 	}
 	if fileExists(filepath.Join(repoDir, "Makefile")) {
-		return `sh -lc "make && bin=$(find . -maxdepth 4 -type f -perm /111 ! -name '*.so' ! -name '*.a' ! -path './.git/*' | head -n1); test -n \"$bin\"; mkdir -p /out; cp \"$bin\" /out/app"`
+		return `set -e; make; bin=$(find . -maxdepth 4 -type f -executable ! -path './.git/*' ! -name '*.so*' ! -name '*.a' ! -name '*.sh' -print -quit); test -n "$bin"; install -D "$bin" /out/app`
 	}
 	if len(findFilesByExt(repoDir, ".cc", ".cpp", ".cxx")) > 0 {
-		return `sh -lc "mkdir -p /out && g++ -O2 -std=c++17 -o /out/app $(find . -maxdepth 4 -type f \( -name '*.cc' -o -name '*.cpp' -o -name '*.cxx' \) | sort)"`
+		return `mkdir -p /out && find . -maxdepth 4 -type f \( -name '*.cc' -o -name '*.cpp' -o -name '*.cxx' \) -print0 | xargs -0 g++ -O2 -pthread -std=c++17 -Iinclude -o /out/app`
 	}
-	if len(findFilesByExt(repoDir, ".c")) > 0 {
-		return `sh -lc "mkdir -p /out && gcc -O2 -o /out/app $(find . -maxdepth 4 -type f -name '*.c' | sort)"`
-	}
-	return `sh -lc "echo 'no C/C++ sources found'; exit 1"`
+	return `mkdir -p /out && find . -maxdepth 4 -type f -name '*.c' -print0 | xargs -0 gcc -O2 -pthread -Iinclude -o /out/app`
 }
 
-func writeStaticDockerArtifacts(repoDir string, dockerfile string, includeWasmMime bool) error {
+func staticPort(req DeployRequest, cfg *RelayConfig) int {
+	if req.ServicePort > 0 {
+		return req.ServicePort
+	}
+	if cfg != nil && cfg.ServicePort > 0 {
+		return cfg.ServicePort
+	}
+	return 80
+}
+
+// With all capabilities dropped, nginx's root master cannot chown its
+// cache directories. Run the whole process unprivileged on the /tmp tmpfs.
+const staticNginxRuntime = `RUN printf '%s\n' 'worker_processes auto;' 'pid /tmp/nginx.pid;' 'error_log /dev/stderr warn;' 'events { worker_connections 1024; }' 'http {' 'include /etc/nginx/mime.types;' 'default_type application/octet-stream;' 'access_log /dev/stdout;' 'client_body_temp_path /tmp/client_temp;' 'proxy_temp_path /tmp/proxy_temp;' 'fastcgi_temp_path /tmp/fastcgi_temp;' 'uwsgi_temp_path /tmp/uwsgi_temp;' 'scgi_temp_path /tmp/scgi_temp;' 'include /etc/nginx/conf.d/*.conf;' '}' > /etc/nginx/nginx.conf
+USER 101:101
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
+`
+
+func writeStaticDockerArtifacts(repoDir string, dockerfile string, includeWasmMime bool, port int) error {
+	if port == 0 {
+		port = 80
+	}
+	dockerfile = strings.ReplaceAll(dockerfile, "EXPOSE 80\n", fmt.Sprintf("EXPOSE %d\n", port))
+	dockerfile = strings.ReplaceAll(dockerfile, "COPY package.json ./\nCOPY package-lock.json*", "COPY package.json package-lock.json*")
+	if strings.Contains(dockerfile, "COPY default.conf /etc/nginx/conf.d/default.conf") {
+		dockerfile = strings.TrimSpace(dockerfile) + "\n" + staticNginxRuntime
+	}
+
 	writeRelayDockerignore(repoDir)
 	if err := os.WriteFile(filepath.Join(repoDir, "Dockerfile"), []byte(dockerfile), 0644); err != nil {
 		return err
@@ -1041,7 +1062,7 @@ func writeStaticDockerArtifacts(repoDir string, dockerfile string, includeWasmMi
 	}
 	var conf strings.Builder
 	conf.WriteString("server {\n")
-	conf.WriteString("  listen 80;\n")
+	fmt.Fprintf(&conf, "  listen %d;\n", port)
 	conf.WriteString("  server_name _;\n")
 	conf.WriteString("  root /usr/share/nginx/html;\n")
 	conf.WriteString("  index index.html;\n")
@@ -1049,10 +1070,9 @@ func writeStaticDockerArtifacts(repoDir string, dockerfile string, includeWasmMi
 		// A bare types{} block in a server context overrides the http-level
 		// mime.types entirely, breaking CSS/JS serving. Include the standard
 		// types first so only the wasm extension is added on top.
-		conf.WriteString("  types {\n")
-		conf.WriteString("    include /etc/nginx/mime.types;\n")
-		conf.WriteString("    application/wasm wasm;\n")
-		conf.WriteString("  }\n")
+
+		conf.WriteString("  include /etc/nginx/mime.types;\n")
+		conf.WriteString("  types { application/wasm wasm; }\n")
 	}
 	conf.WriteString("  location / {\n")
 	conf.WriteString("    try_files $uri $uri/ /index.html;\n")

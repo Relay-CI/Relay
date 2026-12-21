@@ -61,7 +61,8 @@ function loadRelayConfig(startDir) {
  */
 function saveRelayConfig(fields, startDir = process.cwd()) {
   const dir = path.resolve(startDir);
-  const cfgPath = path.join(dir, ".relay.json");
+  const nested = path.join(dir, ".relay", "config.json");
+  const cfgPath = fs.existsSync(nested) ? nested : path.join(dir, ".relay.json");
   let existing = {};
   if (fs.existsSync(cfgPath)) {
     try {

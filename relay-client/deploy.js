@@ -31,6 +31,62 @@ function loadCommandConfig(cli = {}) {
   return loadRelayConfig(startDir);
 }
 
+function serverUrl(value) {
+  const raw = String(value || "").trim();
+  if (!raw || raw === "true" || /[\s\\?#]/.test(raw))
+    throw new Error("Enter a Relay server hostname or HTTPS URL.");
+  const url = new URL(raw.includes("://") ? raw : "https://" + raw);
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw new Error("Relay requires HTTPS without embedded credentials. Use --url https://your-server or --socket.");
+  return normalizeServerUrl(url.href);
+}
+
+const directModes = new Set(["tcp", "udp", "tcp+udp", "turn", "worker"]);
+
+function serviceOptions(args, cfg = {}, previous = {}) {
+  const raw = args.protocol ?? args.mode ?? cfg?.protocol;
+  const mode = String(raw ?? previous?.mode ?? "").trim().toLowerCase();
+  if (raw != null && !directModes.has(mode) && !["port","traefik"].includes(mode))
+    throw new Error("Choose tcp, udp, tcp+udp, turn, worker, port or traefik.");
+  if (args.protocol && args.mode && args.protocol !== args.mode)
+    throw new Error("Use either --protocol or --mode.");
+  const direct = directModes.has(mode);
+  function port(flag, key) {
+    const value = args[flag] ?? (direct ? cfg?.[key] : undefined);
+    if (value == null) return undefined;
+    const n = Number(value);
+    const min = direct && flag === "host-port" ? 1024 : 1;
+    if (!Number.isInteger(n) || n < min || n > 65535)
+      throw new Error("--" + flag + " must be between " + min + " and 65535.");
+    return n;
+  }
+  const host = port("host-port", "host_port");
+  const service = port("service-port", "service_port");
+  if (direct) {
+    if (args.hostname || args["public-host"] || cfg?.readiness_path)
+      throw new Error("Direct services cannot use HTTP hostnames or readiness_path.");
+    if (args.variant || Number(args.replicas ?? cfg?.replicas) > 1)
+      throw new Error("Direct services support one replica and no variants.");
+    if (mode === "worker" && host) throw new Error("Workers do not publish a host port.");
+    if (!["worker","turn"].includes(mode) && !host && !service && previous?.mode !== mode)
+      throw new Error("Specify --service-port or --host-port for this service.");
+  }
+  return { mode, direct, host, service, explicit: raw != null };
+}
+
+async function deploymentHost(args, interactive, ask) {
+  let raw = args.hostname ?? args["public-host"];
+  if (raw === undefined && interactive && !args["no-prompt"] && !args.yes && args.mode !== "port")
+    raw = await ask("Public hostname (Enter keeps the current or automatic route)");
+  if (raw == null || raw === "") return {};
+  const host = String(raw).trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/$/, "");
+  if (host === "true" || host.length > 253 || !host.includes(".") ||
+      !host.split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))
+    throw new Error("Enter a public hostname like app.example.com without a port or path.");
+  if (args.mode === "port") throw new Error("Remove --mode port to deploy with a public hostname.");
+  return { public_host: host, mode: args.mode || "traefik" };
+}
+
 function resolveConnection(cli = {}) {
   const cfg = loadCommandConfig(cli);
   const socket = pick(cli.socket, cfg.data.socket, process.env.RELAY_SOCKET);
@@ -38,10 +94,11 @@ function resolveConnection(cli = {}) {
     cli.url,
     cfg.data.url,
     process.env.RELAY_URL,
-    "http://127.0.0.1:8080",
+    "https://127.0.0.1:8080",
   );
-  const normalizedUrl = normalizeServerUrl(url);
-  const configuredUrl = normalizeServerUrl(cfg.data.url);
+  const normalizedUrl = socket ? normalizeServerUrl(url) : serverUrl(url);
+  let configuredUrl = normalizeServerUrl(cfg.data.url);
+  if (!socket && configuredUrl && !configuredUrl.includes("://")) configuredUrl = serverUrl(configuredUrl);
   const configuredToken = !configuredUrl || configuredUrl === normalizedUrl
     ? cfg.data.token
     : undefined;
@@ -115,4 +172,4 @@ function resolveTransport(cli = {}) {
   return { kind: "http", baseUrl: url, token };
 }
 
-module.exports = { resolveDeployArgs, resolveServerArgs, resolveTransport, normalizeLaneEnv };
+module.exports = { serviceOptions, directModes, serverUrl, deploymentHost, resolveDeployArgs, resolveServerArgs, resolveTransport, normalizeLaneEnv };

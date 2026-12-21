@@ -37,10 +37,10 @@ func TestInjectBuildEnvIntoDockerfileWrapsRunSteps(t *testing.T) {
 		"",
 	}, "\n")
 	got := injectBuildEnvIntoDockerfile(src, "YWJj", false)
-	if !strings.Contains(got, "ARG "+relayBuildEnvArg+"\nRUN --mount=type=cache,target=/root/.npm /bin/sh -lc ") {
+	if !strings.Contains(got, "ARG "+relayBuildEnvArg+"\nRUN --mount=type=cache,target=/root/.npm /bin/sh -c ") {
 		t.Fatalf("expected build arg and wrapped cache run, got:\n%s", got)
 	}
-	if !strings.Contains(got, `exec /bin/sh -lc '"'"'npm run build'"'"'`) {
+	if !strings.Contains(got, `exec /bin/sh -c '"'"'npm run build'"'"'`) {
 		t.Fatalf("expected wrapped shell run, got:\n%s", got)
 	}
 	if strings.Contains(got, "ARG "+relayBuildEnvArg+"=YWJj") {
@@ -56,10 +56,10 @@ func TestInjectBuildEnvIntoDockerfileWrapsExecRunSteps(t *testing.T) {
 		"",
 	}, "\n")
 	got := injectBuildEnvIntoDockerfile(src, "YWJj", false)
-	if !strings.Contains(got, `RUN ["/bin/sh","-lc","if [ -n \"${RELAY_BUILD_ENV_B64:-}\" ]; then eval \"$(printf '%s' \"$RELAY_BUILD_ENV_B64\" | base64 -d)\"; fi; exec \"$0\" \"$@\"","npm","run","build"]`) {
+	if !strings.Contains(got, `RUN ["/bin/sh","-c","if [ -n \"${RELAY_BUILD_ENV_B64:-}\" ]; then eval \"$(printf '%s' \"$RELAY_BUILD_ENV_B64\" | base64 -d)\"; fi; exec \"$0\" \"$@\"","npm","run","build"]`) {
 		t.Fatalf("expected wrapped exec-form run, got:\n%s", got)
 	}
-	if !strings.Contains(got, `RUN --mount=type=cache,target=/root/.npm ["/bin/sh","-lc","if [ -n \"${RELAY_BUILD_ENV_B64:-}\" ]; then eval \"$(printf '%s' \"$RELAY_BUILD_ENV_B64\" | base64 -d)\"; fi; exec \"$0\" \"$@\"","npm","ci"]`) {
+	if !strings.Contains(got, `RUN --mount=type=cache,target=/root/.npm ["/bin/sh","-c","if [ -n \"${RELAY_BUILD_ENV_B64:-}\" ]; then eval \"$(printf '%s' \"$RELAY_BUILD_ENV_B64\" | base64 -d)\"; fi; exec \"$0\" \"$@\"","npm","ci"]`) {
 		t.Fatalf("expected wrapped exec-form run with flags, got:\n%s", got)
 	}
 }
@@ -70,7 +70,7 @@ func TestInjectBuildEnvPreservesNextBuildCacheMount(t *testing.T) {
 		"    NODE_OPTIONS=\"--max-old-space-size=4096\" npm run build:standalone\n"
 	got := injectBuildEnvIntoDockerfile(content, "YWJj", false)
 	if !strings.HasPrefix(got, "# syntax=docker/dockerfile:1.7\n") ||
-		!strings.Contains(got, "RUN --mount=type=cache,id=ethrealm-next-webpack,target=/app/.next/cache,sharing=locked /bin/sh -lc ") ||
+		!strings.Contains(got, "RUN --mount=type=cache,id=ethrealm-next-webpack,target=/app/.next/cache,sharing=locked /bin/sh -c ") ||
 		!strings.Contains(got, "npm run build:standalone") {
 		t.Fatalf("build env wrapping lost persistent Next.js cache: %s", got)
 	}
@@ -98,7 +98,7 @@ func TestPrepareBuildDockerfileWithEnvCreatesWrappedCopy(t *testing.T) {
 	if !strings.Contains(text, "ARG "+relayBuildEnvArg+"=YWJj") {
 		t.Fatalf("expected embedded default build arg, got:\n%s", text)
 	}
-	if !strings.Contains(text, `exec /bin/sh -lc '"'"'echo hello'"'"'`) {
+	if !strings.Contains(text, `exec /bin/sh -c '"'"'echo hello'"'"'`) {
 		t.Fatalf("expected wrapped run command, got:\n%s", text)
 	}
 }

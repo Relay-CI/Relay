@@ -1,0 +1,1 @@
+{ "protocol": "tcp+udp", "service_port": 9200 }

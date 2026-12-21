@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -372,6 +374,14 @@ func (s *Server) serviceHostAliasesForRuntime(runtime ContainerRuntime, app stri
 	return aliases
 }
 
+// Use the same credentials for container initialization and app connections.
+func postgresSettings(svc ServiceConfig) (user, password, database string) {
+	user = firstNonEmpty(svc.Env["POSTGRES_USER"], "relay")
+	password = firstNonEmpty(svc.Env["POSTGRES_PASSWORD"], "relay")
+	database = firstNonEmpty(svc.Env["POSTGRES_DB"], "relay")
+	return
+}
+
 // serviceEnvInfo returns the env var name and connection URL for a companion service.
 func serviceEnvInfo(svc ServiceConfig, host string, port int) (key, val string) {
 	svc = normalizeServiceConfig(svc)
@@ -386,8 +396,9 @@ func serviceEnvInfo(svc ServiceConfig, host string, port int) (key, val string) 
 		return relayDBEnvKey(svc.Name),
 			fmt.Sprintf("postgresql://relay@%s:%d/relay?sslmode=disable", host, port)
 	case "postgres":
-		return strings.ToUpper(svc.Name) + "_URL",
-			fmt.Sprintf("postgres://relay:relay@%s:%d/relay?sslmode=disable", host, port)
+		user, password, database := postgresSettings(svc)
+		connection := url.URL{Scheme: "postgres", User: url.UserPassword(user, password), Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: "/" + database, RawPath: "/" + url.PathEscape(database), RawQuery: "sslmode=disable"}
+		return strings.ToUpper(svc.Name) + "_URL", connection.String()
 	case "mysql":
 		return strings.ToUpper(svc.Name) + "_URL",
 			fmt.Sprintf("mysql://relay:relay@%s:%d/relay", host, port)
@@ -409,14 +420,23 @@ func serviceEnvInfo(svc ServiceConfig, host string, port int) (key, val string) 
 }
 
 func serviceBaseArgs(svc ServiceConfig, volumeName string) []string {
+	if svc.Type == "postgres" {
+		user, password, database := postgresSettings(svc)
+		args := []string{"-e", "POSTGRES_USER=" + user, "-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=" + database}
+		if len(svc.Volumes) == 0 {
+			return append(args, "-v", volumeName+":/var/lib/postgresql/data")
+		}
+		for _, mount := range svc.Volumes {
+			args = append(args, "-v", mount)
+		}
+		return args
+	}
 	if len(svc.Volumes) > 0 {
 		args := make([]string, 0, len(svc.Volumes)*2+8)
 		for _, mount := range svc.Volumes {
 			args = append(args, "-v", mount)
 		}
 		switch strings.ToLower(svc.Type) {
-		case "postgres":
-			args = append(args, "-e", "POSTGRES_USER=relay", "-e", "POSTGRES_PASSWORD=relay", "-e", "POSTGRES_DB=relay")
 		case "mysql":
 			args = append(args, "-e", "MYSQL_ROOT_PASSWORD=relay", "-e", "MYSQL_USER=relay", "-e", "MYSQL_PASSWORD=relay", "-e", "MYSQL_DATABASE=relay")
 		case "mongo":
@@ -425,13 +445,6 @@ func serviceBaseArgs(svc ServiceConfig, volumeName string) []string {
 		return args
 	}
 	switch strings.ToLower(svc.Type) {
-	case "postgres":
-		return []string{
-			"-e", "POSTGRES_USER=relay",
-			"-e", "POSTGRES_PASSWORD=relay",
-			"-e", "POSTGRES_DB=relay",
-			"-v", volumeName + ":/var/lib/postgresql/data",
-		}
 	case "mysql":
 		return []string{
 			"-e", "MYSQL_ROOT_PASSWORD=relay",
@@ -592,7 +605,7 @@ func (s *Server) startProjectService(
 		if current, err := s.getProjectService(app, env, branch, svc.Name); err == nil && current.SpecHash == specHash {
 			log("service %s already running (%s)", svc.Name, containerName)
 			_ = runtime.NetworkConnect(containerName, networkName)
-			if current.EnvKey != "" || current.EnvVal != "" {
+			if svc.Type != "postgres" && current.EnvVal != "" {
 				return current.EnvKey, current.EnvVal, nil
 			}
 			host, resolvedPort := serviceEndpointForRuntime(runtime, svc, containerName, port)
@@ -623,6 +636,9 @@ func (s *Server) startProjectService(
 		}
 	}
 	for key, value := range svc.Env {
+		if svc.Type == "postgres" && (key == "POSTGRES_USER" || key == "POSTGRES_PASSWORD" || key == "POSTGRES_DB") {
+			continue
+		}
 		envs = append(envs, fmt.Sprintf("%s=%s", key, value))
 	}
 	var ports []string
@@ -634,17 +650,17 @@ func (s *Server) startProjectService(
 		cmd = strings.Fields(svc.Command)
 	}
 	spec := ContainerSpec{
-		Name:          containerName,
-		Image:         image,
-		Network:       networkName,
-		RestartPolicy: "unless-stopped",
-		Env:           envs,
-		Volumes:       volumes,
-		PortBindings:  ports,
-		HealthArgs:    healthArgs(svc.Health),
-		Command:       cmd,
+		Name:            containerName,
+		Image:           image,
+		Network:         networkName,
+		RestartPolicy:   "unless-stopped",
+		Env:             envs,
+		Volumes:         volumes,
+		PortBindings:    ports,
+		HealthArgs:      healthArgs(svc.Health),
+		Command:         cmd,
 		NoNewPrivileges: true,
-		PIDsLimit:      512,
+		PIDsLimit:       512,
 	}
 
 	log("starting companion service %s (image=%s container=%s)", svc.Name, image, containerName)
@@ -665,14 +681,14 @@ func (s *Server) startProjectService(
 		Network:   networkName,
 		Volume:    volumeName,
 		EnvKey:    envKey,
-		EnvVal:    envVal,
+		EnvVal:    "",
 		Image:     image,
 		Port:      port,
 		HostPort:  hostPort,
 		SpecHash:  specHash,
 	})
 
-	log("service %s started: %s=%s", svc.Name, envKey, envVal)
+	log("service %s started: %s", svc.Name, envKey)
 	return envKey, envVal, nil
 }
 

@@ -1,0 +1,1 @@
+{ "protocol": "tcp", "host_port": 9300, "service_port": 9300 }

@@ -353,3 +353,23 @@ gem "rails", "~> 8.0"
 		t.Fatalf("unexpected rails start command: got %q want %q", plan.StartCmd, want)
 	}
 }
+
+func TestGoBuildpackModuleWithoutChecksums(t *testing.T) {
+	t.Setenv("RELAY_GO_IMAGE", "")
+	dir := t.TempDir()
+	mustWriteTestFile(t, filepath.Join(dir, "go.mod"), "module demo\n\ngo 1.25.0\n")
+	plan, err := (&GoBuildpack{}).Plan(DeployRequest{}, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.WriteDockerfile(dir); err != nil {
+		t.Fatal(err)
+	}
+	df, err := os.ReadFile(filepath.Join(dir, "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(df), "FROM golang:1.25 AS builder") || !strings.Contains(string(df), "COPY go.mod ./") || strings.Contains(injectBuildEnvIntoDockerfile(string(df), "YWJj", false), "/bin/sh -lc") {
+		t.Fatal(string(df))
+	}
+}
