@@ -119,3 +119,17 @@ jobs:
       - name: Test relay CLI
         working-directory: relay-client
         run: npm test
+
+  # ── docs drift ───────────────────────────────────────────────────────────────
+  docs-check:
+    name: Docs match the code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Check buildpacks, CLI flags, direct modes and config fields are documented
+        run: node scripts/check-docs.mjs

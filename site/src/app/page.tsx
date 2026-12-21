@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Check, GitBranch, LockKeyhole, Terminal } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, GitBranch, LockKeyhole, Network, Terminal } from "lucide-react";
 import { SitePage, CodePanel } from "@/components/site-shell";
 import { HeroLattice } from "@/components/hero-lattice";
 import { LanePreview } from "@/components/lane-preview";
@@ -53,6 +53,10 @@ export default function Home() {
             </article>
             <article className="feature-module">
               <div className="feature-module-copy"><h3>Run more replicas.</h3><p>Balance requests across up to 16 Docker containers per release on the same server. Add readiness checks and set CPU and memory limits.</p><Link className="graphite-text-link" href="/docs/scaling">Scale an app <ArrowRight size={15} aria-hidden="true" /></Link></div>
+            </article>
+            <article className="feature-module feature-module-wide">
+              <div className="feature-module-copy"><h3>Not just websites.</h3><p>Publish TCP and UDP ports straight from the server, run a TURN server for WebRTC, or deploy a worker with no ports. Set one field in relay.config.json.</p><Link className="graphite-text-link" href="/docs/direct-services">Deploy a socket service <ArrowRight size={15} aria-hidden="true" /></Link></div>
+              <div className="service-map" aria-label="Clients reach a TCP and UDP service directly on the server's ports"><div className="service-map-header"><span>game-server</span><span>prod / main</span></div><div className="service-map-nodes"><div><Network size={22} aria-hidden="true" /><strong>Clients</strong><span>Any network</span></div><div className="service-map-connection"><span /><small>TCP + UDP 9200</small></div><div><Terminal size={22} aria-hidden="true" /><strong>Your service</strong><span>Docker container</span></div></div><div className="service-map-footer"><Check size={12} aria-hidden="true" /><code>&quot;protocol&quot;: &quot;tcp+udp&quot;</code></div></div>
             </article>
           </div>
         </section>

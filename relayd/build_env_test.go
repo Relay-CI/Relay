@@ -102,3 +102,71 @@ func TestPrepareBuildDockerfileWithEnvCreatesWrappedCopy(t *testing.T) {
 		t.Fatalf("expected wrapped run command, got:\n%s", text)
 	}
 }
+
+func TestInjectBuildSecretUsesSecretMountNotBuildArg(t *testing.T) {
+	src := "FROM node:22 AS builder\nUSER node\nRUN --mount=type=cache,target=/root/.npm npm ci\nRUN [\"npm\",\"run\",\"build\"]\n"
+	got := injectBuildSecretIntoDockerfile(src)
+	if strings.Contains(got, relayBuildEnvArg) {
+		t.Fatalf("docker builds must not reference the encoded env arg:\n%s", got)
+	}
+	if !strings.Contains(got, "FROM node:22 AS builder\nARG "+relayBuildEnvRevArg+"\n") {
+		t.Fatalf("expected revision arg after FROM:\n%s", got)
+	}
+	mount := "RUN --mount=type=secret,id=" + relayBuildSecretID + ",mode=0444 --mount=type=cache,target=/root/.npm /bin/sh -c "
+	if !strings.Contains(got, mount) || !strings.Contains(got, ". "+relayBuildSecretPath) {
+		t.Fatalf("expected secret mount before existing flags:\n%s", got)
+	}
+	if !strings.Contains(got, `RUN --mount=type=secret,id=relay_build_env,mode=0444 ["/bin/sh","-c","if [ -r /run/secrets/relay_build_env ]; then . /run/secrets/relay_build_env; fi; exec \"$0\" \"$@\"","npm","run","build"]`) {
+		t.Fatalf("expected wrapped exec-form run:\n%s", got)
+	}
+}
+
+func TestWrappedDockerfileStaysOutsideBuildContext(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM alpine\nCOPY . .\nRUN echo hi\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for name, prepare := range map[string]func() (string, func(), error){
+		"docker":  func() (string, func(), error) { return prepareBuildDockerfileWithSecret(dir, "") },
+		"station": func() (string, func(), error) { return prepareBuildDockerfileWithEnv(dir, "", "c2VjcmV0", true) },
+	} {
+		path, cleanup, err := prepare()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if rel, relErr := filepath.Rel(dir, path); relErr == nil && !strings.HasPrefix(rel, "..") {
+			t.Fatalf("%s: wrapped Dockerfile %s is inside the build context and would be copied into the image", name, path)
+		}
+		cleanup()
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s: cleanup left %s", name, path)
+		}
+	}
+}
+
+func TestBuildEnvRevisionIsKeyedAndChangesWithValues(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	a := buildEnvRevision(buildEnvScript(map[string]string{"API_KEY": "one"}), key)
+	b := buildEnvRevision(buildEnvScript(map[string]string{"API_KEY": "two"}), key)
+	if a == b || strings.Contains(a, "one") {
+		t.Fatalf("revision must change with values and not contain them: %s %s", a, b)
+	}
+	if a == buildEnvRevision(buildEnvScript(map[string]string{"API_KEY": "one"}), []byte("other-key-other-key-other-key-00")) {
+		t.Fatal("revision must depend on the server key")
+	}
+}
+
+func TestBuildSecretFileIsPrivateAndRemoved(t *testing.T) {
+	path, cleanup, err := writeBuildSecretFile("export A='b'\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "export A='b'\n" {
+		t.Fatalf("secret file content %q, %v", data, err)
+	}
+	cleanup()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("secret file not removed")
+	}
+}

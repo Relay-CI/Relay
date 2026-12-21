@@ -236,6 +236,13 @@ type DeployRequest struct {
 	Source      string `json:"source"`       // "git" or "sync"
 	Engine      string `json:"engine"`       // "docker" or "station"/"vessel"; overrides stored app state when set
 	ForceDrain  bool   `json:"force_drain"`  // kill draining standby slot immediately instead of waiting
+	// SwitchMode lets a deploy move a running lane between HTTP and a direct
+	// TCP/UDP/worker mode: Relay stops the app containers and clears HTTP
+	// hostnames instead of rejecting the deploy.
+	SwitchMode bool `json:"switch_mode,omitempty"`
+	// DirectProxy carries relay.config.json's zero_downtime settings into the
+	// rollout. Nil means "use the lane's saved settings" (start, restart).
+	DirectProxy *directProxySettings `json:"-"`
 
 	// Variant deploys a production experiment next to the lane's control
 	// instead of replacing it (see variants.go). VariantWeight is the percent
@@ -4358,6 +4365,7 @@ func (s *Server) handleSyncFinish(w http.ResponseWriter, r *http.Request) {
 		StartCmd    string `json:"start_cmd"`
 		Engine      string `json:"engine,omitempty"`
 		ForceDrain  bool   `json:"force_drain,omitempty"`
+		SwitchMode  bool   `json:"switch_mode,omitempty"`
 
 		Variant            string   `json:"variant,omitempty"`
 		VariantWeight      *float64 `json:"variant_weight,omitempty"`
@@ -4439,6 +4447,7 @@ func (s *Server) handleSyncFinish(w http.ResponseWriter, r *http.Request) {
 		Engine:           normalizeEngine(body.Engine),
 		DeployedBy:       deployedBy,
 		ForceDrain:       body.ForceDrain,
+		SwitchMode:       body.SwitchMode,
 
 		Variant:            strings.ToLower(strings.TrimSpace(body.Variant)),
 		VariantWeight:      body.VariantWeight,
@@ -6281,6 +6290,10 @@ func (s *Server) runDeploy(job DeployJob) {
 		}
 	}
 
+	if err := s.switchLaneMode(log, &req, job.Req, cfg, state); err != nil {
+		failDeploy(s, d, err, err.Error())
+		return
+	}
 	if err := s.configureService(&req, job.Req, cfg, state, engine); err != nil {
 		failDeploy(s, d, err, err.Error())
 		return
@@ -6486,6 +6499,7 @@ func (s *Server) runDeploy(job DeployJob) {
 		buildSecretCount = s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, buildEnv, log)
 	}
 	buildEnvB64 := encodeBuildEnvArgValue(buildEnv)
+	buildEnvScriptText := buildEnvScript(buildEnv)
 	if buildSecretCount > 0 {
 		log("build env: injected %d lane secret(s) into build steps", buildSecretCount)
 	}
@@ -6579,7 +6593,19 @@ func (s *Server) runDeploy(job DeployJob) {
 		if customDockerfile != "" {
 			buildDockerfilePath = dockerfilePath
 		}
-		wrappedDockerfilePath, cleanupBuildDockerfile, err := prepareBuildDockerfileWithEnv(buildContextDir, buildDockerfilePath, buildEnvB64, false)
+		wrappedDockerfilePath, cleanupBuildDockerfile := buildDockerfilePath, func() {}
+		var buildArgs, buildSecrets map[string]string
+		if buildEnvScriptText != "" {
+			secretFile, cleanupSecret, secretErr := writeBuildSecretFile(buildEnvScriptText)
+			if secretErr == nil {
+				defer cleanupSecret()
+				wrappedDockerfilePath, cleanupBuildDockerfile, err = prepareBuildDockerfileWithSecret(buildContextDir, buildDockerfilePath)
+				buildArgs = map[string]string{relayBuildEnvRevArg: buildEnvRevision(buildEnvScriptText, s.buildEnvRevisionKey())}
+				buildSecrets = map[string]string{relayBuildSecretID: secretFile}
+			} else {
+				err = secretErr
+			}
+		}
 		if err != nil {
 			end := time.Now()
 			d.Status = StatusFailed
@@ -6589,12 +6615,8 @@ func (s *Server) runDeploy(job DeployJob) {
 			return
 		}
 		defer cleanupBuildDockerfile()
-		var buildArgs map[string]string
-		if buildEnvB64 != "" {
-			buildArgs = map[string]string{relayBuildEnvArg: buildEnvB64}
-		}
 		buildStartedAt := time.Now()
-		buildErr := s.runtime.Build(buildCtx, artifactRef, buildContextDir, wrappedDockerfilePath, buildArgs, logf, plan.Kind)
+		buildErr := s.runtime.Build(buildCtx, artifactRef, buildContextDir, wrappedDockerfilePath, buildArgs, buildSecrets, logf, plan.Kind)
 		log("docker build finished in %s", time.Since(buildStartedAt).Round(time.Millisecond))
 		if buildErr != nil {
 			end := time.Now()

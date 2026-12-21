@@ -12,6 +12,7 @@ Relay deploys apps on your own server. The `relay` CLI runs on your computer; th
 | Find a CLI command or flag | [CLI reference](../relay-client/README.md) |
 | Test an alternate build with real visitors | [Variants and feedback](variants.md) |
 | Scale replicas, configure readiness, or set resource limits | [Scaling and operations](scaling-and-operations.md) |
+| Run a TCP, UDP, TURN, or background worker service | [Direct services](direct-services.md) |
 | Configure the server, authentication, or GitHub delivery | [Agent reference](../relayd/README.md) |
 | Connect an AI editor or assistant | [MCP server](../relay-mcp/README.md) |
 | Run or edit the docs website | [Site guide](../site/README.md) |

@@ -123,3 +123,17 @@ test("direct service flags and configuration", () => {
     {protocol:"tcp+udp",replicas:"2"},{protocol:"turn",variant:"test"}])
     assert.throws(() => serviceOptions(args));
 });
+
+test("mode switches are detected before upload", () => {
+  const {serviceOptions, modeSwitchReason} = require("./deploy");
+  const tcp = serviceOptions({protocol:"tcp","service-port":"9000"});
+  const http = serviceOptions({mode:"port"});
+  assert.equal(modeSwitchReason(tcp, undefined), "");
+  assert.match(modeSwitchReason(tcp, {mode:"traefik", active_slot:"blue"}), /running as traefik/);
+  assert.match(modeSwitchReason(http, {mode:"udp", active_slot:"green"}), /running as udp/);
+  assert.equal(modeSwitchReason(tcp, {mode:"traefik", active_slot:"blue", stopped:true}), "");
+  assert.match(modeSwitchReason(tcp, {mode:"port", stopped:true, public_host:"a.example.com"}), /hostnames/);
+  assert.equal(modeSwitchReason(tcp, {mode:"tcp", active_slot:"blue"}), "");
+  assert.throws(() => serviceOptions({protocol:"tcp","service-port":"9000"}, {readiness_path:"/health"}), /switch-mode/);
+  assert.equal(serviceOptions({protocol:"tcp","service-port":"9000","switch-mode":true}, {readiness_path:"/health"}).direct, true);
+});

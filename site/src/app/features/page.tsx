@@ -5,7 +5,8 @@ export const metadata: Metadata = { title: "Features", description: "Builds, dep
 const groups = [
   { id: "core-set", title: "Build and deploy", items: [
     ["Changed-file uploads", "Relay uploads files that have changed instead of sending the entire project on every deployment."],
-    ["Framework detection", "Buildpacks detect your framework and choose build and start commands. You can override those commands or use a Dockerfile."],
+    ["Framework detection", "Buildpacks detect your framework and choose build and start commands. Relay also finds a single app in folders such as backend/, web/, or apps/*. You can override any choice or use a Dockerfile."],
+    ["TCP, UDP, TURN and workers", "Publish raw sockets straight from the Docker host, run a Coturn TURN server, or deploy a background worker with no ports."],
     ["Databases and services", "Run PostgreSQL, Redis, MySQL, or MongoDB alongside your app. RelayDB adds PostgreSQL pooling, managed credentials, and readiness checks."],
   ], href: "/docs/cli", link: "CLI commands" },
   { id: "security", title: "Control access", items: [
@@ -38,5 +39,5 @@ const groups = [
   ], href: "/docs/architecture", link: "How Relay works" },
 ];
 export default function FeaturesPage() {
-  return <DocsPageLayout currentPath="/features" hero={<DocsHero title="What Relay does" summary="Build and deploy apps, run databases, and manage environments on your own server." />}>{groups.map((group) => <section id={group.id} key={group.id}><h2>{group.title}</h2><dl className="docs-concepts">{group.items.map(([title, body]) => <div key={title}><dt>{title}</dt><dd>{body}</dd></div>)}</dl><Link className="graphite-text-link" href={group.href}>{group.link}</Link>{group.id === "variants-scaling" && <p><Link className="graphite-text-link" href="/docs/scaling">Replicas and resource limits</Link> · <Link className="graphite-text-link" href="/docs/operations">Logs and analytics</Link></p>}</section>)}</DocsPageLayout>;
+  return <DocsPageLayout currentPath="/features" hero={<DocsHero title="What Relay does" summary="Build and deploy apps, run databases, and manage environments on your own server." />}>{groups.map((group) => <section id={group.id} key={group.id}><h2>{group.title}</h2><dl className="docs-concepts">{group.items.map(([title, body]) => <div key={title}><dt>{title}</dt><dd>{body}</dd></div>)}</dl><Link className="graphite-text-link" href={group.href}>{group.link}</Link>{group.id === "core-set" && <p><Link className="graphite-text-link" href="/docs/direct-services">TCP, UDP, TURN and workers</Link></p>}{group.id === "variants-scaling" && <p><Link className="graphite-text-link" href="/docs/scaling">Replicas and resource limits</Link> · <Link className="graphite-text-link" href="/docs/operations">Logs and analytics</Link></p>}</section>)}</DocsPageLayout>;
 }

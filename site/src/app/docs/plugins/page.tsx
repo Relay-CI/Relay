@@ -138,22 +138,28 @@ DELETE /api/plugins/buildpacks/:name`}
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[
+            ["coturn", "Opt-in only: kind coturn with protocol turn runs a Coturn TURN server with shared-secret auth. See TCP, UDP, TURN and workers."],
+            ["next-standalone", "Next.js apps with output: \"standalone\" in their Next config run the standalone server."],
             ["node-next", "Next.js apps detect next in package.json and build with next build."],
+            ["sveltekit", "SvelteKit apps are checked before Vite and run as a Node server."],
+            ["remix", "Remix and React Router framework apps detect their packages or remix.config.js and run as a Node server."],
             ["node-vite", "Vite-based SPAs match vite in package.json and output a static dist/."],
             ["expo-web", "Expo web targets detect expo in package.json and run web builds."],
+            ["nuxt", "Nuxt apps detect nuxt plus a nuxt.config file and run the Nitro server."],
+            ["php", "PHP apps detect composer.json. Laravel apps are served from public/."],
             ["sprint-ui", "Sprint UI apps detect Sprint UI signals and render the expected web build plan."],
             ["bun", "Bun apps detect bun.lock or Bun package usage and build with Bun-aware commands."],
             ["node-generic", "Any Node.js project with a start script and no framework-specific signal."],
-            ["go", "Go modules detect go.mod, cross-compile, and run the resulting binary."],
+            ["go", "Go modules detect go.mod and build the main package in the module root, a direct subfolder, or cmd/*. Set build_cmd when several commands match."],
             ["dotnet", "ASP.NET Core apps detect .csproj and build with dotnet publish."],
             ["python", "Python apps, including Flask and FastAPI, detect pyproject.toml or requirements.txt."],
             ["ruby", "Rails and Rack apps detect Gemfile and run the Ruby build and boot path."],
             ["java", "Maven or Gradle projects detect pom.xml or build.gradle and package a JAR."],
             ["rust", "Rust binaries detect Cargo.toml and build in release mode."],
-            ["c-cpp", "C and C++ projects detect a Makefile and compile with make."],
+            ["c-cpp", "C and C++ projects detect CMakeLists.txt or .c, .cc, .cpp, and .cxx files in the root or src/, then compile in a Debian build image."],
             ["wasm-static", "WebAssembly targets compiled to static files detect wasm-pack or similar."],
             ["static", "Pure static sites use any directory with an index.html and no build step."],
-            ["dockerfile", "An explicit repo-relative Dockerfile or an auto-detected nested Dockerfile under the selected app roots overrides all detection."],
+            ["dockerfile", "An explicit dockerfile, or a Dockerfile or Containerfile directly in the app root, wins over detection. Nested Dockerfiles elsewhere are only used when no buildpack matches."],
           ].map(([name, body]) => (
             <div
               key={name}

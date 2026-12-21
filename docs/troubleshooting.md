@@ -33,6 +33,31 @@ Replace `<deploy-id>` with the failed deployment's ID. Read the first failing bu
 - `.relayignore` does not exclude required source files.
 - The server has enough resources. For constrained machines, see [small-host memory behavior](small-host-memory.md).
 
+Common messages:
+
+| Message | Fix |
+| --- | --- |
+| `multiple applications found (...)` | Set `project_root` in `relay.config.json` to the app you want. |
+| `multiple Go commands (...)` | Set `build_cmd` to build one of them with `-o /out/app`. |
+| `no buildpack matched` | Set `project_root` or `kind`, or add a Dockerfile. |
+| `unknown buildpack kind: ...` | Check the spelling of `kind`. Run `relay plugin list` for plugin kinds. |
+| `PostgreSQL rejected the app credentials (SQLSTATE 28P01)` | A lane secret such as `DATABASE_URL` overrides the generated URL with the wrong password, or `POSTGRES_PASSWORD` changed after the volume was created. Changing it does not update an existing database. |
+
+## A TCP or UDP service cannot be reached
+
+1. Check the lane's access policy is **public**. Direct ports are refused on protected lanes.
+2. Open the host port in the server firewall and any cloud security group. For TURN, open the whole UDP relay range too.
+3. Connect to the server's IP address or a DNS-only record. An HTTP proxy or CDN cannot forward raw sockets.
+4. Make sure the app listens on `0.0.0.0`, not `127.0.0.1`, on `service_port` (also set as `PORT`).
+
+If a deploy says to use `--switch-mode`, the lane is running in the other mode or still has HTTP hostnames. Deploy again with `--switch-mode`; see [switching modes](direct-services.md#switch-between-http-and-a-direct-mode).
+
+If readiness fails with `probe container`, the agent could not run its socket-check helper. This happens with a remote Docker host that cannot pull `busybox:1.36`. Set `RELAY_PROBE_IMAGE` on the agent to an image it can pull, or add a `HEALTHCHECK` to your Dockerfile.
+
+## A secret value appears in an image's history
+
+Images built by an agent from before this fix received lane secrets as a Docker build argument, and `docker history` can show it. Current agents pass secrets through a BuildKit secret mount that is never stored in the image. Redeploy each app to rebuild its image, delete old images and copies in any registry, and rotate secrets that may have been exposed.
+
 ## The deployed app asks for login
 
 Dev and staging lanes default to Relay Login. Authenticate with the Relay identity authorized for the lane, or review the lane's access policy in the dashboard. A login screen is not evidence of a failed build.

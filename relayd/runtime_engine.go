@@ -53,6 +53,7 @@ func (s *Server) runtimeForEngine(engine string) ContainerRuntime {
 func (s *Server) stopDockerAppLane(app string, env DeployEnv, branch string) {
 	s.stopLaneVariants(app, env, branch, false)
 	s.runtime.Remove(appBaseContainerName(app, env, branch))
+	s.runtime.Remove(directProxyContainerName(app, env, branch))
 	s.removeSlotContainers(s.runtime, app, env, branch, "blue")
 	s.removeSlotContainers(s.runtime, app, env, branch, "green")
 }

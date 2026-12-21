@@ -42,10 +42,22 @@ umask 077
 conf=$(mktemp /tmp/turn.XXXXXX)
 printf 'static-auth-secret=%s\n' "$TURN_SECRET" > "$conf"
 unset TURN_SECRET
+# TURN over TLS (turns:) when a certificate for TURN_HOST is supplied. Accept
+# PEM text or base64-encoded PEM. DTLS stays off: browsers do not use it.
+tls="--no-tls --no-dtls"
+if [ -n "${TURN_TLS_CERT:-}" ] || [ -n "${TURN_TLS_KEY:-}" ]; then
+  [ -n "${TURN_TLS_CERT:-}" ] && [ -n "${TURN_TLS_KEY:-}" ] || { echo "Set both TURN_TLS_CERT and TURN_TLS_KEY" >&2; exit 1; }
+  pem() { case "$1" in *"-----BEGIN"*) printf '%s\n' "$1" ;; *) printf '%s' "$1" | base64 -d ;; esac; }
+  cert=$(mktemp /tmp/turn-cert.XXXXXX)
+  key=$(mktemp /tmp/turn-key.XXXXXX)
+  pem "$TURN_TLS_CERT" > "$cert" && pem "$TURN_TLS_KEY" > "$key" || { echo "TURN_TLS_CERT and TURN_TLS_KEY must be PEM or base64 PEM" >&2; exit 1; }
+  unset TURN_TLS_CERT TURN_TLS_KEY
+  tls="--cert=$cert --pkey=$key --tls-listening-port=5349 --no-dtls"
+fi
 exec turnserver -c "$conf" --use-auth-secret --realm="$TURN_HOST" \
  --listening-ip=0.0.0.0 --external-ip="$TURN_EXTERNAL_IP" --listening-port="$PORT" \
  --min-port="$RELAY_TURN_MIN_PORT" --max-port="$RELAY_TURN_MAX_PORT" \
- --no-cli --no-tls --no-dtls --no-tcp-relay --no-multicast-peers \
+ --no-cli $tls --no-tcp-relay --no-multicast-peers \
  --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 \
  --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255 \
  --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 \

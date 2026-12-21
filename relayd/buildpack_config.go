@@ -13,8 +13,14 @@ import (
 // ---------------------- Config ----------------------
 
 type RelayConfig struct {
-	Protocol      string   `json:"protocol,omitempty"`
-	HostPort      int      `json:"host_port,omitempty"`
+	Protocol string `json:"protocol,omitempty"`
+	HostPort int    `json:"host_port,omitempty"`
+	// zero_downtime puts an nginx stream proxy in front of tcp/udp services so
+	// deploys do not drop the port. proxy_protocol sends the client address to
+	// the app over TCP. drain_seconds bounds how long old connections stay up.
+	ZeroDowntime  bool     `json:"zero_downtime,omitempty"`
+	ProxyProtocol bool     `json:"proxy_protocol,omitempty"`
+	DrainSeconds  int      `json:"drain_seconds,omitempty"`
 	Kind          string   `json:"kind"`                     // optional hint; else auto-detect
 	BuildImage    string   `json:"build_image"`              // docker image to run install/build
 	RunImage      string   `json:"run_image"`                // runtime image; if empty, defaults per pack

@@ -174,6 +174,7 @@ Environment variables:
 | `RELAY_SECRET_KEY`          |                                  `""` | Passphrase used to encrypt GitHub credentials and other stored secrets; can also be set from Server Settings -> Security |
 | `RELAY_ENABLE_PLUGIN_MUTATIONS` |                           `false` | Allows plugin install/remove API mutations                         |
 | `RELAY_PGBOUNCER_IMAGE`      | `edoburu/pgbouncer:v1.25.2-p0` | PgBouncer image used by RelayDB                                    |
+| `RELAY_PROBE_IMAGE`         |                      `busybox:1.36` | Helper image that checks TCP/UDP sockets of direct services when relayd is not on the Docker host |
 | `RELAY_VESSEL_BIN`          |                                  `""` | Explicit path to a `vessel` binary for the experimental engine     |
 | `RELAY_VESSEL_SOURCE_DIR`   |                                  `""` | Explicit path to `vessel/`; Relay rebuilds `vessel` from it when newer |
 | `RELAY_NODE_IMAGE`          |                             `node:22` | Build image for Node builds                                        |

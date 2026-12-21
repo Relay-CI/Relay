@@ -119,7 +119,7 @@ relay agent status                 Show installed/latest versions and outdated s
 
 ## TCP, UDP, TURN and workers
 
-On an updated Docker agent, use a public lane to publish a service directly on the host. Relay keeps the management API on HTTPS. Direct ports bypass HTTP authentication and TLS termination. A replacement briefly interrupts connections.
+On an updated Docker agent, use a public lane to publish a service directly on the host. Relay keeps the management API on HTTPS. Direct ports bypass HTTP authentication and TLS termination. By default a deploy briefly interrupts connections; set `"zero_downtime": true` for TCP and UDP services to hand over without dropping the port. Use `--switch-mode` to move an existing lane between HTTP and these modes.
 
 ```sh
 relay deploy --protocol tcp --service-port 9000 --host-port 19000
@@ -134,7 +134,9 @@ Run these commands in separate projects. For a standalone TURN server, use `{"ki
 
 Relay auto-detects your framework:
 
-`node-next` · `node-vite` · `expo-web` · `sprint-ui` · `bun` · `node-generic` · `go` · `dotnet` · `python` (Django/Flask/FastAPI) · `ruby` (Rails/Rack) · `java` (Maven/Gradle, Spring Boot-friendly) · `rust` · `c-cpp` · `wasm-static` · `static`
+`next-standalone` · `node-next` · `sveltekit` · `remix` (and React Router) · `node-vite` · `expo-web` · `nuxt` · `php` (Laravel) · `sprint-ui` · `bun` · `node-generic` · `go` · `dotnet` · `python` (Django/Flask/FastAPI) · `ruby` (Rails/Rack) · `java` (Maven/Gradle, Spring Boot-friendly) · `rust` · `c-cpp` · `wasm-static` · `static`
+
+`coturn` is opt-in only: set `"kind": "coturn"` with `"protocol": "turn"`.
 
 Add more without rebuilding `relayd` — see [Server-Side Buildpack Plugins](#server-side-buildpack-plugins).
 

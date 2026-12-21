@@ -60,10 +60,11 @@ relay doctor --url https://relay.example.com --token $RELAY_TOKEN`,
   },
   {
     title: "Auth",
-    body: "Log in through a browser flow to get a bearer token saved to ~/.relay-state.json, or log out to clear the saved session. Legacy token mode still works via RELAY_TOKEN or .relay.json.",
+    body: "Sign in over HTTPS with a browser flow. The browser hands a one-time code back to a temporary listener on 127.0.0.1, and the token is saved to ~/.relay-state.json. Use --no-browser on a headless machine to open the printed link yourself. Legacy token mode still works via RELAY_TOKEN or .relay.json.",
     icon: LogIn,
-    code: `relay login     # opens browser -> saves token
-relay logout    # clears saved session`,
+    code: `relay login admin.example.com   # opens browser -> saves token
+relay login admin.example.com --no-browser
+relay logout                    # clears saved session`,
   },
   {
     title: "Secrets and plugins",
@@ -75,6 +76,17 @@ relay plugin list
 relay plugin search astro
 relay plugin install ./astro-static.json
 relay plugin install-url https://example.com/plugins/astro-static.json --sha256 <hex>`,
+  },
+  {
+    title: "Hostnames and direct services",
+    body: "Request an HTTPS route with --hostname after pointing DNS at your Relay proxy. In a terminal, plain relay deploy asks for a hostname; press Enter to keep the current route. CI, piped input, and --no-prompt skip the question. For non-HTTP apps, --protocol publishes TCP or UDP directly on the Docker host or runs a worker with no ports. --switch-mode moves an existing lane between HTTP and those modes.",
+    icon: Network,
+    code: `relay deploy --hostname app.example.com
+relay deploy --no-prompt
+relay deploy --protocol tcp --service-port 9000 --host-port 19000
+relay deploy --protocol tcp+udp --service-port 9200
+relay deploy --protocol worker
+relay deploy --protocol tcp --service-port 9000 --switch-mode`,
   },
   {
     title: "Replicas and variants",
@@ -108,7 +120,7 @@ const transportModes = [
     body: "Use --url plus --token, or RELAY_URL and RELAY_TOKEN, when the CLI runs remotely. The client sends X-Relay-Token on each request.",
     icon: Network,
     code: `{
-  "url": "http://127.0.0.1:8080",
+  "url": "https://relay.example.com",
   "token": "YOUR_TOKEN",
   "app": "demo",
   "env": "staging",
@@ -163,7 +175,7 @@ relay projects`}
         />
       }
     >
-      <p>For experiments, see <Link className="docs-text-link" href="/docs/variants">variants and feedback</Link>. For replica counts, CPU, memory, and readiness checks, see <Link className="docs-text-link" href="/docs/scaling">replicas and resource limits</Link>.</p>
+      <p>For TCP, UDP, TURN, and worker apps, see <Link className="docs-text-link" href="/docs/direct-services">direct services</Link>. For experiments, see <Link className="docs-text-link" href="/docs/variants">variants and feedback</Link>. For replica counts, CPU, memory, and readiness checks, see <Link className="docs-text-link" href="/docs/scaling">replicas and resource limits</Link>.</p>
       <section id="command-groups" className="scroll-mt-28 space-y-8">
         <SectionHeading
           label="Command groups"
@@ -247,12 +259,12 @@ relay projects`}
   --mode port \\
   --host-port 3005 \\
   --service-port 3000 \\
-  --public-host demo-staging.relay.example.com \\
+  --hostname demo-staging.relay.example.com \\
   --install-cmd "npm ci" \\
   --build-cmd "npm run build" \\
   --start-cmd "node server.js" \\
   --no-stream`}
-              footer="Build logs stream by default. Pass --no-stream to suppress live output and just print the log ID. mode is validated by the agent as port or traefik."
+              footer="Build logs stream by default. Pass --no-stream to suppress live output and just print the log ID. --mode accepts port or traefik for HTTP apps; use --protocol for tcp, udp, tcp+udp, turn, or worker. --public-host is still accepted as an alias for --hostname."
             />
             <div className="rounded-[1.75rem] border border-[color:var(--line)] bg-[rgba(8,24,44,0.7)] p-6">
               <h3 className="text-lg font-semibold tracking-[0.02em] text-[color:var(--ink)]">
@@ -296,8 +308,8 @@ data: {"status":"running"}`}
               ["1", "CLI flags", "Explicit flags like --socket, --url, --token, --app, and --branch override everything else for one invocation."],
               ["2", ".relay.json", "Project-local defaults written by relay init or the interactive setup wizard."],
               ["3", "Environment variables", "RELAY_SOCKET, RELAY_URL, RELAY_TOKEN, RELAY_APP, RELAY_ENV, and RELAY_BRANCH."],
-              ["4", "Compiled defaults", "url defaults to http://127.0.0.1:8080, env to preview, and branch to main. preview remains the CLI fallback, even though the server supports four first-class lanes."],
-              ["5", "Build hints", "relay.config.json is read for install_cmd, build_cmd, start_cmd, service_port, readiness_path, and optional monorepo fields such as project_root, build_context, and dockerfile when deploying. readiness_path is a Docker-only HTTP 2xx gate."],
+              ["4", "Compiled defaults", "url defaults to https://127.0.0.1:8080, env to preview, and branch to main. preview remains the CLI fallback, even though the server supports four first-class lanes."],
+              ["5", "Build hints", "relay.config.json is read for kind, install_cmd, build_cmd, start_cmd, service_port, host_port, protocol, readiness_path, and optional monorepo fields such as project_root, build_context, and dockerfile when deploying. readiness_path is a Docker-only HTTP 2xx gate. Without project_root, the agent looks for a single app in folders such as backend/, web/, apps/*, packages/*, and services/*."],
               ["6", "Sync filters", ".relayignore augments Relay's built-in excludes for deploy manifests. Hash reuse is local-only and keyed from saved workspace state so unchanged files do not get re-hashed every deploy."],
             ].map(([step, title, body]) => (
               <div
@@ -343,7 +355,7 @@ data: {"status":"running"}`}
                 {[
                   ["Environments and branches", "The CLI can target production, staging, dev, or preview, while the server applies lane policy defaults for routing, retention, and promotion."],
                   ["Edge access defaults", "dev and staging default to relay-login on the server. The CLI only picks the lane; the edge policy is enforced centrally by relayd."],
-                  ["Browser login flow", "relay login opens a browser tab, you authenticate once, and the bearer token is saved to ~/.relay-state.json. relay logout clears it."],
+                  ["Browser login flow", "relay login opens a browser tab over HTTPS, you authenticate once, and the bearer token is saved to ~/.relay-state.json. --no-browser prints the link instead. relay logout clears it."],
                   ["relay pull", "Downloads the current server workspace as a tar archive and writes it to the local directory. Useful when the server has diverged or after pulling on another machine."],
                   ["Workspace version check", "relay deploy still sends base_version with each sync, but it also sends a local fingerprint hint. If the server workspace is ahead and your local repo has diverged too, Relay can continue with the newer local content instead of reflexively forcing pull or force."],
                   ["relay doctor", "Check the connection, authentication, agent version, and server diagnostics. Local installs also check Docker access."],

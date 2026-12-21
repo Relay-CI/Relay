@@ -63,8 +63,10 @@ function serviceOptions(args, cfg = {}, previous = {}) {
   const host = port("host-port", "host_port");
   const service = port("service-port", "service_port");
   if (direct) {
-    if (args.hostname || args["public-host"] || cfg?.readiness_path)
-      throw new Error("Direct services cannot use HTTP hostnames or readiness_path.");
+    if (args.hostname || args["public-host"])
+      throw new Error("Direct services cannot use HTTP hostnames.");
+    if (cfg?.readiness_path && !flagOn(args["switch-mode"]))
+      throw new Error("Direct services cannot use readiness_path. Remove it from relay.config.json, or pass --switch-mode to ignore it.");
     if (args.variant || Number(args.replicas ?? cfg?.replicas) > 1)
       throw new Error("Direct services support one replica and no variants.");
     if (mode === "worker" && host) throw new Error("Workers do not publish a host port.");
@@ -72,6 +74,23 @@ function serviceOptions(args, cfg = {}, previous = {}) {
       throw new Error("Specify --service-port or --host-port for this service.");
   }
   return { mode, direct, host, service, explicit: raw != null };
+}
+
+function flagOn(value) {
+  return value === true || value === "true";
+}
+
+// Why this deploy needs --switch-mode, or "" when it does not. Mirrors the
+// server's checks so the CLI can ask before uploading anything.
+function modeSwitchReason(options, previous) {
+  if (!previous) return "";
+  const wasDirect = directModes.has(String(previous.mode || "").toLowerCase());
+  const running = !previous.stopped && Boolean(previous.active_slot);
+  if (running && wasDirect !== options.direct)
+    return "is running as " + (previous.mode || "an HTTP app");
+  if (options.direct && (previous.public_host || previous.public_hosts?.length || previous.standby_slot))
+    return "still has HTTP hostnames or a draining release";
+  return "";
 }
 
 async function deploymentHost(args, interactive, ask) {
@@ -172,4 +191,4 @@ function resolveTransport(cli = {}) {
   return { kind: "http", baseUrl: url, token };
 }
 
-module.exports = { serviceOptions, directModes, serverUrl, deploymentHost, resolveDeployArgs, resolveServerArgs, resolveTransport, normalizeLaneEnv };
+module.exports = { serviceOptions, modeSwitchReason, flagOn, directModes, serverUrl, deploymentHost, resolveDeployArgs, resolveServerArgs, resolveTransport, normalizeLaneEnv };

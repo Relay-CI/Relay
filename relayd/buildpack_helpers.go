@@ -1,8 +1,13 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,7 +44,17 @@ func shQuote(s string) string { return quoteForSh(s) }
 
 const relayBuildEnvArg = "RELAY_BUILD_ENV_B64"
 
-func encodeBuildEnvArgValue(env map[string]string) string {
+// Docker builds read lane secrets from a BuildKit secret mount. The file only
+// exists while each RUN step executes, so it never reaches an image layer or
+// the image history. RELAY_BUILD_ENV_REV is a keyed digest of the values: it
+// invalidates cached RUN layers when a secret changes and cannot be reversed.
+const (
+	relayBuildSecretID   = "relay_build_env"
+	relayBuildSecretPath = "/run/secrets/" + relayBuildSecretID
+	relayBuildEnvRevArg  = "RELAY_BUILD_ENV_REV"
+)
+
+func buildEnvScript(env map[string]string) string {
 	if len(env) == 0 {
 		return ""
 	}
@@ -56,13 +71,51 @@ func encodeBuildEnvArgValue(env map[string]string) string {
 		script.WriteString(shQuote(env[key]))
 		script.WriteString("\n")
 	}
-	return base64.StdEncoding.EncodeToString([]byte(script.String()))
+	return script.String()
 }
 
-func prepareBuildDockerfileWithEnv(contextDir string, dockerfilePath string, buildEnvB64 string, embedDefault bool) (string, func(), error) {
-	if strings.TrimSpace(buildEnvB64) == "" {
-		return dockerfilePath, func() {}, nil
+func encodeBuildEnvArgValue(env map[string]string) string {
+	script := buildEnvScript(env)
+	if script == "" {
+		return ""
 	}
+	return base64.StdEncoding.EncodeToString([]byte(script))
+}
+
+func buildEnvRevision(script string, key []byte) string {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(script))
+	return hex.EncodeToString(mac.Sum(nil))[:32]
+}
+
+// writeBuildSecretFile stores the env script outside the build context with
+// owner-only permissions. The caller removes it once the build finishes.
+func writeBuildSecretFile(script string) (string, func(), error) {
+	tmp, err := os.CreateTemp("", "relay-build-env-*")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup := func() { _ = os.Remove(tmp.Name()) }
+	if err := tmp.Chmod(0600); err != nil && !errors.Is(err, errors.ErrUnsupported) {
+		_ = tmp.Close()
+		cleanup()
+		return "", nil, err
+	}
+	if _, err := tmp.WriteString(script); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return "", nil, err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	return tmp.Name(), cleanup, nil
+}
+
+// writeWrappedDockerfile writes outside the build context. A copy inside it
+// would be picked up by COPY . . and shipped in the image.
+func writeWrappedDockerfile(contextDir, dockerfilePath string, wrap func(string) string) (string, func(), error) {
 	srcPath := strings.TrimSpace(dockerfilePath)
 	if srcPath == "" {
 		srcPath = filepath.Join(contextDir, "Dockerfile")
@@ -71,12 +124,13 @@ func prepareBuildDockerfileWithEnv(contextDir string, dockerfilePath string, bui
 	if err != nil {
 		return "", nil, err
 	}
-	wrapped := injectBuildEnvIntoDockerfile(string(content), buildEnvB64, embedDefault)
-	tmp, err := os.CreateTemp(contextDir, ".relay-build-*.Dockerfile")
+	// The parent directory is on the same filesystem as the context, so the
+	// path converts the same way for Station's WSL builds.
+	tmp, err := os.CreateTemp(filepath.Dir(filepath.Clean(contextDir)), ".relay-build-*.Dockerfile")
 	if err != nil {
 		return "", nil, err
 	}
-	if _, err := tmp.WriteString(wrapped); err != nil {
+	if _, err := tmp.WriteString(wrap(string(content))); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(tmp.Name())
 		return "", nil, err
@@ -88,7 +142,37 @@ func prepareBuildDockerfileWithEnv(contextDir string, dockerfilePath string, bui
 	return tmp.Name(), func() { _ = os.Remove(tmp.Name()) }, nil
 }
 
+// prepareBuildDockerfileWithEnv is the Station path. Station keeps ARG values
+// out of snapshot metadata and has no secret mounts, so the encoded env is
+// embedded as an ARG default in a Dockerfile kept outside the build context.
+func prepareBuildDockerfileWithEnv(contextDir string, dockerfilePath string, buildEnvB64 string, embedDefault bool) (string, func(), error) {
+	if strings.TrimSpace(buildEnvB64) == "" {
+		return dockerfilePath, func() {}, nil
+	}
+	return writeWrappedDockerfile(contextDir, dockerfilePath, func(content string) string {
+		return injectBuildEnvIntoDockerfile(content, buildEnvB64, embedDefault)
+	})
+}
+
+// prepareBuildDockerfileWithSecret is the Docker path.
+func prepareBuildDockerfileWithSecret(contextDir string, dockerfilePath string) (string, func(), error) {
+	return writeWrappedDockerfile(contextDir, dockerfilePath, injectBuildSecretIntoDockerfile)
+}
+
 func injectBuildEnvIntoDockerfile(content string, buildEnvB64 string, embedDefault bool) string {
+	prelude := fmt.Sprintf(`if [ -n "${%s:-}" ]; then eval "$(printf '%%s' "$%s" | base64 -d)"; fi`, relayBuildEnvArg, relayBuildEnvArg)
+	return rewriteDockerfileForBuildEnv(content, buildEnvArgInstruction(buildEnvB64, embedDefault), "", prelude)
+}
+
+func injectBuildSecretIntoDockerfile(content string) string {
+	// mode=0444 keeps the file readable after a USER instruction. It is
+	// mounted only for the duration of each RUN step.
+	flag := fmt.Sprintf("--mount=type=secret,id=%s,mode=0444", relayBuildSecretID)
+	prelude := fmt.Sprintf(`if [ -r %s ]; then . %s; fi`, relayBuildSecretPath, relayBuildSecretPath)
+	return rewriteDockerfileForBuildEnv(content, fmt.Sprintf("ARG %s\n", relayBuildEnvRevArg), flag, prelude)
+}
+
+func rewriteDockerfileForBuildEnv(content, afterFrom, runFlag, prelude string) string {
 	lines := splitDockerfileLogicalLines(content)
 	var out strings.Builder
 	for _, line := range lines {
@@ -99,9 +183,9 @@ func injectBuildEnvIntoDockerfile(content string, buildEnvB64 string, embedDefau
 			if !strings.HasSuffix(line, "\n") {
 				out.WriteString("\n")
 			}
-			out.WriteString(buildEnvArgInstruction(buildEnvB64, embedDefault))
+			out.WriteString(afterFrom)
 		case strings.HasPrefix(strings.ToUpper(trimmed), "RUN "):
-			out.WriteString(wrapDockerRunInstructionForBuildEnv(line))
+			out.WriteString(wrapDockerRunInstruction(line, runFlag, prelude))
 		default:
 			out.WriteString(line)
 		}
@@ -150,7 +234,7 @@ func buildEnvArgInstruction(buildEnvB64 string, embedDefault bool) string {
 	return fmt.Sprintf("ARG %s\n", relayBuildEnvArg)
 }
 
-func wrapDockerRunInstructionForBuildEnv(line string) string {
+func wrapDockerRunInstruction(line, runFlag, prelude string) string {
 	newline := ""
 	switch {
 	case strings.HasSuffix(line, "\r\n"):
@@ -164,44 +248,35 @@ func wrapDockerRunInstructionForBuildEnv(line string) string {
 	if !ok {
 		return line
 	}
-	wrappedCmd, ok := wrapDockerRunCommandForBuildEnv(cmd)
+	wrappedCmd, ok := wrapDockerRunCommand(cmd, prelude)
 	if !ok {
 		return line
+	}
+	if runFlag != "" {
+		flags = runFlag + " " + flags
 	}
 	return fmt.Sprintf("RUN %s%s%s", flags, wrappedCmd, newline)
 }
 
-func wrapDockerRunCommandForBuildEnv(cmd string) (string, bool) {
+func wrapDockerRunCommand(cmd, prelude string) (string, bool) {
 	cmd = strings.TrimSpace(cmd)
 	if cmd == "" {
 		return "", false
 	}
 	if strings.HasPrefix(cmd, "[") {
-		return wrapDockerRunExecCommandForBuildEnv(cmd)
+		var argv []string
+		if err := json.Unmarshal([]byte(cmd), &argv); err != nil || len(argv) == 0 {
+			return "", false
+		}
+		wrapped := append([]string{"/bin/sh", "-c", prelude + `; exec "$0" "$@"`}, argv...)
+		encoded, err := json.Marshal(wrapped)
+		if err != nil {
+			return "", false
+		}
+		return string(encoded), true
 	}
-	script := fmt.Sprintf(`if [ -n "${%s:-}" ]; then eval "$(printf '%%s' "$%s" | base64 -d)"; fi; exec /bin/sh -c %s`,
-		relayBuildEnvArg,
-		relayBuildEnvArg,
-		shQuote(cmd),
-	)
+	script := fmt.Sprintf(`%s; exec /bin/sh -c %s`, prelude, shQuote(cmd))
 	return fmt.Sprintf("/bin/sh -c %s", shQuote(script)), true
-}
-
-func wrapDockerRunExecCommandForBuildEnv(cmd string) (string, bool) {
-	var argv []string
-	if err := json.Unmarshal([]byte(cmd), &argv); err != nil || len(argv) == 0 {
-		return "", false
-	}
-	script := fmt.Sprintf(`if [ -n "${%s:-}" ]; then eval "$(printf '%%s' "$%s" | base64 -d)"; fi; exec "$0" "$@"`,
-		relayBuildEnvArg,
-		relayBuildEnvArg,
-	)
-	wrapped := append([]string{"/bin/sh", "-c", script}, argv...)
-	encoded, err := json.Marshal(wrapped)
-	if err != nil {
-		return "", false
-	}
-	return string(encoded), true
 }
 
 func splitDockerRunFlags(rest string) (string, string, bool) {
@@ -1097,4 +1172,22 @@ func cleanupStaticDockerArtifacts(repoDir string, removeNodeArtifacts bool) erro
 		_ = os.Remove(marker)
 	}
 	return nil
+}
+
+var processBuildEnvKey = func() []byte {
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	return key
+}()
+
+// The RelayDB key file is created on every install and survives restarts, so
+// cached layers stay valid. Tests and partial servers fall back to a random
+// per-process key, which only costs a cache miss.
+func (s *Server) buildEnvRevisionKey() []byte {
+	if s != nil && s.relayDB != nil && len(s.relayDB.key) > 0 {
+		mac := hmac.New(sha256.New, s.relayDB.key)
+		mac.Write([]byte("relay build env revision"))
+		return mac.Sum(nil)
+	}
+	return processBuildEnvKey
 }

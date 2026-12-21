@@ -46,7 +46,8 @@ type ContainerRuntime interface {
 	// dockerfilePath may be "" to use the default Dockerfile in contextDir.
 	// kind is the buildpack kind (e.g. "next-standalone", "go") used to pick
 	// an appropriate memory limit for the build container on small hosts.
-	Build(ctx context.Context, tag, contextDir, dockerfilePath string, buildArgs map[string]string, logw io.Writer, kind string) error
+	// secrets maps a BuildKit secret id to a file on the build host.
+	Build(ctx context.Context, tag, contextDir, dockerfilePath string, buildArgs map[string]string, secrets map[string]string, logw io.Writer, kind string) error
 	// RemoveImage removes an image by reference (ignores errors).
 	RemoveImage(ref string)
 	// ListImages returns all image refs matching the given repository name.
@@ -270,7 +271,7 @@ func (r *DockerRuntime) Pull(image string) error {
 	return exec.Command("docker", "pull", image).Run()
 }
 
-func (r *DockerRuntime) Build(ctx context.Context, tag, contextDir, dockerfilePath string, buildArgs map[string]string, logw io.Writer, kind string) error {
+func (r *DockerRuntime) Build(ctx context.Context, tag, contextDir, dockerfilePath string, buildArgs map[string]string, secrets map[string]string, logw io.Writer, kind string) error {
 	args := []string{"build", "-t", tag}
 	if dockerfilePath != "" {
 		args = append(args, "-f", dockerfilePath)
@@ -311,6 +312,16 @@ func (r *DockerRuntime) Build(ctx context.Context, tag, contextDir, dockerfilePa
 		sort.Strings(keys)
 		for _, key := range keys {
 			args = append(args, "--build-arg", fmt.Sprintf("%s=%s", key, buildArgs[key]))
+		}
+	}
+	if len(secrets) > 0 {
+		ids := make([]string, 0, len(secrets))
+		for id := range secrets {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			args = append(args, "--secret", fmt.Sprintf("id=%s,src=%s", id, secrets[id]))
 		}
 	}
 	args = append(args, ".")

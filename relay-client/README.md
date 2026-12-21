@@ -7,7 +7,7 @@ Zero-dependency Node 18+ CLI for the [Relay](https://github.com/Relay-CI/Relay) 
 
 ## TCP, UDP, TURN and workers
 
-On an updated Docker agent, use a public lane to publish a service directly on the host. Relay keeps the management API on HTTPS. Direct ports bypass HTTP authentication and TLS termination. A replacement briefly interrupts connections.
+On an updated Docker agent, use a public lane to publish a service directly on the host. Relay keeps the management API on HTTPS. Direct ports bypass HTTP authentication and TLS termination. By default a deploy briefly interrupts connections; set `"zero_downtime": true` in `relay.config.json` for TCP and UDP services to hand over without dropping the port.
 
 ```sh
 relay deploy --protocol tcp --service-port 9000 --host-port 19000
@@ -15,6 +15,8 @@ relay deploy --protocol udp --service-port 9200
 relay deploy --protocol tcp+udp --service-port 9200
 relay deploy --protocol worker
 ```
+
+To move an existing lane between HTTP and one of these modes, add `--switch-mode`. Relay stops the lane's app containers, removes its HTTP hostnames and deploys in the new mode. In a terminal, `relay deploy` offers to do this when it is needed.
 
 Run these commands in separate projects. For a standalone TURN server, use `{"kind":"coturn","protocol":"turn"}` in `relay.config.json` and configure `TURN_HOST`, `TURN_EXTERNAL_IP` and `TURN_SECRET`. [Service examples and TURN configuration](https://github.com/Relay-CI/Relay/tree/main/examples).
 
@@ -67,7 +69,7 @@ relay init                         Interactive setup → writes .relay.json
 relay deploy [--stream]            Sync + build + rollout
 relay status                       Latest deploy status
 relay logs <id>                    Stream build logs
-relay list                         Recent deploys
+relay list [--limit n]             Recent deploys (default 20)
 relay projects                     All projects and environments
 relay scale <1-16>                 Resize a Docker lane's replica pool
 relay deploy --replicas <n>        Choose replicas for a release
@@ -81,8 +83,13 @@ relay variants reshuffle          Reset visitor assignments
 relay login --url <server>         Save a browser login for one server
 relay logout                       Clear the current server's saved login
 relay rollback                     Roll back to previous image
+relay rollback --from-env staging [--from-branch main]
+                                   Deploy another lane's current image here
 relay start / stop / restart       Control a running container
 relay secrets list/add/rm          Manage app secrets
+relay secrets add --key K --value V
+relay db status/logs/restart [--name svc]
+                                   Inspect database companions
 relay plugin list/search           Inspect the server-side plugin catalog
 relay plugin install/remove        Install or remove local plugin JSON
 relay plugin install-url           Install a remote plugin over HTTPS with optional SHA256 pin
@@ -221,11 +228,20 @@ relay doctor
 | `--env`          |      yes | `preview`, `dev`, `staging`, or `prod` | Determines the lane policy used by the agent            |
 | `--branch`       |      yes | `main`                                 | Included in workspace key                               |
 | `--dir`          |      yes | `.`                                    | Local folder to deploy                                  |
-| `--mode`         |       no | `port`                                 | Agent supports `port` (and can later support `traefik`) |
-| `--host-port`    |       no | `3001`                                 | Host port mapping (mode=port)                           |
-| `--service-port` |       no | `3000`                                 | Container port (if your app doesn’t use defaults)       |
-| `--public-host`  |       no | `demo.local`                           | Stored as metadata (useful with a reverse proxy)        |
-| `--stream`       |       no | `true`                                 | Stream logs via SSE                                     |
+| `--engine`       |       no | `docker`                               | Runtime engine: `docker` (default) or `station`         |
+| `--mode`         |       no | `port`                                 | HTTP routing: `port` or `traefik`                       |
+| `--protocol`     |       no | `tcp`                                  | Non-HTTP service: `tcp`, `udp`, `tcp+udp`, `turn`, `worker` |
+| `--switch-mode`  |       no |                                        | Stop the lane and clear HTTP hostnames to change mode   |
+| `--host-port`    |       no | `3001`                                 | Public port on the server                               |
+| `--service-port` |       no | `3000`                                 | Port the app listens on inside the container            |
+| `--hostname`     |       no | `app.example.com`                      | Public HTTPS hostname (alias `--public-host`)           |
+| `--stream`       |       no | `true`                                 | Stream logs via SSE (the default)                       |
+| `--no-stream`    |       no |                                        | Print the deploy or log ID without streaming            |
+| `--limit`        |       no | `50`                                   | `relay list`: maximum rows                              |
+| `--from-env`     |       no | `staging`                              | `relay rollback`: copy the image from this environment  |
+| `--from-branch`  |       no | `main`                                 | `relay rollback`: copy the image from this branch       |
+| `--key`, `--value` |     no | `API_KEY`, `...`                       | `relay secrets add` / `rm`                              |
+| `--name`         |       no | `db`                                   | `relay db logs` / `restart`: companion service name     |
 
 ## Config resolution order
 

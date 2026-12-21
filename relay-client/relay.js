@@ -52,6 +52,8 @@ const {
   serverUrl: parseServerUrl,
   deploymentHost,
   serviceOptions,
+  modeSwitchReason,
+  flagOn,
   directModes,
   resolveDeployArgs,
   resolveServerArgs,
@@ -1646,6 +1648,8 @@ ${c.bold}COMMANDS${c.reset}
     --mode <port|traefik>    HTTP routing
     --hostname <app.example.com>  Set public HTTPS hostname (alias --public-host)
     --no-prompt                   Skip the optional hostname prompt
+    --switch-mode            Stop the lane and clear HTTP hostnames to switch
+                             between HTTP and tcp/udp/turn/worker
     --install-cmd  --build-cmd  --start-cmd
     --stream                 Stream build logs until complete
     --replicas <n>           Containers per release (load-balanced, 1-16)
@@ -3191,6 +3195,22 @@ async function main() {
   const cfg = await readJSONIfExists(path.join(rootDir, "relay.config.json"));
   const options = serviceOptions(args, cfg, previousLane);
   const {mode, host: hostPort, service: servicePort} = options;
+  let switchMode = flagOn(args["switch-mode"]);
+  const switchReason = modeSwitchReason(options, previousLane);
+  if (switchReason && !switchMode) {
+    const target = options.direct ? mode : (mode || "an HTTP app");
+    if (process.stdin.isTTY && !process.env.CI && !args["no-prompt"]) {
+      const answer = await prompt(`This lane ${switchReason}. Stop it, remove its HTTP hostnames and deploy as ${target}? (yes/no)`, "no");
+      if (!answer.toLowerCase().startsWith("y")) {
+        info("Cancelled. Nothing was uploaded.");
+        process.exit(1);
+      }
+      switchMode = true;
+    } else {
+      die(`This lane ${switchReason}. Re-run with --switch-mode to stop it and deploy as ${target}.`);
+    }
+  }
+  if (switchMode && options.direct && cfg?.readiness_path) warn("readiness_path is ignored for " + mode + " services");
   const route = options.direct ? {} : await deploymentHost(args, process.stdin.isTTY && !process.env.CI && !args.force, prompt);
   if (route.public_host) info("Public URL https://" + route.public_host);
   if (options.direct) info(mode === "worker" ? "Worker without public ports" : mode + " publishes directly on the Docker host without HTTP authentication");
@@ -3378,6 +3398,7 @@ async function main() {
   if (servicePort !== undefined) deployPayload.service_port = servicePort;
   Object.assign(deployPayload, route);
   if (args["force-drain"] === "true") deployPayload.force_drain = true;
+  if (switchMode) deployPayload.switch_mode = true;
   if (args.variant && args.variant !== "true") {
     deployPayload.variant = String(args.variant);
     if (args["variant-description"]) deployPayload.variant_description = String(args["variant-description"]);

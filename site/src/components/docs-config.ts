@@ -197,6 +197,20 @@ export const docsPages: DocsPage[] = [
     ],
   },
   {
+    href: "/docs/direct-services", label: "TCP, UDP, TURN and workers",
+    summary: "Publish raw TCP or UDP ports on the Docker host, run a Coturn TURN server, or deploy a background worker.",
+    category: "Operations", keywords: ["tcp", "udp", "turn", "coturn", "webrtc", "worker", "socket", "protocol", "host_port", "game server", "background job"],
+    sections: [
+      { id: "modes", label: "Service modes", keywords: ["--protocol", "tcp+udp"] },
+      { id: "deploy", label: "Deploy a socket service", keywords: ["service_port", "host_port", "PORT", "examples"] },
+      { id: "security", label: "Secure a direct port", keywords: ["public lane", "firewall", "access policy"] },
+      { id: "turn", label: "Run a TURN server", keywords: ["TURN_SECRET", "TURN_HOST", "TURN_EXTERNAL_IP", "relay range", "turns", "tls", "443", "TURN_TLS_CERT"] },
+      { id: "rollouts", label: "Readiness and rollouts", keywords: ["healthcheck", "recovery", "RELAY_PROBE_IMAGE", "remote docker"] },
+      { id: "zero-downtime", label: "Zero-downtime deploys", keywords: ["zero_downtime", "proxy_protocol", "drain_seconds", "downtime"] },
+      { id: "limits", label: "Limits and switching modes", keywords: ["replicas", "variants", "--switch-mode"] },
+    ],
+  },
+  {
     href: "/docs/operations", label: "Logs and analytics",
     summary: "Read build and runtime logs, compare traffic, inspect server usage, and abort a monitored rollout.",
     category: "Operations", keywords: ["logs", "runtime", "analytics", "operations", "telemetry", "latency", "bandwidth", "rollout", "abort"],

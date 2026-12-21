@@ -18,6 +18,7 @@ const guides = [
   ["Set up domains and app access", "Understand ports, lane URLs, login requirements, and sharing.", "/docs/previews"],
   ["Test a variant", "Assign a share of visitors, compare results, and collect feedback.", "/docs/variants"],
   ["Scale an app", "Run replicas, add readiness checks, and set resource limits.", "/docs/scaling"],
+  ["Run TCP, UDP, TURN or a worker", "Publish raw sockets on the host or run a background process with no ports.", "/docs/direct-services"],
   ["Read logs and analytics", "Inspect running containers, traffic, errors, and server usage.", "/docs/operations"],
   ["Deploy from GitHub", "Connect a repository and trigger deployments from webhooks.", "/docs/github"],
   ["Add framework support", "Install or write a buildpack plugin.", "/docs/plugins"],

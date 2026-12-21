@@ -16,6 +16,7 @@ const routes = [
   "/docs/github",
   "/docs/variants",
   "/docs/scaling",
+  "/docs/direct-services",
   "/docs/operations",
   "/docs/mcp",
   "/docs/plugins",
