@@ -13,16 +13,17 @@ import (
 type DFInstructionKind string
 
 const (
-	DFFrom    DFInstructionKind = "FROM"
-	DFRun     DFInstructionKind = "RUN"
-	DFCopy    DFInstructionKind = "COPY"
-	DFWorkdir DFInstructionKind = "WORKDIR"
-	DFEnv     DFInstructionKind = "ENV"
-	DFCmd     DFInstructionKind = "CMD"
-	DFExpose  DFInstructionKind = "EXPOSE"
-	DFArg     DFInstructionKind = "ARG"
-	DFLabel   DFInstructionKind = "LABEL"
-	DFUser    DFInstructionKind = "USER"
+	DFFrom       DFInstructionKind = "FROM"
+	DFRun        DFInstructionKind = "RUN"
+	DFCopy       DFInstructionKind = "COPY"
+	DFWorkdir    DFInstructionKind = "WORKDIR"
+	DFEnv        DFInstructionKind = "ENV"
+	DFCmd        DFInstructionKind = "CMD"
+	DFEntrypoint DFInstructionKind = "ENTRYPOINT"
+	DFExpose     DFInstructionKind = "EXPOSE"
+	DFArg        DFInstructionKind = "ARG"
+	DFLabel      DFInstructionKind = "LABEL"
+	DFUser       DFInstructionKind = "USER"
 )
 
 // DFInstruction is a single parsed Dockerfile instruction.
@@ -145,12 +146,15 @@ func ParseDockerfile(path string) (*Dockerfile, error) {
 		}
 
 		// Split into keyword + rest.
-		parts := strings.SplitN(line, " ", 2)
-		if len(parts) < 2 {
+		sep := strings.IndexAny(line, " \t")
+		if sep < 0 {
+			if strings.EqualFold(line, "USER") {
+				return nil, fmt.Errorf("missing USER value")
+			}
 			continue
 		}
-		keyword := strings.ToUpper(strings.TrimSpace(parts[0]))
-		rest := strings.TrimSpace(parts[1])
+		keyword := strings.ToUpper(line[:sep])
+		rest := strings.TrimSpace(line[sep+1:])
 
 		switch DFInstructionKind(keyword) {
 		case DFFrom:
@@ -191,12 +195,12 @@ func ParseDockerfile(path string) (*Dockerfile, error) {
 				EnvVal: v,
 			})
 
-		case DFCmd:
+		case DFCmd, DFEntrypoint:
 			if current == nil {
 				continue
 			}
 			current.Instructions = append(current.Instructions, DFInstruction{
-				Kind: DFCmd,
+				Kind: DFInstructionKind(keyword),
 				Cmd:  parseCmd(rest),
 			})
 
@@ -222,11 +226,13 @@ func ParseDockerfile(path string) (*Dockerfile, error) {
 				ArgDefault: def,
 			})
 
-		// USER and LABEL are parsed but not executed (not needed for relay builds).
 		case DFUser, DFLabel:
+			if keyword == "USER" && (rest == "" || len(strings.Fields(rest)) != 1 || strings.ContainsAny(rest, "$\x00")) {
+				return nil, fmt.Errorf("USER requires a literal user[:group]")
+			}
 			if current != nil {
 				current.Instructions = append(current.Instructions, DFInstruction{
-					Kind: DFInstructionKind(keyword),
+					Kind: DFInstructionKind(keyword), Path: rest,
 				})
 			}
 		}
@@ -423,6 +429,7 @@ func parseArg(rest string) (name, def string) {
 // BuildManifest is written alongside the built rootfs so station run knows what
 // command to execute and what port to expose. Mirrors what docker inspect gives.
 type BuildManifest struct {
+	User       string            `json:"user,omitempty"`
 	Cmd        []string          `json:"cmd"`
 	Entrypoint []string          `json:"entrypoint,omitempty"`
 	Env        map[string]string `json:"env"`
@@ -435,15 +442,19 @@ func saveManifest(dir string, m *BuildManifest) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(dir+"/station-manifest.json", data, 0644)
+	return atomicWriteFile(dir+"/station-manifest.json", data, 0600)
 }
 
 func loadManifest(dir string) (*BuildManifest, error) {
-	data, err := os.ReadFile(dir + "/station-manifest.json")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	data, err := root.ReadFile("station-manifest.json")
 	if err != nil {
 		return nil, err
 	}
 	var m BuildManifest
 	return &m, json.Unmarshal(data, &m)
 }
-

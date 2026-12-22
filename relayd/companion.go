@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -512,6 +513,12 @@ func (s *Server) stopProjectServiceRuntime(app, env, branch, name string) {
 }
 
 func (s *Server) removeProjectServiceContainers(svc ProjectService) {
+	if stationOwnsService(svc) {
+		if s.stationRuntime != nil {
+			s.stationRuntime.Remove(svc.Container)
+		}
+		return
+	}
 	if strings.EqualFold(svc.Type, serviceTypeRelayDB) {
 		s.runtime.Remove(relayDBPoolContainerName(svc.Container))
 		if s.stationRuntime != nil {
@@ -530,7 +537,13 @@ func (s *Server) appLaneRunning(app string, env DeployEnv, branch string) bool {
 		appSlotContainerName(app, env, branch, "green"),
 		stationAppName(app, env, branch),
 	}
-	for _, rt := range []ContainerRuntime{s.runtime, s.stationRuntime} {
+	runtimes := []ContainerRuntime{s.runtime, s.stationRuntime}
+	if s.db != nil {
+		if st, err := s.getAppState(app, env, branch); err == nil && st != nil && firstNonEmptyEngine(st.Engine) == EngineStation {
+			runtimes = []ContainerRuntime{s.stationRuntime}
+		}
+	}
+	for _, rt := range runtimes {
 		if rt == nil {
 			continue
 		}
@@ -553,7 +566,12 @@ func (s *Server) startProjectService(
 	force bool,
 ) (envKey, envVal string, err error) {
 	svc = normalizeServiceConfig(svc)
-	runtime := s.runtime // companion services always run through the Docker runtime
+	if old, err := s.getProjectService(app, env, branch, svc.Name); err == nil && stationOwnsService(*old) {
+		return "", "", fmt.Errorf("Station service requires explicit migration before using Docker")
+	} else if err != nil && err != sql.ErrNoRows {
+		return "", "", err
+	}
+	runtime := s.runtime
 	containerName := fmt.Sprintf("relay__%s__%s__%s__svc__%s", safe(app), safe(env), safe(branch), safe(svc.Name))
 	volumeName := containerName + "_data"
 	if svc.Type == serviceTypeRelayDB {

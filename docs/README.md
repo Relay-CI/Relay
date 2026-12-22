@@ -7,6 +7,8 @@ Relay deploys apps on your own server. The `relay` CLI runs on your computer; th
 | I want to… | Read |
 | --- | --- |
 | Deploy an app for the first time | [First deployment](getting-started.md) |
+| Deploy a multi-service project | [Application stacks](stacks.md) |
+| Compare Station and Docker startup | [Station measurements](station-performance.md) |
 | Understand the configuration files | [Configuration guide](configuration.md) |
 | Fix a connection, build, or routing problem | [Troubleshooting](troubleshooting.md) |
 | Find a CLI command or flag | [CLI reference](../relay-client/README.md) |

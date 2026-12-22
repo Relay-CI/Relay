@@ -25,6 +25,7 @@ var sqliteSchemaMigrations = []schemaMigration{
 	{version: 10, name: "presence and recoverable lane rollouts", up: migratePresenceAndRolloutIntents},
 	{version: 11, name: "replicas variants and lane analytics", up: migrateReplicasVariantsAnalytics},
 	{version: 12, name: "direct service proxy settings", up: migrateDirectProxyTable},
+	{version: 13, name: "encrypted Station volume credentials", up: migrateStationCredentials},
 }
 
 func migrateReplicasVariantsAnalytics(tx *sql.Tx) error {

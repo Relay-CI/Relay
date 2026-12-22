@@ -2,95 +2,99 @@
 
 package main
 
-// OverlayFS-backed image rootfs for --image runs.
+// Image root filesystems.
 //
-// When a container starts with --image <snapshot>, we mount an overlayfs with:
-//   lowerdir  = the snapshot   (read-only, shared across all containers)
-//   upperdir  = a fresh empty dir (writes go here — unique per container)
-//   workdir   = overlayfs bookkeeping dir (same filesystem as upper)
-//   merged    = the rootfs passed to doSpawn / chroot
+// For a container started from a snapshot, Station uses overlayfs:
 //
-// This gives true copy-on-write semantics: unchanged files cost zero extra
-// disk space, writes are isolated to the per-container upper dir, and the
-// snapshot is never mutated. Multiple containers can share the same snapshot
-// simultaneously.
+//	lowerdir = the snapshot (read-only, shared by every container of the image)
+//	upperdir = <state>/overlays/<id>/upper (this container's writes)
+//	workdir  = <state>/overlays/<id>/work
+//	merged   = <state>/overlays/<id>/merged
 //
-// Falls back to the hardlink copy in cache.go when overlayfs is unavailable
-// (e.g. missing kernel module, or lower dir on an incompatible filesystem).
+// The overlay is mounted by container init inside the container's own mount
+// namespace (spawn_linux.go), not on the host. The host side only creates
+// three empty directories here. When the container's last process exits, the
+// kernel tears the mount down with the namespace, so a crashed daemon cannot
+// leak mounts, and stopping a container needs no unmount syscall.
+//
+// When overlayfs is unavailable, Station falls back to a hard-link copy
+// (cache.go).
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 )
 
-// overlayBasePath returns the directory that holds merged/, upper/, and work/
-// for a container. The whole tree is removed on container stop.
 func overlayBasePath(containerID string) string {
-	return filepath.Join(stateBaseDir(), "overlays", containerID)
+	return filepath.Join(runBaseDir(), "overlays", containerID)
 }
 
-// prepareImageRootfs creates an overlay mount from the named snapshot.
-// Returns the rootfs directory to pass to doSpawn, whether overlay was used,
-// and any error.  On failure it automatically falls back to hardlinkCopy.
+// prepareImageRootfs returns the rootfs directory for the container.
 func prepareImageRootfs(snapshotName, containerID string) (rootfsDir string, isOverlay bool, err error) {
-	snap, _, err := resolveImageRootfs(snapshotName)
-	if err != nil {
+	tr := newTracer("rootfs " + containerID)
+	if _, err := imageLowerDir(snapshotName); err != nil {
 		return "", false, err
 	}
-
-	merged, overlayErr := tryOverlayMount(snap, containerID)
-	if overlayErr == nil {
-		return merged, true, nil
+	tr.mark("lower")
+	if overlaySupported() {
+		tr.mark("probe")
+		base := overlayBasePath(containerID)
+		_ = os.RemoveAll(base)
+		tr.mark("removeall")
+		defer tr.mark("mkdirs")
+		for _, d := range []string{"merged", "upper", "work"} {
+			if err := os.MkdirAll(filepath.Join(base, d), 0755); err != nil {
+				_ = os.RemoveAll(base)
+				return "", false, fmt.Errorf("overlay dir setup: %w", err)
+			}
+		}
+		return filepath.Join(base, "merged"), true, nil
 	}
-	// Overlay unavailable (no kernel support, tmpfs lower on older kernel,
-	// or insufficient privileges) — fall back to a hardlink copy.
 	wd, err := prepareImageWorkdir(snapshotName, containerID)
 	return wd, false, err
 }
 
-// tryOverlayMount attempts to set up an overlayfs at overlayBasePath(containerID).
-// Returns the merged directory on success, or an error so the caller can fall back.
-func tryOverlayMount(snap, containerID string) (string, error) {
-	base := overlayBasePath(containerID)
-	merged := filepath.Join(base, "merged")
-	upper := filepath.Join(base, "upper")
-	work := filepath.Join(base, "work")
+var (
+	lowerMu    sync.Mutex
+	lowerCache = map[string]string{}
+)
 
-	// Start clean.
-	_ = os.RemoveAll(base)
-	for _, d := range []string{merged, upper, work} {
-		if err := os.MkdirAll(d, 0755); err != nil {
-			_ = os.RemoveAll(base)
-			return "", fmt.Errorf("overlay dir setup: %w", err)
+// imageLowerDir resolves (pulling if needed) the read-only lower layer of an
+// image. The resolution is cached; a snapshot path is validated on each use
+// with a single stat so a deleted snapshot is noticed.
+func imageLowerDir(image string) (string, error) {
+	lowerMu.Lock()
+	cached, ok := lowerCache[image]
+	lowerMu.Unlock()
+	if ok {
+		if _, err := os.Stat(cached); err == nil {
+			return cached, nil
 		}
 	}
-
-	opts := fmt.Sprintf("lowerdir=%s,upperdir=%s,workdir=%s", snap, upper, work)
-	if err := syscall.Mount("overlay", merged, "overlay", 0, opts); err != nil {
-		_ = os.RemoveAll(base)
-		return "", fmt.Errorf("overlay mount: %w", err)
+	dir, _, err := resolveImageRootfs(image)
+	if err != nil {
+		return "", err
 	}
-	return merged, nil
+	lowerMu.Lock()
+	lowerCache[image] = dir
+	lowerMu.Unlock()
+	return dir, nil
 }
 
-// releaseImageRootfs unmounts the overlay (if active) and removes all
-// ephemeral directories created for the --image run.
+// releaseImageRootfs removes the container's writable layer. Mounts created
+// by the previous implementation on the host are detached first.
 func releaseImageRootfs(rec *ContainerRecord) {
 	if rec.OverlayActive && rec.WorkDir != "" {
-		// Unmount the merged directory before deleting the tree.
-		_ = syscall.Unmount(filepath.Join(rec.WorkDir, "merged"), 0)
+		_ = syscall.Unmount(filepath.Join(rec.WorkDir, "merged"), syscall.MNT_DETACH)
 	}
 	if rec.WorkDir != "" {
 		_ = os.RemoveAll(rec.WorkDir)
 	}
 }
 
-// imageWorkPath returns the value to store in ContainerRecord.WorkDir.
-// For overlay: the base dir (overlayBasePath) so releaseImageRootfs can clean
-// up merged/ upper/ work/ in one RemoveAll after unmounting.
-// For hardlink copies: the workdirPath.
 func imageWorkPath(containerID string, isOverlay bool) string {
 	if isOverlay {
 		return overlayBasePath(containerID)

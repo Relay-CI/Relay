@@ -855,6 +855,14 @@ export interface CustomHostRule {
 }
 
 export interface AdminOpsContainerUsage {
+  measured?: boolean;
+  station?: {
+    restarts: number;
+    cpus: number;
+    pids: number;
+    oom_kills: number;
+    peak_bytes: number;
+  };
   id: string;
   label: string;
   kind: string;
@@ -976,6 +984,13 @@ export interface AdminOpsDaemon {
 }
 
 export interface AdminOpsResponse {
+  station?: {
+    online: boolean;
+    version?: string;
+    uptime_seconds: number;
+    supervised: number;
+    rss_bytes: number;
+  };
   generated_at: number;
   summary: {
     app_count: number;

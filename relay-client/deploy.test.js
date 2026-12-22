@@ -137,3 +137,17 @@ test("mode switches are detected before upload", () => {
   assert.throws(() => serviceOptions({protocol:"tcp","service-port":"9000"}, {readiness_path:"/health"}), /switch-mode/);
   assert.equal(serviceOptions({protocol:"tcp","service-port":"9000","switch-mode":true}, {readiness_path:"/health"}).direct, true);
 });
+test("existing lanes keep even an automatic route without prompting", async () => {
+  for (const lane of [{}, {public_host:"old.example.com"}]) {
+    assert.deepEqual(await deploymentHost({}, true, assert.fail, lane), {});
+    assert.equal((await deploymentHost({hostname:"new.example.com"}, true, assert.fail, lane)).public_host, "new.example.com");
+  }
+});
+
+test("seeded lanes prompt once unless a hostname is already set", async () => {
+  const seed = {has_deployed:false};
+  const route = await deploymentHost({}, true, async () => "seed.example.com", seed);
+  assert.equal(route.public_host, "seed.example.com");
+  assert.deepEqual(await deploymentHost({}, true, assert.fail, {...seed, ...route}), {});
+  assert.deepEqual(await deploymentHost({}, true, assert.fail, {has_deployed:true}), {});
+});

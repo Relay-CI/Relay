@@ -1,0 +1,1768 @@
+{
+  "started": "2026-12-21T12:30:26.454032186Z",
+  "host": {
+    "cpu": "AMD Ryzen 9 5900HX with Radeon Graphics",
+    "cpus": "16",
+    "go": "go1.27.4",
+    "goarch": "amd64",
+    "goos": "linux",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "meminfo": "MemTotal:        7821188 kB"
+  },
+  "config": {
+    "compare": "docker-api",
+    "cpus": 1,
+    "expect": "version=v1",
+    "image": "relay-bench-app:1",
+    "iterations": 100,
+    "memory": "512m",
+    "net": "",
+    "path": "/",
+    "pids": 4096,
+    "probe_interval": "500µs",
+    "scenario": "fresh-start",
+    "seed": 2,
+    "timeout": "30s",
+    "warmup": 5
+  },
+  "samples": [
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 0,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 75.761186,
+        "docker_inspect": 3.878497,
+        "docker_start": 167.0442,
+        "probes": 1,
+        "readiness_wait": 0.996906,
+        "start_call": 246.692749,
+        "stop": 254.408509
+      },
+      "total_ms": 247.689655
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 1,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.975644,
+        "docker_inspect": 3.190512,
+        "docker_start": 191.794211,
+        "probes": 1,
+        "readiness_wait": 0.864189,
+        "start_call": 271.968052,
+        "stop": 228.913821
+      },
+      "total_ms": 272.832241
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 2,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 79.45379,
+        "docker_inspect": 5.555397,
+        "docker_start": 183.494472,
+        "probes": 1,
+        "readiness_wait": 1.000674,
+        "start_call": 268.50955,
+        "stop": 261.050252
+      },
+      "total_ms": 269.510224
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 3,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 83.308717,
+        "docker_inspect": 5.293791,
+        "docker_start": 223.037176,
+        "probes": 1,
+        "readiness_wait": 1.361834,
+        "start_call": 311.645756,
+        "stop": 258.869005
+      },
+      "total_ms": 313.00759
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 4,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 78.225083,
+        "docker_inspect": 3.141152,
+        "docker_start": 176.11921,
+        "probes": 1,
+        "readiness_wait": 0.950073,
+        "start_call": 257.492278,
+        "stop": 199.819902
+      },
+      "total_ms": 258.442351
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 5,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 81.860718,
+        "docker_inspect": 3.182589,
+        "docker_start": 198.480425,
+        "probes": 1,
+        "readiness_wait": 1.037724,
+        "start_call": 283.530545,
+        "stop": 209.322072
+      },
+      "total_ms": 284.568269
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 6,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 75.461853,
+        "docker_inspect": 3.339945,
+        "docker_start": 173.887059,
+        "probes": 1,
+        "readiness_wait": 0.873686,
+        "start_call": 252.699247,
+        "stop": 224.789195
+      },
+      "total_ms": 253.572933
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 7,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.69771,
+        "docker_inspect": 3.572446,
+        "docker_start": 181.961507,
+        "probes": 1,
+        "readiness_wait": 0.99664,
+        "start_call": 263.24091,
+        "stop": 232.638646
+      },
+      "total_ms": 264.23755
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 8,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 93.53069,
+        "docker_inspect": 3.67708,
+        "docker_start": 187.716971,
+        "probes": 1,
+        "readiness_wait": 1.340894,
+        "start_call": 284.932876,
+        "stop": 205.398274
+      },
+      "total_ms": 286.27377
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 9,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 78.22155,
+        "docker_inspect": 3.198504,
+        "docker_start": 183.064224,
+        "probes": 1,
+        "readiness_wait": 0.783632,
+        "start_call": 264.495048,
+        "stop": 231.835152
+      },
+      "total_ms": 265.27868
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 10,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 82.082016,
+        "docker_inspect": 3.259326,
+        "docker_start": 203.826427,
+        "probes": 1,
+        "readiness_wait": 0.900352,
+        "start_call": 289.172909,
+        "stop": 240.588102
+      },
+      "total_ms": 290.073261
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 11,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.328667,
+        "docker_inspect": 3.058828,
+        "docker_start": 189.950819,
+        "probes": 1,
+        "readiness_wait": 0.815601,
+        "start_call": 267.352491,
+        "stop": 233.03595
+      },
+      "total_ms": 268.168092
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 12,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.105796,
+        "docker_inspect": 3.526503,
+        "docker_start": 180.244614,
+        "probes": 1,
+        "readiness_wait": 0.867983,
+        "start_call": 259.884718,
+        "stop": 214.109045
+      },
+      "total_ms": 260.752701
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 13,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.629665,
+        "docker_inspect": 3.312519,
+        "docker_start": 173.257791,
+        "probes": 1,
+        "readiness_wait": 0.833543,
+        "start_call": 251.206779,
+        "stop": 229.022432
+      },
+      "total_ms": 252.040322
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 14,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.971492,
+        "docker_inspect": 3.690614,
+        "docker_start": 192.710029,
+        "probes": 1,
+        "readiness_wait": 0.852594,
+        "start_call": 270.377326,
+        "stop": 218.016064
+      },
+      "total_ms": 271.22992
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 15,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.351178,
+        "docker_inspect": 3.019125,
+        "docker_start": 197.923119,
+        "probes": 1,
+        "readiness_wait": 0.846874,
+        "start_call": 278.303261,
+        "stop": 186.484419
+      },
+      "total_ms": 279.150135
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 16,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.545732,
+        "docker_inspect": 3.183591,
+        "docker_start": 168.787142,
+        "probes": 1,
+        "readiness_wait": 0.83378,
+        "start_call": 249.525673,
+        "stop": 233.480162
+      },
+      "total_ms": 250.359453
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 17,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.482978,
+        "docker_inspect": 3.496334,
+        "docker_start": 180.827729,
+        "probes": 1,
+        "readiness_wait": 0.75739,
+        "start_call": 257.812752,
+        "stop": 264.755388
+      },
+      "total_ms": 258.570142
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 18,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.817208,
+        "docker_inspect": 3.383378,
+        "docker_start": 174.533606,
+        "probes": 1,
+        "readiness_wait": 1.205608,
+        "start_call": 252.741795,
+        "stop": 222.82955
+      },
+      "total_ms": 253.947403
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 19,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.226977,
+        "docker_inspect": 4.304139,
+        "docker_start": 177.461973,
+        "probes": 1,
+        "readiness_wait": 0.939898,
+        "start_call": 257.99868,
+        "stop": 219.411603
+      },
+      "total_ms": 258.938578
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 20,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.270313,
+        "docker_inspect": 3.531903,
+        "docker_start": 197.102317,
+        "probes": 1,
+        "readiness_wait": 0.873423,
+        "start_call": 276.941223,
+        "stop": 227.989738
+      },
+      "total_ms": 277.814646
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 21,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 79.436924,
+        "docker_inspect": 3.003409,
+        "docker_start": 170.317255,
+        "probes": 1,
+        "readiness_wait": 0.795551,
+        "start_call": 252.762396,
+        "stop": 215.61403
+      },
+      "total_ms": 253.557947
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 22,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 79.904368,
+        "docker_inspect": 3.084703,
+        "docker_start": 175.544686,
+        "probes": 1,
+        "readiness_wait": 0.885841,
+        "start_call": 258.5407,
+        "stop": 244.403677
+      },
+      "total_ms": 259.426541
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 23,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.328209,
+        "docker_inspect": 4.08028,
+        "docker_start": 178.143527,
+        "probes": 1,
+        "readiness_wait": 0.936637,
+        "start_call": 259.560673,
+        "stop": 236.429116
+      },
+      "total_ms": 260.49731
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 24,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.261703,
+        "docker_inspect": 3.780968,
+        "docker_start": 180.948348,
+        "probes": 1,
+        "readiness_wait": 1.053642,
+        "start_call": 261.99703,
+        "stop": 242.817764
+      },
+      "total_ms": 263.050672
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 25,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 90.625886,
+        "docker_inspect": 2.947773,
+        "docker_start": 177.44854,
+        "probes": 1,
+        "readiness_wait": 0.810343,
+        "start_call": 271.030365,
+        "stop": 219.716048
+      },
+      "total_ms": 271.840708
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 26,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.908955,
+        "docker_inspect": 3.117828,
+        "docker_start": 169.09106,
+        "probes": 1,
+        "readiness_wait": 0.86482,
+        "start_call": 250.124816,
+        "stop": 217.994898
+      },
+      "total_ms": 250.989636
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 27,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.788975,
+        "docker_inspect": 2.903617,
+        "docker_start": 174.861739,
+        "probes": 1,
+        "readiness_wait": 1.020547,
+        "start_call": 251.560163,
+        "stop": 247.524123
+      },
+      "total_ms": 252.58071
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 28,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 75.003369,
+        "docker_inspect": 3.159794,
+        "docker_start": 177.889494,
+        "probes": 1,
+        "readiness_wait": 0.784852,
+        "start_call": 256.05945,
+        "stop": 200.323919
+      },
+      "total_ms": 256.844302
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 29,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.762489,
+        "docker_inspect": 4.417887,
+        "docker_start": 187.810584,
+        "probes": 1,
+        "readiness_wait": 1.229004,
+        "start_call": 269.026267,
+        "stop": 220.670722
+      },
+      "total_ms": 270.255271
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 30,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.886981,
+        "docker_inspect": 3.429619,
+        "docker_start": 179.8973,
+        "probes": 1,
+        "readiness_wait": 0.78429,
+        "start_call": 258.220323,
+        "stop": 214.419823
+      },
+      "total_ms": 259.004613
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 31,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.911566,
+        "docker_inspect": 3.205839,
+        "docker_start": 190.704452,
+        "probes": 1,
+        "readiness_wait": 1.357864,
+        "start_call": 267.828219,
+        "stop": 204.306763
+      },
+      "total_ms": 269.186083
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 32,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.24568,
+        "docker_inspect": 3.062977,
+        "docker_start": 174.539563,
+        "probes": 1,
+        "readiness_wait": 0.879078,
+        "start_call": 254.85329,
+        "stop": 219.200358
+      },
+      "total_ms": 255.732368
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 33,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.263919,
+        "docker_inspect": 6.782914,
+        "docker_start": 173.492462,
+        "probes": 1,
+        "readiness_wait": 2.479938,
+        "start_call": 256.551248,
+        "stop": 238.891331
+      },
+      "total_ms": 259.031186
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 34,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.208547,
+        "docker_inspect": 3.903492,
+        "docker_start": 184.004729,
+        "probes": 1,
+        "readiness_wait": 0.831767,
+        "start_call": 264.124772,
+        "stop": 220.97101
+      },
+      "total_ms": 264.956539
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 35,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 79.62603,
+        "docker_inspect": 3.402636,
+        "docker_start": 206.438072,
+        "probes": 1,
+        "readiness_wait": 0.875851,
+        "start_call": 289.473922,
+        "stop": 216.018276
+      },
+      "total_ms": 290.349773
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 36,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.153839,
+        "docker_inspect": 3.040847,
+        "docker_start": 162.746836,
+        "probes": 1,
+        "readiness_wait": 0.791568,
+        "start_call": 237.949066,
+        "stop": 234.915357
+      },
+      "total_ms": 238.740634
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 37,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 71.36548,
+        "docker_inspect": 3.252563,
+        "docker_start": 178.436182,
+        "probes": 1,
+        "readiness_wait": 0.854862,
+        "start_call": 253.060216,
+        "stop": 205.238723
+      },
+      "total_ms": 253.915078
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 38,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.56021,
+        "docker_inspect": 2.695137,
+        "docker_start": 180.046431,
+        "probes": 1,
+        "readiness_wait": 0.885283,
+        "start_call": 257.306677,
+        "stop": 238.579258
+      },
+      "total_ms": 258.19196
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 39,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 81.175131,
+        "docker_inspect": 3.335968,
+        "docker_start": 191.116924,
+        "probes": 1,
+        "readiness_wait": 1.102248,
+        "start_call": 275.643222,
+        "stop": 228.868439
+      },
+      "total_ms": 276.74547
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 40,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 78.903671,
+        "docker_inspect": 3.16232,
+        "docker_start": 184.261969,
+        "probes": 1,
+        "readiness_wait": 0.882398,
+        "start_call": 266.333711,
+        "stop": 243.892289
+      },
+      "total_ms": 267.216109
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 41,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.171627,
+        "docker_inspect": 4.332142,
+        "docker_start": 175.213603,
+        "probes": 1,
+        "readiness_wait": 0.81543,
+        "start_call": 253.722982,
+        "stop": 241.761335
+      },
+      "total_ms": 254.538412
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 42,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.428073,
+        "docker_inspect": 3.35489,
+        "docker_start": 171.716918,
+        "probes": 1,
+        "readiness_wait": 0.850103,
+        "start_call": 248.506233,
+        "stop": 215.561958
+      },
+      "total_ms": 249.356336
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 43,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 75.131037,
+        "docker_inspect": 3.17719,
+        "docker_start": 165.623603,
+        "probes": 1,
+        "readiness_wait": 0.880634,
+        "start_call": 243.941719,
+        "stop": 203.100336
+      },
+      "total_ms": 244.822353
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 44,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 92.679073,
+        "docker_inspect": 3.595028,
+        "docker_start": 177.651279,
+        "probes": 1,
+        "readiness_wait": 1.091085,
+        "start_call": 273.934978,
+        "stop": 225.52049
+      },
+      "total_ms": 275.026063
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 45,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.277972,
+        "docker_inspect": 3.066921,
+        "docker_start": 175.389101,
+        "probes": 1,
+        "readiness_wait": 0.814117,
+        "start_call": 251.739925,
+        "stop": 192.930554
+      },
+      "total_ms": 252.554042
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 46,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.117223,
+        "docker_inspect": 3.602206,
+        "docker_start": 191.650775,
+        "probes": 1,
+        "readiness_wait": 0.939269,
+        "start_call": 267.375724,
+        "stop": 203.106811
+      },
+      "total_ms": 268.314993
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 47,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.306612,
+        "docker_inspect": 3.593673,
+        "docker_start": 180.923708,
+        "probes": 1,
+        "readiness_wait": 0.879487,
+        "start_call": 257.830306,
+        "stop": 227.013371
+      },
+      "total_ms": 258.709793
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 48,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.881371,
+        "docker_inspect": 4.251173,
+        "docker_start": 179.770993,
+        "probes": 1,
+        "readiness_wait": 0.914273,
+        "start_call": 256.909478,
+        "stop": 201.553156
+      },
+      "total_ms": 257.823751
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 49,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 71.315992,
+        "docker_inspect": 2.947717,
+        "docker_start": 168.309491,
+        "probes": 1,
+        "readiness_wait": 0.975164,
+        "start_call": 242.580324,
+        "stop": 217.490162
+      },
+      "total_ms": 243.555488
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 50,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.300802,
+        "docker_inspect": 3.488466,
+        "docker_start": 181.811103,
+        "probes": 1,
+        "readiness_wait": 0.919995,
+        "start_call": 258.605862,
+        "stop": 218.269402
+      },
+      "total_ms": 259.525857
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 51,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.94108,
+        "docker_inspect": 3.183407,
+        "docker_start": 198.718041,
+        "probes": 1,
+        "readiness_wait": 0.721495,
+        "start_call": 275.84858,
+        "stop": 240.216279
+      },
+      "total_ms": 276.570075
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 52,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 71.205514,
+        "docker_inspect": 3.587858,
+        "docker_start": 160.728953,
+        "probes": 1,
+        "readiness_wait": 0.863776,
+        "start_call": 235.534578,
+        "stop": 207.911096
+      },
+      "total_ms": 236.398354
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 53,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 71.330662,
+        "docker_inspect": 2.992503,
+        "docker_start": 186.361614,
+        "probes": 1,
+        "readiness_wait": 0.904081,
+        "start_call": 260.691171,
+        "stop": 233.292671
+      },
+      "total_ms": 261.595252
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 54,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.776673,
+        "docker_inspect": 3.518648,
+        "docker_start": 184.406217,
+        "probes": 1,
+        "readiness_wait": 0.83127,
+        "start_call": 260.710255,
+        "stop": 229.882886
+      },
+      "total_ms": 261.541525
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 55,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.955892,
+        "docker_inspect": 3.098912,
+        "docker_start": 178.907023,
+        "probes": 1,
+        "readiness_wait": 0.868519,
+        "start_call": 254.976755,
+        "stop": 229.980566
+      },
+      "total_ms": 255.845274
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 56,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 84.063341,
+        "docker_inspect": 3.662287,
+        "docker_start": 186.662791,
+        "probes": 1,
+        "readiness_wait": 0.877375,
+        "start_call": 274.394801,
+        "stop": 218.927584
+      },
+      "total_ms": 275.272176
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 57,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 75.818649,
+        "docker_inspect": 3.771095,
+        "docker_start": 180.995719,
+        "probes": 1,
+        "readiness_wait": 0.90963,
+        "start_call": 260.593187,
+        "stop": 227.025293
+      },
+      "total_ms": 261.502817
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 58,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 78.150087,
+        "docker_inspect": 3.562184,
+        "docker_start": 192.400808,
+        "probes": 1,
+        "readiness_wait": 1.040217,
+        "start_call": 274.124441,
+        "stop": 239.434873
+      },
+      "total_ms": 275.164658
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 59,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 81.680645,
+        "docker_inspect": 3.218056,
+        "docker_start": 173.393151,
+        "probes": 1,
+        "readiness_wait": 0.834363,
+        "start_call": 258.297924,
+        "stop": 223.025633
+      },
+      "total_ms": 259.132287
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 60,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.738499,
+        "docker_inspect": 3.230587,
+        "docker_start": 171.775362,
+        "probes": 1,
+        "readiness_wait": 0.805702,
+        "start_call": 252.752073,
+        "stop": 247.87285
+      },
+      "total_ms": 253.557775
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 61,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.760446,
+        "docker_inspect": 4.081729,
+        "docker_start": 163.574042,
+        "probes": 1,
+        "readiness_wait": 0.828694,
+        "start_call": 242.430816,
+        "stop": 230.25403
+      },
+      "total_ms": 243.25951
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 62,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.225553,
+        "docker_inspect": 3.284985,
+        "docker_start": 181.085123,
+        "probes": 1,
+        "readiness_wait": 0.887376,
+        "start_call": 257.601011,
+        "stop": 218.068952
+      },
+      "total_ms": 258.488387
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 63,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.81685,
+        "docker_inspect": 4.466941,
+        "docker_start": 174.208712,
+        "probes": 1,
+        "readiness_wait": 0.99777,
+        "start_call": 253.500158,
+        "stop": 232.775
+      },
+      "total_ms": 254.497928
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 64,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 79.834727,
+        "docker_inspect": 4.982857,
+        "docker_start": 193.243971,
+        "probes": 1,
+        "readiness_wait": 0.823063,
+        "start_call": 278.068429,
+        "stop": 236.162201
+      },
+      "total_ms": 278.891492
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 65,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.96342,
+        "docker_inspect": 5.161475,
+        "docker_start": 170.470472,
+        "probes": 1,
+        "readiness_wait": 0.791104,
+        "start_call": 250.603753,
+        "stop": 205.52814
+      },
+      "total_ms": 251.394857
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 66,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.548154,
+        "docker_inspect": 3.257815,
+        "docker_start": 185.786181,
+        "probes": 1,
+        "readiness_wait": 0.872817,
+        "start_call": 266.601147,
+        "stop": 236.419118
+      },
+      "total_ms": 267.473964
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 67,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.052906,
+        "docker_inspect": 4.140209,
+        "docker_start": 192.035275,
+        "probes": 1,
+        "readiness_wait": 0.864774,
+        "start_call": 268.234772,
+        "stop": 221.752907
+      },
+      "total_ms": 269.099546
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 68,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.81793,
+        "docker_inspect": 3.042629,
+        "docker_start": 174.731559,
+        "probes": 1,
+        "readiness_wait": 0.933456,
+        "start_call": 250.59862,
+        "stop": 221.557492
+      },
+      "total_ms": 251.532076
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 69,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 78.57539,
+        "docker_inspect": 3.572916,
+        "docker_start": 167.261217,
+        "probes": 1,
+        "readiness_wait": 1.020971,
+        "start_call": 249.415715,
+        "stop": 229.351154
+      },
+      "total_ms": 250.436686
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 70,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 71.815721,
+        "docker_inspect": 3.154072,
+        "docker_start": 182.684318,
+        "probes": 1,
+        "readiness_wait": 0.824467,
+        "start_call": 257.661023,
+        "stop": 207.340943
+      },
+      "total_ms": 258.48549
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 71,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.851424,
+        "docker_inspect": 3.248253,
+        "docker_start": 175.732623,
+        "probes": 1,
+        "readiness_wait": 0.919901,
+        "start_call": 251.849002,
+        "stop": 224.063908
+      },
+      "total_ms": 252.768903
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 72,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.533296,
+        "docker_inspect": 3.914049,
+        "docker_start": 166.743854,
+        "probes": 1,
+        "readiness_wait": 0.883288,
+        "start_call": 245.19668,
+        "stop": 224.505951
+      },
+      "total_ms": 246.079968
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 73,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.761371,
+        "docker_inspect": 3.181998,
+        "docker_start": 191.031413,
+        "probes": 1,
+        "readiness_wait": 0.768895,
+        "start_call": 266.982728,
+        "stop": 224.535961
+      },
+      "total_ms": 267.751623
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 74,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.645864,
+        "docker_inspect": 3.588889,
+        "docker_start": 176.451784,
+        "probes": 1,
+        "readiness_wait": 0.82472,
+        "start_call": 252.693901,
+        "stop": 224.175954
+      },
+      "total_ms": 253.518621
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 75,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.275438,
+        "docker_inspect": 3.002735,
+        "docker_start": 182.114825,
+        "probes": 1,
+        "readiness_wait": 0.833894,
+        "start_call": 257.402937,
+        "stop": 219.291933
+      },
+      "total_ms": 258.236831
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 76,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.213637,
+        "docker_inspect": 3.703612,
+        "docker_start": 169.020474,
+        "probes": 1,
+        "readiness_wait": 1.074584,
+        "start_call": 249.946579,
+        "stop": 213.457918
+      },
+      "total_ms": 251.021163
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 77,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.97685,
+        "docker_inspect": 4.011183,
+        "docker_start": 181.781341,
+        "probes": 1,
+        "readiness_wait": 0.801686,
+        "start_call": 263.779272,
+        "stop": 206.123396
+      },
+      "total_ms": 264.580958
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 78,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.531467,
+        "docker_inspect": 3.307003,
+        "docker_start": 184.406464,
+        "probes": 1,
+        "readiness_wait": 0.848506,
+        "start_call": 264.251947,
+        "stop": 246.143117
+      },
+      "total_ms": 265.100453
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 79,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 80.002829,
+        "docker_inspect": 5.159971,
+        "docker_start": 190.709434,
+        "probes": 1,
+        "readiness_wait": 0.978627,
+        "start_call": 275.883336,
+        "stop": 216.060962
+      },
+      "total_ms": 276.861963
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 80,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 94.001562,
+        "docker_inspect": 4.989255,
+        "docker_start": 183.770565,
+        "probes": 1,
+        "readiness_wait": 1.002963,
+        "start_call": 282.772403,
+        "stop": 238.478869
+      },
+      "total_ms": 283.775366
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 81,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.594026,
+        "docker_inspect": 3.004163,
+        "docker_start": 177.176453,
+        "probes": 1,
+        "readiness_wait": 0.847958,
+        "start_call": 253.781785,
+        "stop": 230.953122
+      },
+      "total_ms": 254.629743
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 82,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 79.298373,
+        "docker_inspect": 3.160506,
+        "docker_start": 172.246131,
+        "probes": 1,
+        "readiness_wait": 0.812471,
+        "start_call": 254.714067,
+        "stop": 261.236414
+      },
+      "total_ms": 255.526538
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 83,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.947058,
+        "docker_inspect": 3.860391,
+        "docker_start": 187.007492,
+        "probes": 1,
+        "readiness_wait": 0.961116,
+        "start_call": 263.822655,
+        "stop": 221.35129
+      },
+      "total_ms": 264.783771
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 84,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.673996,
+        "docker_inspect": 2.948141,
+        "docker_start": 177.834332,
+        "probes": 1,
+        "readiness_wait": 0.799995,
+        "start_call": 257.463773,
+        "stop": 231.207544
+      },
+      "total_ms": 258.263768
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 85,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 101.222877,
+        "docker_inspect": 4.03828,
+        "docker_start": 183.344218,
+        "probes": 1,
+        "readiness_wait": 0.92262,
+        "start_call": 288.62388,
+        "stop": 222.472082
+      },
+      "total_ms": 289.5465
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 86,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.044976,
+        "docker_inspect": 3.109485,
+        "docker_start": 181.803157,
+        "probes": 1,
+        "readiness_wait": 0.860656,
+        "start_call": 258.964471,
+        "stop": 234.497459
+      },
+      "total_ms": 259.825127
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 87,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 75.722756,
+        "docker_inspect": 3.992488,
+        "docker_start": 168.441009,
+        "probes": 1,
+        "readiness_wait": 0.976828,
+        "start_call": 248.163176,
+        "stop": 232.75181
+      },
+      "total_ms": 249.140004
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 88,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.591806,
+        "docker_inspect": 3.844008,
+        "docker_start": 180.602639,
+        "probes": 1,
+        "readiness_wait": 1.376844,
+        "start_call": 257.047109,
+        "stop": 236.036864
+      },
+      "total_ms": 258.423953
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 89,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 76.919906,
+        "docker_inspect": 3.297934,
+        "docker_start": 175.33973,
+        "probes": 1,
+        "readiness_wait": 0.937696,
+        "start_call": 255.566507,
+        "stop": 229.82247
+      },
+      "total_ms": 256.504203
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 90,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 78.821473,
+        "docker_inspect": 3.189704,
+        "docker_start": 176.210875,
+        "probes": 1,
+        "readiness_wait": 0.791064,
+        "start_call": 258.230527,
+        "stop": 243.835441
+      },
+      "total_ms": 259.021591
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 91,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 69.769274,
+        "docker_inspect": 3.287856,
+        "docker_start": 185.928855,
+        "probes": 1,
+        "readiness_wait": 0.899074,
+        "start_call": 258.991856,
+        "stop": 227.911485
+      },
+      "total_ms": 259.89093
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 92,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 71.73677,
+        "docker_inspect": 4.200412,
+        "docker_start": 177.566815,
+        "probes": 1,
+        "readiness_wait": 0.815269,
+        "start_call": 253.51103,
+        "stop": 196.904908
+      },
+      "total_ms": 254.326299
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 93,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.454826,
+        "docker_inspect": 5.199885,
+        "docker_start": 166.766369,
+        "probes": 1,
+        "readiness_wait": 0.94139,
+        "start_call": 244.429717,
+        "stop": 209.372202
+      },
+      "total_ms": 245.371107
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 94,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 73.3756,
+        "docker_inspect": 3.43273,
+        "docker_start": 177.689688,
+        "probes": 1,
+        "readiness_wait": 0.92619,
+        "start_call": 254.50411,
+        "stop": 242.044419
+      },
+      "total_ms": 255.4303
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 95,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 71.613985,
+        "docker_inspect": 3.691764,
+        "docker_start": 178.26944,
+        "probes": 1,
+        "readiness_wait": 0.825829,
+        "start_call": 253.581201,
+        "stop": 225.60804
+      },
+      "total_ms": 254.40703
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 96,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 77.574389,
+        "docker_inspect": 3.263975,
+        "docker_start": 170.870069,
+        "probes": 1,
+        "readiness_wait": 0.799449,
+        "start_call": 251.714875,
+        "stop": 223.185663
+      },
+      "total_ms": 252.514324
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 97,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 79.211393,
+        "docker_inspect": 4.799551,
+        "docker_start": 177.344625,
+        "probes": 1,
+        "readiness_wait": 2.133267,
+        "start_call": 261.365898,
+        "stop": 197.327801
+      },
+      "total_ms": 263.499165
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 98,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 72.246487,
+        "docker_inspect": 3.218478,
+        "docker_start": 186.533592,
+        "probes": 1,
+        "readiness_wait": 0.971944,
+        "start_call": 262.003516,
+        "stop": 229.822644
+      },
+      "total_ms": 262.97546
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 99,
+      "ok": true,
+      "phases_ms": {
+        "docker_create": 74.968978,
+        "docker_inspect": 2.905729,
+        "docker_start": 168.365508,
+        "probes": 1,
+        "readiness_wait": 0.755496,
+        "start_call": 246.245866,
+        "stop": 199.319069
+      },
+      "total_ms": 247.001362
+    }
+  ],
+  "summary": [
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "total",
+      "n": 100,
+      "failures": 0,
+      "min": 236.398354,
+      "max": 313.00759,
+      "mean": 261.5371506700001,
+      "median": 258.97159550000003,
+      "p90": 276.9572313,
+      "p95": 284.65354405,
+      "p99": 290.5763511700001,
+      "stddev": 12.3190299949243,
+      "ci95_low": 259.1226207909949,
+      "ci95_high": 263.95168054900523
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "docker_create",
+      "n": 100,
+      "failures": 0,
+      "min": 69.769274,
+      "max": 101.222877,
+      "mean": 76.58895503000002,
+      "median": 75.59230450000001,
+      "p90": 81.2256824,
+      "p95": 84.39146824999997,
+      "p99": 94.07377515000005,
+      "stddev": 5.131189511811162,
+      "ci95_low": 75.58324188568504,
+      "ci95_high": 77.594668174315
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "docker_inspect",
+      "n": 100,
+      "failures": 0,
+      "min": 2.695137,
+      "max": 6.782914,
+      "mean": 3.604997430000001,
+      "median": 3.369134,
+      "p90": 4.4227924000000005,
+      "p95": 5.1600462,
+      "p99": 5.567672170000006,
+      "stddev": 0.6832967700223785,
+      "ci95_low": 3.471071263075615,
+      "ci95_high": 3.738923596924387
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "docker_start",
+      "n": 100,
+      "failures": 0,
+      "min": 160.728953,
+      "max": 223.037176,
+      "mean": 180.3956007100001,
+      "median": 179.339008,
+      "p90": 192.07182830000002,
+      "p95": 197.95098430000002,
+      "p99": 206.60406304000009,
+      "stddev": 10.048835298396689,
+      "ci95_low": 178.42602899151436,
+      "ci95_high": 182.36517242848586
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "probes",
+      "n": 100,
+      "failures": 0,
+      "min": 1,
+      "max": 1,
+      "mean": 1,
+      "median": 1,
+      "p90": 1,
+      "p95": 1,
+      "p99": 1,
+      "stddev": 0,
+      "ci95_low": 1,
+      "ci95_high": 1
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "readiness_wait",
+      "n": 100,
+      "failures": 0,
+      "min": 0.721495,
+      "max": 2.479938,
+      "mean": 0.9391237900000003,
+      "median": 0.8782265,
+      "p90": 1.0762341000000002,
+      "p95": 1.3417425,
+      "p99": 2.136733710000002,
+      "stddev": 0.2366207997666904,
+      "ci95_low": 0.8927461132457291,
+      "ci95_high": 0.9855014667542716
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "start_call",
+      "n": 100,
+      "failures": 0,
+      "min": 235.534578,
+      "max": 311.645756,
+      "mean": 260.59802688,
+      "median": 257.914493,
+      "p90": 275.9891247,
+      "p95": 283.60066155000004,
+      "p99": 289.6956403400001,
+      "stddev": 12.278933010042186,
+      "ci95_low": 258.19135601003177,
+      "ci95_high": 263.0046977499683
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "stop",
+      "n": 100,
+      "failures": 0,
+      "min": 186.484419,
+      "max": 264.755388,
+      "mean": 225.23149143999999,
+      "median": 225.1548425,
+      "p90": 243.84112580000001,
+      "p95": 248.19963295,
+      "p99": 261.27160374000005,
+      "stddev": 15.577879101286934,
+      "ci95_low": 222.17822713614774,
+      "ci95_high": 228.28475574385223
+    }
+  ]
+}

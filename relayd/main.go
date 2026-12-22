@@ -210,6 +210,8 @@ func isActiveDeployStatus(status DeployStatus) bool {
 }
 
 type DeployRequest struct {
+	stationServices []ServiceConfig
+	stationVolumes  []string  // lane configuration only, never accepted from JSON
 	App             string    `json:"app"`
 	RepoURL         string    `json:"repo_url"`
 	Branch          string    `json:"branch"`
@@ -239,7 +241,8 @@ type DeployRequest struct {
 	// SwitchMode lets a deploy move a running lane between HTTP and a direct
 	// TCP/UDP/worker mode: Relay stops the app containers and clears HTTP
 	// hostnames instead of rejecting the deploy.
-	SwitchMode bool `json:"switch_mode,omitempty"`
+	SwitchMode        bool `json:"switch_mode,omitempty"`
+	RequireCompanions bool `json:"require_companions,omitempty"`
 	// DirectProxy carries relay.config.json's zero_downtime settings into the
 	// rollout. Nil means "use the lane's saved settings" (start, restart).
 	DirectProxy *directProxySettings `json:"-"`
@@ -514,6 +517,7 @@ func (s *Server) setRelaySecretKey(raw string, source string) {
 
 func (s *Server) hasEncryptedSecretRows() (bool, error) {
 	queries := []string{
+		`SELECT EXISTS(SELECT 1 FROM station_database_credentials LIMIT 1)`,
 		`SELECT EXISTS(SELECT 1 FROM app_secrets WHERE value LIKE 'enc:%' LIMIT 1)`,
 		`SELECT EXISTS(SELECT 1 FROM github_connections WHERE token_enc LIKE 'enc:%' LIMIT 1)`,
 		`SELECT EXISTS(SELECT 1 FROM github_projects WHERE webhook_secret_enc LIKE 'enc:%' LIMIT 1)`,
@@ -1454,9 +1458,9 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	const projectsQueryWithResources = `SELECT app, env, branch, COALESCE(engine,''), mode, host_port, COALESCE(host_port_explicit,0), service_port, public_host, COALESCE(public_hosts,''), COALESCE(active_slot,''), COALESCE(standby_slot,''), COALESCE(drain_until,0), COALESCE(traffic_mode,''), COALESCE(access_policy,''), COALESCE(ip_allowlist,''), COALESCE(expires_at,0), COALESCE(webhook_secret,''), COALESCE(notification_webhooks,''), COALESCE(traffic_split_percent,100), COALESCE(rollout_min_requests,25), COALESCE(rollout_error_percent,5), COALESCE(rollout_assess_seconds,300), COALESCE(rollout_started_at,0), COALESCE(rollout_deploy_id,''), COALESCE(rollout_status,''), repo_url, COALESCE(stopped,0), COALESCE(cpu_limit,''), COALESCE(mem_limit,''), COALESCE(resource_mode,''), COALESCE(buildpack_kind,'')
+	const projectsQueryWithResources = `SELECT app, env, branch, COALESCE(current_image,'') <> '', COALESCE(engine,''), mode, host_port, COALESCE(host_port_explicit,0), service_port, public_host, COALESCE(public_hosts,''), COALESCE(active_slot,''), COALESCE(standby_slot,''), COALESCE(drain_until,0), COALESCE(traffic_mode,''), COALESCE(access_policy,''), COALESCE(ip_allowlist,''), COALESCE(expires_at,0), COALESCE(webhook_secret,''), COALESCE(notification_webhooks,''), COALESCE(traffic_split_percent,100), COALESCE(rollout_min_requests,25), COALESCE(rollout_error_percent,5), COALESCE(rollout_assess_seconds,300), COALESCE(rollout_started_at,0), COALESCE(rollout_deploy_id,''), COALESCE(rollout_status,''), repo_url, COALESCE(stopped,0), COALESCE(cpu_limit,''), COALESCE(mem_limit,''), COALESCE(resource_mode,''), COALESCE(buildpack_kind,'')
 		FROM app_state ORDER BY app, env, branch`
-	const projectsQueryLegacy = `SELECT app, env, branch, COALESCE(engine,''), mode, host_port, COALESCE(host_port_explicit,0), service_port, public_host, COALESCE(public_hosts,''), COALESCE(active_slot,''), COALESCE(standby_slot,''), COALESCE(drain_until,0), COALESCE(traffic_mode,''), COALESCE(access_policy,''), COALESCE(ip_allowlist,''), COALESCE(expires_at,0), COALESCE(webhook_secret,''), COALESCE(notification_webhooks,''), COALESCE(traffic_split_percent,100), COALESCE(rollout_min_requests,25), COALESCE(rollout_error_percent,5), COALESCE(rollout_assess_seconds,300), COALESCE(rollout_started_at,0), COALESCE(rollout_deploy_id,''), COALESCE(rollout_status,''), repo_url, COALESCE(stopped,0)
+	const projectsQueryLegacy = `SELECT app, env, branch, COALESCE(current_image,'') <> '', COALESCE(engine,''), mode, host_port, COALESCE(host_port_explicit,0), service_port, public_host, COALESCE(public_hosts,''), COALESCE(active_slot,''), COALESCE(standby_slot,''), COALESCE(drain_until,0), COALESCE(traffic_mode,''), COALESCE(access_policy,''), COALESCE(ip_allowlist,''), COALESCE(expires_at,0), COALESCE(webhook_secret,''), COALESCE(notification_webhooks,''), COALESCE(traffic_split_percent,100), COALESCE(rollout_min_requests,25), COALESCE(rollout_error_percent,5), COALESCE(rollout_assess_seconds,300), COALESCE(rollout_started_at,0), COALESCE(rollout_deploy_id,''), COALESCE(rollout_status,''), repo_url, COALESCE(stopped,0)
 		FROM app_state ORDER BY app, env, branch`
 	rows, err := s.db.Query(projectsQueryWithResources)
 	hasResourceColumns := true
@@ -1471,6 +1475,7 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type ProjectEnv struct {
+		HasDeployed          bool     `json:"has_deployed"`
 		App                  string   `json:"app"`
 		Env                  string   `json:"env"`
 		Branch               string   `json:"branch"`
@@ -1520,12 +1525,12 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 		var pe ProjectEnv
 		var publicHostsRaw string
 		if hasResourceColumns {
-			if err := rows.Scan(&pe.App, &pe.Env, &pe.Branch, &pe.Engine, &pe.Mode,
+			if err := rows.Scan(&pe.App, &pe.Env, &pe.Branch, &pe.HasDeployed, &pe.Engine, &pe.Mode,
 				&pe.HostPort, &pe.HostPortExplicit, &pe.ServicePort, &pe.PublicHost, &publicHostsRaw, &pe.ActiveSlot, &pe.StandbySlot, &pe.DrainUntil, &pe.TrafficMode, &pe.AccessPolicy, &pe.IPAllowlist, &pe.ExpiresAt, &pe.WebhookSecret, &pe.NotificationWebhooks, &pe.TrafficSplitPercent, &pe.RolloutMinRequests, &pe.RolloutErrorPercent, &pe.RolloutAssessSeconds, &pe.RolloutStartedAt, &pe.RolloutDeployID, &pe.RolloutStatus, &pe.RepoURL, &pe.Stopped, &pe.CPULimit, &pe.MemLimit, &pe.ResourceMode, &pe.BuildpackKind); err != nil {
 				continue
 			}
 		} else {
-			if err := rows.Scan(&pe.App, &pe.Env, &pe.Branch, &pe.Engine, &pe.Mode,
+			if err := rows.Scan(&pe.App, &pe.Env, &pe.Branch, &pe.HasDeployed, &pe.Engine, &pe.Mode,
 				&pe.HostPort, &pe.HostPortExplicit, &pe.ServicePort, &pe.PublicHost, &publicHostsRaw, &pe.ActiveSlot, &pe.StandbySlot, &pe.DrainUntil, &pe.TrafficMode, &pe.AccessPolicy, &pe.IPAllowlist, &pe.ExpiresAt, &pe.WebhookSecret, &pe.NotificationWebhooks, &pe.TrafficSplitPercent, &pe.RolloutMinRequests, &pe.RolloutErrorPercent, &pe.RolloutAssessSeconds, &pe.RolloutStartedAt, &pe.RolloutDeployID, &pe.RolloutStatus, &pe.RepoURL, &pe.Stopped); err != nil {
 				continue
 			}
@@ -1864,6 +1869,9 @@ func (s *Server) deleteLaneData(app string, env DeployEnv, branch string) (map[s
 
 	for _, svc := range services {
 		s.removeProjectServiceContainers(svc)
+		if stationOwnsService(svc) {
+			continue
+		} // Retain private data and credentials until explicit decommission.
 		if svc.Network != "" {
 			networks[svc.Network] = struct{}{}
 		}
@@ -2229,6 +2237,9 @@ func (s *Server) deleteProjectData(app string) (map[string]int64, []string, erro
 
 	for _, svc := range services {
 		s.removeProjectServiceContainers(svc)
+		if stationOwnsService(svc) {
+			continue
+		} // Retain private data and credentials until explicit decommission.
 		if svc.Network != "" {
 			networks[svc.Network] = struct{}{}
 		}
@@ -4355,17 +4366,18 @@ func (s *Server) handleSyncFinish(w http.ResponseWriter, r *http.Request) {
 	newWorkspaceVersion := repoFingerprint(sess.RepoDir)
 
 	var body struct {
-		Mode        string `json:"mode"`
-		HostPort    int    `json:"host_port"`
-		ServicePort int    `json:"service_port"`
-		PublicHost  string `json:"public_host"`
-		Source      string `json:"source"`
-		InstallCmd  string `json:"install_cmd"`
-		BuildCmd    string `json:"build_cmd"`
-		StartCmd    string `json:"start_cmd"`
-		Engine      string `json:"engine,omitempty"`
-		ForceDrain  bool   `json:"force_drain,omitempty"`
-		SwitchMode  bool   `json:"switch_mode,omitempty"`
+		Mode              string `json:"mode"`
+		HostPort          int    `json:"host_port"`
+		ServicePort       int    `json:"service_port"`
+		PublicHost        string `json:"public_host"`
+		Source            string `json:"source"`
+		InstallCmd        string `json:"install_cmd"`
+		BuildCmd          string `json:"build_cmd"`
+		StartCmd          string `json:"start_cmd"`
+		Engine            string `json:"engine,omitempty"`
+		ForceDrain        bool   `json:"force_drain,omitempty"`
+		SwitchMode        bool   `json:"switch_mode,omitempty"`
+		RequireCompanions bool   `json:"require_companions,omitempty"`
 
 		Variant            string   `json:"variant,omitempty"`
 		VariantWeight      *float64 `json:"variant_weight,omitempty"`
@@ -4382,18 +4394,13 @@ func (s *Server) handleSyncFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Persist engine preference to app state when provided so that runDeploy
-	// picks it up even if no prior app state exists (first deploy of a new project).
-	if body.Engine != "" {
-		if eng := normalizeEngine(body.Engine); eng != "" {
-			st, _ := s.getAppState(sess.App, sess.Env, sess.Branch)
-			if st == nil {
-				st = &AppState{App: sess.App, Env: sess.Env, Branch: sess.Branch}
-			}
-			st.Engine = eng
-			if err := s.saveAppState(st); err != nil {
-				fmt.Fprintf(os.Stderr, "handleSyncComplete saveAppState %s: %v\n", sess.App, err)
-			}
+	// Keep an omitted engine unset so runDeploy can use the existing lane.
+	// Persist the new selection only after a successful rollout.
+	if strings.TrimSpace(body.Engine) != "" {
+		body.Engine = normalizeEngine(body.Engine)
+		if body.Engine == "" {
+			httpError(w, 400, "unsupported engine")
+			return
 		}
 	}
 
@@ -4431,23 +4438,24 @@ func (s *Server) handleSyncFinish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req := DeployRequest{
-		App:              sess.App,
-		RepoURL:          "",
-		Branch:           sess.Branch,
-		Env:              sess.Env,
-		Source:           source,
-		Mode:             mode,
-		HostPort:         body.HostPort,
-		HostPortExplicit: body.HostPort > 0,
-		ServicePort:      body.ServicePort,
-		PublicHost:       strings.TrimSpace(body.PublicHost),
-		InstallCmd:       body.InstallCmd,
-		BuildCmd:         body.BuildCmd,
-		StartCmd:         body.StartCmd,
-		Engine:           normalizeEngine(body.Engine),
-		DeployedBy:       deployedBy,
-		ForceDrain:       body.ForceDrain,
-		SwitchMode:       body.SwitchMode,
+		App:               sess.App,
+		RepoURL:           "",
+		Branch:            sess.Branch,
+		Env:               sess.Env,
+		Source:            source,
+		Mode:              mode,
+		HostPort:          body.HostPort,
+		HostPortExplicit:  body.HostPort > 0,
+		ServicePort:       body.ServicePort,
+		PublicHost:        strings.TrimSpace(body.PublicHost),
+		InstallCmd:        body.InstallCmd,
+		BuildCmd:          body.BuildCmd,
+		StartCmd:          body.StartCmd,
+		Engine:            strings.TrimSpace(body.Engine),
+		DeployedBy:        deployedBy,
+		ForceDrain:        body.ForceDrain,
+		SwitchMode:        body.SwitchMode,
+		RequireCompanions: body.RequireCompanions,
 
 		Variant:            strings.ToLower(strings.TrimSpace(body.Variant)),
 		VariantWeight:      body.VariantWeight,
@@ -4894,10 +4902,16 @@ func (s *Server) handleAppStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.stopDockerAppLane(req.App, req.Env, req.Branch)
-	_ = s.stopStationLane(req.App, req.Env, req.Branch)
-	s.stopLaneServices(req.App, req.Env, req.Branch)
 	if st, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && st != nil {
+		if firstNonEmptyEngine(st.Engine) == EngineStation {
+			if err := s.stopStationLane(req.App, req.Env, req.Branch); err != nil {
+				httpError(w, 500, err.Error())
+				return
+			}
+		} else {
+			s.stopDockerAppLane(req.App, req.Env, req.Branch)
+			s.stopLaneServices(req.App, req.Env, req.Branch)
+		}
 		st.Stopped = true
 		s.constrainAppState(st)
 		_ = s.saveAppState(st)
@@ -4978,7 +4992,6 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		s.stopDockerAppLane(req.App, req.Env, req.Branch)
 		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil)
 		if err := s.runStationApp(logf, DeployRequest{
 			App:              st.App,
@@ -5085,7 +5098,6 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		s.stopDockerAppLane(req.App, req.Env, req.Branch)
 		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil)
 		if err := s.runStationApp(logf, DeployRequest{
 			App:              st.App,
@@ -5581,7 +5593,7 @@ func (s *Server) handleAppCompanions(w http.ResponseWriter, r *http.Request) {
 			s.stopProjectServiceRuntime(body.App, string(body.Env), body.Branch, cfg.Name)
 		} else if s.appLaneRunning(body.App, body.Env, body.Branch) && serviceShouldRun(cfg) {
 			logf := func(string, ...any) {}
-			if _, err := s.orchestrateCompanions(logf, body.App, body.Env, body.Branch, []ServiceConfig{cfg}, false, false, companionFailureFatal); err != nil {
+			if _, err := s.controlCompanion(logf, body.App, body.Env, body.Branch, cfg, false); err != nil {
 				httpError(w, 500, err.Error())
 				return
 			}
@@ -5667,7 +5679,7 @@ func (s *Server) handleCompanionRestart(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	logf := func(string, ...any) {}
-	if _, err := s.orchestrateCompanions(logf, body.App, body.Env, body.Branch, []ServiceConfig{*selected}, true, false, companionFailureFatal); err != nil {
+	if _, err := s.controlCompanion(logf, body.App, body.Env, body.Branch, *selected, true); err != nil {
 		httpError(w, 500, err.Error())
 		return
 	}
@@ -6188,10 +6200,6 @@ func (s *Server) runDeploy(job DeployJob) {
 
 	// If rollback: we only re-run container with previous image
 	if job.Rollback {
-		if directMode(req.Mode) && engine != EngineDocker {
-			failDeploy(s, d, fmt.Errorf("unsupported engine"), "direct services require Docker")
-			return
-		}
 		log("rollback requested -> image=%s", job.RollbackImage)
 		state, _ := s.getAppState(req.App, req.Env, req.Branch)
 		prevCurrent := ""
@@ -6284,10 +6292,6 @@ func (s *Server) runDeploy(job DeployJob) {
 			return
 		}
 		req.ReadinessPath = path
-		if engine == EngineStation {
-			failDeploy(s, d, fmt.Errorf("Station readiness_path unsupported"), "readiness_path currently requires Docker; Station has no application-level HTTP probe")
-			return
-		}
 	}
 
 	if err := s.switchLaneMode(log, &req, job.Req, cfg, state); err != nil {
@@ -6495,7 +6499,7 @@ func (s *Server) runDeploy(job DeployJob) {
 
 	buildEnv := map[string]string{}
 	buildSecretCount := 0
-	if plan.Kind != "coturn" {
+	if engine != EngineStation && plan.Kind != "coturn" {
 		buildSecretCount = s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, buildEnv, log)
 	}
 	buildEnvB64 := encodeBuildEnvArgValue(buildEnv)
@@ -6672,6 +6676,7 @@ func (s *Server) runDeploy(job DeployJob) {
 	networkName := ""
 	extraEnv := map[string]string{}
 	desiredServices, _ := s.resolveCompanionSpecs(req.App, req.Env, req.Branch, repoDir)
+
 	desiredMap := map[string]ServiceConfig{}
 	if req.ServicePort == 0 {
 		req.ServicePort = plan.ServicePort
@@ -6693,7 +6698,11 @@ func (s *Server) runDeploy(job DeployJob) {
 			log("app lane is kept offline; deploy will build and update the saved image without starting containers")
 			s.reconcileProjectServices(log, req.App, req.Env, req.Branch, desiredMap)
 		} else {
-			companions, _ := s.orchestrateCompanions(
+			policy := companionFailureWarning
+			if req.RequireCompanions {
+				policy = companionFailureFatal
+			}
+			companions, companionErr := s.orchestrateCompanions(
 				log,
 				req.App,
 				req.Env,
@@ -6701,8 +6710,13 @@ func (s *Server) runDeploy(job DeployJob) {
 				desiredServices,
 				false,
 				true,
-				companionFailureWarning,
+				policy,
 			)
+			if companionErr != nil {
+				log("companion startup failed: %v", companionErr)
+				failDeploy(s, d, companionErr, "required companion failed to start")
+				return
+			}
 			networkName = companions.NetworkName
 			for key, value := range companions.Environment {
 				extraEnv[key] = value
@@ -6756,27 +6770,25 @@ func (s *Server) runDeploy(job DeployJob) {
 			failDeploy(s, d, fmt.Errorf("unsupported engine"), "variants require the docker engine")
 			return
 		}
-		s.stopDockerAppLane(req.App, req.Env, req.Branch)
-		for _, svc := range desiredServices {
-			if appStopped {
-				stoppedSvc := svc
-				stoppedSvc.Stopped = true
-				desiredMap[svc.Name] = stoppedSvc
-				continue
+		if prev != nil && firstNonEmptyEngine(prev.Engine) == EngineDocker && prev.CurrentImage != "" && !prev.Stopped {
+			failDeploy(s, d, nil, "stop the Docker lane before switching engines")
+			return
+		}
+		if cfg != nil && len(cfg.Volumes) > 0 {
+			req.stationVolumes = cfg.Volumes
+		}
+		if n := firstNonZero(req.Replicas, configReplicas(cfg)); n > 0 {
+			if err := s.setLaneReplicas(req.App, req.Env, req.Branch, n); err != nil {
+				failDeploy(s, d, err, "save Station replicas")
+				return
 			}
-			desiredMap[svc.Name] = svc
 		}
-		if appStopped {
-			log("app lane is kept offline; deploy will build and update the saved station snapshot without starting containers")
-		} else if len(desiredServices) > 0 {
-			log("station engine does not support companion services; skipping %d service(s)", len(desiredServices))
-		}
-		s.reconcileProjectServices(log, req.App, req.Env, req.Branch, desiredMap)
 		runtimeSecretCount := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, log)
 		if runtimeSecretCount > 0 {
 			log("runtime env: injected %d lane secret(s) into containers", runtimeSecretCount)
 		}
 		if !appStopped {
+			req.stationServices = desiredServices
 			if err := s.runStationApp(log, req, artifactRef, extraEnv); err != nil {
 				end := time.Now()
 				d.Status = StatusFailed
@@ -6788,8 +6800,9 @@ func (s *Server) runDeploy(job DeployJob) {
 		}
 		if current, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && current != nil {
 			req.TrafficMode = current.TrafficMode
-			req.Mode = current.Mode
-			req.PublicHost = current.PublicHost
+			if !directMode(req.Mode) {
+				req.PublicHost = current.PublicHost
+			}
 		}
 	}
 
@@ -7003,11 +7016,19 @@ func (s *Server) waitForRuntimeContainerReadyOnPath(runtime ContainerRuntime, lo
 	if log != nil {
 		log("checking readiness for %s on port %d (timeout %s)", name, port, timeout)
 	}
+	if _, station := runtime.(*StationRuntime); station {
+		if done, err := stationWaitReadyViaDaemon(log, name, port, time.Until(deadline), readinessPath); done {
+			return err
+		}
+	}
 	for attempts := 0; time.Now().Before(deadline); attempts++ {
-		if vr, ok := runtime.(*StationRuntime); ok && readinessPath == "" {
-			if vr.readyByLog(name) || vr.bridgeReadyStable(name, 8*time.Second) {
+		if _, station := runtime.(*StationRuntime); station {
+			rec, err := latestStationContainerByApp(name)
+			if err == nil && rec != nil && stationEndpointReady(rec, port, readinessPath) {
 				return nil
 			}
+			time.Sleep(stationProbeDelay(attempts))
+			continue
 		}
 		if runtime.IsRunning(name) {
 			if hostPort := runtime.PublishedPort(name, port); hostPort > 0 {
@@ -7018,11 +7039,6 @@ func (s *Server) waitForRuntimeContainerReadyOnPath(runtime ContainerRuntime, lo
 			if ip := runtime.ContainerIP(name); ip != "" {
 				if runtimeHTTPReadyOnPath(net.JoinHostPort(ip, strconv.Itoa(port)), readinessPath) {
 					return nil
-				}
-				if vr, ok := runtime.(*StationRuntime); ok && readinessPath == "" {
-					if vr.probeBridgeAddress(ip, port) {
-						return nil
-					}
 				}
 			}
 		} else if attempts > 0 && runtime.ContainerExists(name) {
@@ -7378,29 +7394,15 @@ func edgeAccessLogFormat(app string, env DeployEnv, branch string) string {
 		`"ref":"$http_referer","accept":"$http_accept"}';` + "\n"
 }
 
-func (s *Server) runSlotContainerWithRuntime(runtime ContainerRuntime, log func(string, ...any), app string, env DeployEnv, branch string, slot string, image string, servicePort int, networkName string, extraEnv map[string]string) error {
+func (s *Server) runSlotContainerWithRuntime(runtime ContainerRuntime, log func(string, ...any), app string, env DeployEnv, branch string, slot string, image string, servicePort int, networkName string, extraEnv map[string]string, stationVolumes ...string) error {
 	containerName := appSlotContainerName(app, env, branch, slot)
 	s.forgetEdgeSlotUpstreams(containerName)
-	// Replica pools are a Docker feature; the station engine passes its own
-	// runtime and always runs a single container per slot.
-	pooled := runtime == s.runtime
-	replicas := 1
-	if pooled {
-		replicas = s.laneReplicas(app, env, branch)
-	}
+	replicas := s.laneReplicas(app, env, branch)
 	s.removeSlotContainers(runtime, app, env, branch, slot)
 
 	spec := s.buildAppContainerSpec(runtime, app, env, branch, containerName, image, servicePort, networkName, extraEnv)
-	if !pooled {
-		if log != nil {
-			log("runtime run candidate: %s on %s", containerName, networkName)
-		}
-		t0 := time.Now()
-		err := runtime.RunDetached(spec)
-		if log != nil {
-			log("runtime run completed in %s", time.Since(t0).Round(time.Millisecond))
-		}
-		return err
+	if _, station := runtime.(*StationRuntime); station {
+		spec.Volumes = stationVolumes
 	}
 	// Record the pool before launching so a failure part-way still lets
 	// removeSlotContainers find and clean up every replica it started.
@@ -7461,6 +7463,13 @@ func (s *Server) buildAppContainerSpec(runtime ContainerRuntime, app string, env
 		PIDsLimit:        256,
 		User:             s.appRunAs(),
 		Tmpfs:            []string{"/tmp:rw,noexec,nosuid,size=64m", "/run:rw,noexec,nosuid,size=8m", "/app/node_modules/.vite-temp:rw,noexec,nosuid,size=32m"},
+	}
+	// A scratch image can place its executable at /app. Only add the
+	// Vite-specific writable mount when /app is actually a directory.
+	if _, station := runtime.(*StationRuntime); station {
+		if info, err := os.Lstat(filepath.Join(stationSnapshotDir(image), "app")); err != nil || !info.IsDir() {
+			spec.Tmpfs = spec.Tmpfs[:2]
+		}
 	}
 	if st, err := s.getAppState(app, env, branch); err == nil && st != nil {
 		if st.ResourceMode != "auto" {

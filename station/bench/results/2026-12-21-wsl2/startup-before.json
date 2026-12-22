@@ -1,0 +1,1414 @@
+{
+  "started": "2026-12-21T11:48:21.567240824Z",
+  "host": {
+    "cpu": "AMD Ryzen 9 5900HX with Radeon Graphics",
+    "cpus": "16",
+    "go": "go1.27.4",
+    "goarch": "amd64",
+    "goos": "linux",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "meminfo": "MemTotal:        7821188 kB"
+  },
+  "config": {
+    "compare": "station",
+    "expect": "version=v1",
+    "image": "relay-bench",
+    "iterations": 100,
+    "net": "",
+    "path": "/",
+    "probe_interval": "500µs",
+    "scenario": "fresh-start",
+    "seed": 1797853701567237417,
+    "timeout": "30s",
+    "warmup": 5
+  },
+  "samples": [
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 0,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.040354,
+        "start_call": 318.390787,
+        "stop": 455.317052
+      },
+      "total_ms": 324.431141
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 1,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.114445,
+        "start_call": 310.461,
+        "stop": 445.297522
+      },
+      "total_ms": 316.575445
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 2,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.420915,
+        "start_call": 308.251093,
+        "stop": 448.571387
+      },
+      "total_ms": 315.672008
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 3,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.406634,
+        "start_call": 317.135778,
+        "stop": 445.738838
+      },
+      "total_ms": 324.542412
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 4,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.243423,
+        "start_call": 318.421399,
+        "stop": 446.444196
+      },
+      "total_ms": 325.664822
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 5,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.924964,
+        "start_call": 316.139497,
+        "stop": 445.063631
+      },
+      "total_ms": 322.064461
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 6,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.042567,
+        "start_call": 295.620957,
+        "stop": 446.461846
+      },
+      "total_ms": 301.663524
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 7,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.934122,
+        "start_call": 326.326123,
+        "stop": 447.200151
+      },
+      "total_ms": 332.260245
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 8,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.932756,
+        "start_call": 329.785175,
+        "stop": 447.929694
+      },
+      "total_ms": 335.717931
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 9,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.032669,
+        "start_call": 310.96541,
+        "stop": 446.62689
+      },
+      "total_ms": 316.998079
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 10,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.006048,
+        "start_call": 307.782338,
+        "stop": 448.168491
+      },
+      "total_ms": 313.788386
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 11,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.197921,
+        "start_call": 319.055822,
+        "stop": 450.191954
+      },
+      "total_ms": 325.253743
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 12,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.117841,
+        "start_call": 301.934191,
+        "stop": 448.511116
+      },
+      "total_ms": 308.052032
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 13,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.099745,
+        "start_call": 304.773578,
+        "stop": 445.862924
+      },
+      "total_ms": 310.873323
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 14,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.175935,
+        "start_call": 296.351434,
+        "stop": 448.911039
+      },
+      "total_ms": 302.527369
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 15,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.973393,
+        "start_call": 313.496755,
+        "stop": 445.311892
+      },
+      "total_ms": 319.470148
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 16,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.080051,
+        "start_call": 316.345807,
+        "stop": 444.553371
+      },
+      "total_ms": 322.425858
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 17,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.006303,
+        "start_call": 318.070747,
+        "stop": 449.999524
+      },
+      "total_ms": 324.07705
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 18,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.320739,
+        "start_call": 302.869415,
+        "stop": 445.316981
+      },
+      "total_ms": 310.190154
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 19,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.276556,
+        "start_call": 319.468038,
+        "stop": 445.116996
+      },
+      "total_ms": 325.744594
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 20,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.055159,
+        "start_call": 311.119487,
+        "stop": 445.775323
+      },
+      "total_ms": 317.174646
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 21,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.915803,
+        "start_call": 308.405777,
+        "stop": 453.224683
+      },
+      "total_ms": 314.32158
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 22,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.456215,
+        "start_call": 320.565928,
+        "stop": 451.104348
+      },
+      "total_ms": 328.022143
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 23,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.236285,
+        "start_call": 303.432941,
+        "stop": 447.834772
+      },
+      "total_ms": 310.669226
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 24,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.177919,
+        "start_call": 340.490673,
+        "stop": 452.445006
+      },
+      "total_ms": 346.668592
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 25,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.828444,
+        "start_call": 331.664015,
+        "stop": 445.058715
+      },
+      "total_ms": 337.492459
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 26,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.922035,
+        "start_call": 321.688826,
+        "stop": 448.248931
+      },
+      "total_ms": 327.610861
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 27,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.879569,
+        "start_call": 301.546129,
+        "stop": 439.613148
+      },
+      "total_ms": 307.425698
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 28,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.094532,
+        "start_call": 303.365971,
+        "stop": 451.902822
+      },
+      "total_ms": 309.460503
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 29,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.194213,
+        "start_call": 313.70992,
+        "stop": 451.889934
+      },
+      "total_ms": 319.904133
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 30,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.134712,
+        "start_call": 313.794129,
+        "stop": 445.600489
+      },
+      "total_ms": 319.928841
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 31,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.010844,
+        "start_call": 299.564494,
+        "stop": 447.98327
+      },
+      "total_ms": 305.575338
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 32,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.340813,
+        "start_call": 316.335455,
+        "stop": 441.277223
+      },
+      "total_ms": 323.676268
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 33,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.183974,
+        "start_call": 296.880841,
+        "stop": 439.510679
+      },
+      "total_ms": 303.064815
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 34,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.090772,
+        "start_call": 317.920566,
+        "stop": 443.048163
+      },
+      "total_ms": 324.011338
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 35,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.812371,
+        "start_call": 324.795251,
+        "stop": 444.178234
+      },
+      "total_ms": 331.607622
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 36,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.03528,
+        "start_call": 311.28148,
+        "stop": 439.779584
+      },
+      "total_ms": 317.31676
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 37,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.000783,
+        "start_call": 305.322088,
+        "stop": 445.601758
+      },
+      "total_ms": 311.322871
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 38,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.037121,
+        "start_call": 310.935468,
+        "stop": 438.620252
+      },
+      "total_ms": 316.972589
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 39,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.007687,
+        "start_call": 301.153231,
+        "stop": 441.761452
+      },
+      "total_ms": 307.160918
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 40,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.789876,
+        "start_call": 328.700819,
+        "stop": 446.209296
+      },
+      "total_ms": 336.490695
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 41,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.818834,
+        "start_call": 311.154538,
+        "stop": 442.733094
+      },
+      "total_ms": 316.973372
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 42,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.396036,
+        "start_call": 311.407032,
+        "stop": 441.639127
+      },
+      "total_ms": 318.803068
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 43,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.445176,
+        "start_call": 310.458966,
+        "stop": 445.553648
+      },
+      "total_ms": 317.904142
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 44,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.860299,
+        "start_call": 300.922209,
+        "stop": 441.884987
+      },
+      "total_ms": 306.782508
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 45,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.196036,
+        "start_call": 320.051952,
+        "stop": 445.043036
+      },
+      "total_ms": 326.247988
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 46,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.963048,
+        "start_call": 296.510192,
+        "stop": 444.703784
+      },
+      "total_ms": 302.47324
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 47,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.219255,
+        "start_call": 309.947968,
+        "stop": 443.7126
+      },
+      "total_ms": 316.167223
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 48,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.973178,
+        "start_call": 302.521975,
+        "stop": 444.453472
+      },
+      "total_ms": 308.495153
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 49,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.044345,
+        "start_call": 312.744874,
+        "stop": 445.412135
+      },
+      "total_ms": 318.789219
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 50,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.976357,
+        "start_call": 308.577606,
+        "stop": 444.414263
+      },
+      "total_ms": 314.553963
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 51,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.926214,
+        "start_call": 310.40871,
+        "stop": 444.772743
+      },
+      "total_ms": 316.334924
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 52,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.934347,
+        "start_call": 293.475367,
+        "stop": 445.196749
+      },
+      "total_ms": 299.409714
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 53,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.911366,
+        "start_call": 318.472657,
+        "stop": 442.928841
+      },
+      "total_ms": 324.384023
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 54,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.091773,
+        "start_call": 313.50679,
+        "stop": 446.012675
+      },
+      "total_ms": 319.598563
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 55,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.947737,
+        "start_call": 313.163034,
+        "stop": 446.15732
+      },
+      "total_ms": 319.110771
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 56,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.146966,
+        "start_call": 300.942373,
+        "stop": 437.549094
+      },
+      "total_ms": 307.089339
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 57,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.330571,
+        "start_call": 301.432879,
+        "stop": 444.781372
+      },
+      "total_ms": 308.76345
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 58,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.017086,
+        "start_call": 297.262173,
+        "stop": 444.15011
+      },
+      "total_ms": 303.279259
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 59,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.001631,
+        "start_call": 303.368782,
+        "stop": 445.030171
+      },
+      "total_ms": 309.370413
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 60,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.091051,
+        "start_call": 301.472371,
+        "stop": 443.445168
+      },
+      "total_ms": 308.563422
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 61,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.880613,
+        "start_call": 319.64763,
+        "stop": 444.688103
+      },
+      "total_ms": 325.528243
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 62,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.010087,
+        "start_call": 318.474155,
+        "stop": 444.455475
+      },
+      "total_ms": 324.484242
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 63,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.809856,
+        "start_call": 293.411721,
+        "stop": 444.139787
+      },
+      "total_ms": 299.221577
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 64,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.9698,
+        "start_call": 321.573012,
+        "stop": 444.703719
+      },
+      "total_ms": 327.542812
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 65,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.969998,
+        "start_call": 303.788194,
+        "stop": 440.987405
+      },
+      "total_ms": 309.758192
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 66,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.042952,
+        "start_call": 312.254928,
+        "stop": 441.229392
+      },
+      "total_ms": 318.29788
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 67,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.865452,
+        "start_call": 293.805368,
+        "stop": 442.453824
+      },
+      "total_ms": 299.67082
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 68,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.027346,
+        "start_call": 318.305246,
+        "stop": 449.777902
+      },
+      "total_ms": 324.332592
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 69,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.92036,
+        "start_call": 314.316831,
+        "stop": 447.366116
+      },
+      "total_ms": 320.237191
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 70,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.037979,
+        "start_call": 316.674599,
+        "stop": 448.233048
+      },
+      "total_ms": 322.712578
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 71,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.947246,
+        "start_call": 301.961729,
+        "stop": 451.868515
+      },
+      "total_ms": 307.908975
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 72,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.894653,
+        "start_call": 309.993047,
+        "stop": 443.373779
+      },
+      "total_ms": 315.8877
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 73,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.881369,
+        "start_call": 316.182347,
+        "stop": 450.4491
+      },
+      "total_ms": 322.063716
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 74,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.0641,
+        "start_call": 308.541922,
+        "stop": 446.783064
+      },
+      "total_ms": 314.606022
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 75,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.926239,
+        "start_call": 307.0854,
+        "stop": 447.15568
+      },
+      "total_ms": 313.011639
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 76,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.228647,
+        "start_call": 308.825594,
+        "stop": 446.742981
+      },
+      "total_ms": 316.054241
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 77,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.432536,
+        "start_call": 318.711117,
+        "stop": 447.430308
+      },
+      "total_ms": 326.143653
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 78,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.858468,
+        "start_call": 306.897002,
+        "stop": 448.164644
+      },
+      "total_ms": 312.75547
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 79,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.127721,
+        "start_call": 321.489148,
+        "stop": 457.185707
+      },
+      "total_ms": 327.616869
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 80,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.916336,
+        "start_call": 297.574804,
+        "stop": 451.309044
+      },
+      "total_ms": 303.49114
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 81,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.067314,
+        "start_call": 313.476607,
+        "stop": 449.6107
+      },
+      "total_ms": 320.543921
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 82,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.154934,
+        "start_call": 314.296792,
+        "stop": 446.903647
+      },
+      "total_ms": 320.451726
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 83,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.01983,
+        "start_call": 303.749117,
+        "stop": 447.021241
+      },
+      "total_ms": 309.768947
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 84,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.448521,
+        "start_call": 326.744705,
+        "stop": 447.590112
+      },
+      "total_ms": 334.193226
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 85,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.02828,
+        "start_call": 328.502079,
+        "stop": 454.172915
+      },
+      "total_ms": 334.530359
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 86,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.245763,
+        "start_call": 308.723667,
+        "stop": 455.980348
+      },
+      "total_ms": 315.96943
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 87,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.237264,
+        "start_call": 290.984618,
+        "stop": 455.222971
+      },
+      "total_ms": 298.221882
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 88,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.935314,
+        "start_call": 314.969662,
+        "stop": 441.66186
+      },
+      "total_ms": 320.904976
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 89,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.072436,
+        "start_call": 296.033171,
+        "stop": 443.258488
+      },
+      "total_ms": 303.105607
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 90,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.000224,
+        "start_call": 321.68681,
+        "stop": 444.618186
+      },
+      "total_ms": 327.687034
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 91,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.597008,
+        "start_call": 296.811193,
+        "stop": 444.046013
+      },
+      "total_ms": 304.408201
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 92,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.958298,
+        "start_call": 307.592475,
+        "stop": 447.212296
+      },
+      "total_ms": 313.550773
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 93,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.118518,
+        "start_call": 315.195508,
+        "stop": 442.566314
+      },
+      "total_ms": 322.314026
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 94,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.216683,
+        "start_call": 314.522226,
+        "stop": 450.335472
+      },
+      "total_ms": 321.738909
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 95,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.269813,
+        "start_call": 312.462643,
+        "stop": 449.463142
+      },
+      "total_ms": 319.732456
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 96,
+      "ok": true,
+      "phases_ms": {
+        "probes": 6,
+        "readiness_wait": 7.112279,
+        "start_call": 333.280017,
+        "stop": 447.61655
+      },
+      "total_ms": 340.392296
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 97,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 5.977462,
+        "start_call": 318.113243,
+        "stop": 448.480472
+      },
+      "total_ms": 324.090705
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 98,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.067826,
+        "start_call": 298.870507,
+        "stop": 450.624458
+      },
+      "total_ms": 304.938333
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 99,
+      "ok": true,
+      "phases_ms": {
+        "probes": 5,
+        "readiness_wait": 6.082209,
+        "start_call": 311.597574,
+        "stop": 446.694096
+      },
+      "total_ms": 317.679783
+    }
+  ],
+  "summary": [
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "total",
+      "n": 100,
+      "failures": 0,
+      "min": 298.221882,
+      "max": 346.668592,
+      "mean": 317.42512516999994,
+      "median": 317.4982715,
+      "p90": 327.7205449,
+      "p95": 334.5897376,
+      "p99": 340.45505896000003,
+      "stddev": 9.91256083140244,
+      "ci95_low": 315.48226324704507,
+      "ci95_high": 319.3679870929548
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "probes",
+      "n": 100,
+      "failures": 0,
+      "min": 5,
+      "max": 6,
+      "mean": 5.24,
+      "median": 5,
+      "p90": 6,
+      "p95": 6,
+      "p99": 6,
+      "stddev": 0.429234695990928,
+      "ci95_low": 5.155869999585779,
+      "ci95_high": 5.324130000414222
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "readiness_wait",
+      "n": 100,
+      "failures": 0,
+      "min": 5.809856,
+      "max": 7.789876,
+      "mean": 6.332648280000001,
+      "median": 6.0427595,
+      "p90": 7.3315952,
+      "p95": 7.433168,
+      "p99": 7.59893668,
+      "stddev": 0.572999859927479,
+      "ci95_low": 6.220340307454215,
+      "ci95_high": 6.444956252545786
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "start_call",
+      "n": 100,
+      "failures": 0,
+      "min": 290.984618,
+      "max": 340.490673,
+      "mean": 311.09247689000017,
+      "median": 311.218009,
+      "p90": 321.6870116,
+      "p95": 328.51201599999996,
+      "p99": 333.35212356,
+      "stddev": 9.852734380186975,
+      "ci95_low": 309.1613409514835,
+      "ci95_high": 313.02361282851683
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "stop",
+      "n": 100,
+      "failures": 0,
+      "min": 437.549094,
+      "max": 457.185707,
+      "mean": 446.3841484000001,
+      "median": 445.81912350000005,
+      "p90": 451.3649911,
+      "p95": 453.2720946,
+      "p99": 455.99240159,
+      "stddev": 3.7869164282715215,
+      "ci95_low": 445.6419127800589,
+      "ci95_high": 447.12638401994127
+    }
+  ]
+}

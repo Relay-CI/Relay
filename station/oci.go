@@ -11,7 +11,7 @@ package main
 //  5. Save the final rootfs to a cache directory so repeated builds are instant
 //
 // Supported registries: Docker Hub (docker.io), ghcr.io, any OCI-compliant registry.
-// Multi-arch manifests: automatically selects linux/amd64.
+// Multi-arch manifests: automatically selects the native Linux architecture.
 
 import (
 	"archive/tar"
@@ -21,10 +21,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +69,7 @@ type ociPlatform struct {
 
 type ociConfig struct {
 	Config struct {
+		User         string              `json:"User"`
 		Cmd          []string            `json:"Cmd"`
 		Entrypoint   []string            `json:"Entrypoint"`
 		Env          []string            `json:"Env"`
@@ -84,7 +87,7 @@ func ociCacheDir() string {
 // ociImageCacheDir returns the rootfs cache dir for a parsed image ref.
 // e.g. "node:22" → .../oci-cache/node__22/rootfs
 func ociImageCacheDir(image string) string {
-	safe := strings.NewReplacer(":", "__", "/", "_").Replace(image)
+	safe := fmt.Sprintf("ref-%x", sha256.Sum256([]byte(runtime.GOARCH+"\x00"+image)))
 	return filepath.Join(ociCacheDir(), safe)
 }
 
@@ -109,11 +112,12 @@ func ociImageCached(image string) bool {
 // ─── registry client ─────────────────────────────────────────────────────────
 
 type ociClient struct {
-	registry string // e.g. "registry-1.docker.io"
-	repo     string // e.g. "library/node"
-	tag      string // e.g. "22"
-	token    string
-	http     *http.Client
+	indexSeen bool
+	registry  string // e.g. "registry-1.docker.io"
+	repo      string // e.g. "library/node"
+	tag       string // e.g. "22"
+	token     string
+	http      *http.Client
 }
 
 // newOCIClient parses an image reference and creates an authenticated client.
@@ -134,7 +138,12 @@ func newOCIClient(image string) (*ociClient, error) {
 // parseImageRef splits "node:22", "ubuntu:22.04", "ghcr.io/foo/bar:latest" etc.
 func parseImageRef(image string) (registry, repo, tag string) {
 	tag = "latest"
-	if idx := strings.LastIndex(image, ":"); idx > 0 && !strings.Contains(image[idx:], "/") {
+	if ref, d, ok := strings.Cut(image, "@"); ok {
+		image, tag = ref, d
+		if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+			image = image[:i]
+		}
+	} else if idx := strings.LastIndex(image, ":"); idx > 0 && !strings.Contains(image[idx:], "/") {
 		tag = image[idx+1:]
 		image = image[:idx]
 	}
@@ -210,6 +219,9 @@ func (c *ociClient) get(path string, accepts ...string) (*http.Response, error) 
 // corrupting the shared cache when they both pull the same base image.
 // On failure the partial rootfs is removed so subsequent calls retry cleanly.
 func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest *BuildManifest, err error) {
+	if _, digest, ok := strings.Cut(image, "@"); ok && !validDigest(digest) {
+		return "", nil, fmt.Errorf("invalid image digest")
+	}
 	rootfs = ociRootfsDir(image)
 
 	ociPullMu.Lock()
@@ -220,20 +232,24 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 		logf("image %s: cached", image)
 		manifest, err = loadManifest(rootfs)
 		if err != nil {
-			manifest = &BuildManifest{Env: map[string]string{}}
+			return "", nil, fmt.Errorf("invalid cached image metadata: %w", err)
 		}
 		return rootfs, manifest, nil
 	}
 
 	logf("pulling %s ...", image)
 
-	// Remove partial rootfs on failure so the next call retries.
-	var pullOK bool
-	defer func() {
-		if !pullOK {
-			_ = os.RemoveAll(rootfs)
-		}
-	}()
+	// Publish only complete trees. Concurrent pulls use independent scratch space.
+	final := rootfs
+	if err = os.MkdirAll(filepath.Dir(final), 0700); err != nil {
+		return "", nil, err
+	}
+	staging, err := os.MkdirTemp(filepath.Dir(final), ".pull-")
+	if err != nil {
+		return "", nil, err
+	}
+	defer os.RemoveAll(staging)
+	rootfs = staging
 
 	client, err := newOCIClient(image)
 	if err != nil {
@@ -251,6 +267,9 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 
 	logf("image %s: %d layer(s)", image, len(mf.Layers))
 	for i, layer := range mf.Layers {
+		if layer == nil || !validDigest(layer.Digest) {
+			return "", nil, fmt.Errorf("invalid layer descriptor")
+		}
 		logf("  layer %d/%d  %s  %.1fMB", i+1, len(mf.Layers),
 			layer.Digest[:19], float64(layer.Size)/(1024*1024))
 		if err := client.extractLayer(layer.Digest, rootfs); err != nil {
@@ -262,9 +281,13 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 	manifest = &BuildManifest{Env: map[string]string{}}
 	if mf.Config != nil {
 		cfg, cfgErr := client.fetchConfig(mf.Config.Digest)
-		if cfgErr == nil {
+		if cfgErr != nil {
+			return "", nil, cfgErr
+		}
+		{
 			manifest.Cmd = cfg.Config.Cmd
 			manifest.Entrypoint = cfg.Config.Entrypoint
+			manifest.User = cfg.Config.User
 			manifest.WorkDir = cfg.Config.WorkingDir
 			for _, e := range cfg.Config.Env {
 				k, v := parseEnv(e)
@@ -278,19 +301,28 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 	}
 
 	// Save manifest alongside rootfs so cached loads work.
-	_ = saveManifest(rootfs, manifest)
+	if err = saveManifest(rootfs, manifest); err != nil {
+		return "", nil, err
+	}
 	// Save raw manifest for diagnostics.
 	if raw, _ := json.MarshalIndent(mf, "", "  "); raw != nil {
 		_ = os.WriteFile(ociManifestCacheFile(image), raw, 0644)
 	}
 
-	pullOK = true
+	if err = os.Chmod(rootfs, 0755); err != nil {
+		return "", nil, err
+	}
+	if err = os.Rename(rootfs, final); err != nil {
+		return "", nil, err
+	}
+	rootfs = final
+	_ = atomicWriteFile(filepath.Join(filepath.Dir(final), "reference"), []byte(image), 0600)
 	logf("image %s: ready at %s", image, rootfs)
 	return rootfs, manifest, nil
 }
 
 // fetchManifest retrieves the image manifest. Handles multi-arch image indexes
-// by selecting the linux/amd64 entry automatically.
+// by selecting the native Linux entry automatically.
 func (c *ociClient) fetchManifest() (*ociManifest, error) {
 	path := fmt.Sprintf("/v2/%s/manifests/%s", c.repo, c.tag)
 	resp, err := c.get(path,
@@ -309,21 +341,32 @@ func (c *ociClient) fetchManifest() (*ociManifest, error) {
 	}
 
 	var mf ociManifest
-	if err := json.NewDecoder(resp.Body).Decode(&mf); err != nil {
+	expected := ""
+	if strings.HasPrefix(c.tag, "sha256:") {
+		expected = c.tag
+	}
+	if err := decodeDescriptor(resp.Body, expected, &mf); err != nil {
 		return nil, err
 	}
 
-	// Multi-arch index: find linux/amd64 entry and recurse.
+	// Multi-arch index: find the native Linux entry and recurse.
 	if len(mf.Manifests) > 0 {
 		for _, entry := range mf.Manifests {
-			if entry.Platform.OS == "linux" && entry.Platform.Architecture == "amd64" {
+			if entry != nil && entry.Platform.OS == "linux" && entry.Platform.Architecture == runtime.GOARCH {
+				if !validDigest(entry.Digest) || c.indexSeen {
+					return nil, fmt.Errorf("invalid or nested OCI index")
+				}
+				c.indexSeen = true
 				c.tag = entry.Digest
 				return c.fetchManifest()
 			}
 		}
-		return nil, fmt.Errorf("no linux/amd64 manifest in image index")
+		return nil, fmt.Errorf("no linux/%s manifest in image index", runtime.GOARCH)
 	}
 
+	if mf.SchemaVersion != 2 || mf.Config == nil || !validDigest(mf.Config.Digest) {
+		return nil, fmt.Errorf("invalid OCI image manifest")
+	}
 	return &mf, nil
 }
 
@@ -339,13 +382,16 @@ func (c *ociClient) fetchConfig(digest string) (*ociConfig, error) {
 		return nil, fmt.Errorf("config blob: HTTP %d", resp.StatusCode)
 	}
 	var cfg ociConfig
-	return &cfg, json.NewDecoder(resp.Body).Decode(&cfg)
+	return &cfg, decodeDescriptor(resp.Body, digest, &cfg)
 }
 
 // extractLayer downloads a layer blob and extracts it into destDir.
 // Supports gzip-compressed tar (the standard) and uncompressed tar.
 // Applies OCI whiteout semantics: files named .wh.<name> delete <name>.
 func (c *ociClient) extractLayer(digest, destDir string) error {
+	if !validDigest(digest) {
+		return fmt.Errorf("invalid layer digest")
+	}
 	// Check per-layer cache first to avoid re-downloading on re-pull.
 	layerCacheFile := filepath.Join(ociCacheDir(), "layers", digest[7:]) // strip "sha256:"
 	if _, err := os.Stat(layerCacheFile); err != nil {
@@ -353,7 +399,22 @@ func (c *ociClient) extractLayer(digest, destDir string) error {
 			return err
 		}
 	}
-	return applyLayer(layerCacheFile, destDir)
+	f, err := os.Open(layerCacheFile)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return err
+	}
+	if "sha256:"+hex.EncodeToString(h.Sum(nil)) != digest {
+		return fmt.Errorf("cached layer integrity failure: %s", digest)
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return applyLayerFile(f, destDir)
 }
 
 func (c *ociClient) downloadLayer(digest, destFile string) error {
@@ -370,12 +431,13 @@ func (c *ociClient) downloadLayer(digest, destFile string) error {
 		return fmt.Errorf("blob %s: HTTP %d", digest[:12], resp.StatusCode)
 	}
 
-	tmp := destFile + ".tmp"
-	f, err := os.Create(tmp)
+	f, err := os.CreateTemp(filepath.Dir(destFile), ".blob-*")
 	if err != nil {
 		return err
 	}
 
+	tmp := f.Name()
+	defer os.Remove(tmp)
 	h := sha256.New()
 	_, err = io.Copy(f, io.TeeReader(resp.Body, h))
 	f.Close()
@@ -402,6 +464,9 @@ func applyLayer(layerFile, destDir string) error {
 	}
 	defer f.Close()
 
+	return applyLayerFile(f, destDir)
+}
+func applyLayerFile(f *os.File, destDir string) error {
 	gr, err := gzip.NewReader(f)
 	if err != nil {
 		// Not gzipped — try raw tar.
@@ -412,79 +477,143 @@ func applyLayer(layerFile, destDir string) error {
 	return applyTar(tar.NewReader(gr), destDir)
 }
 
+func validDigest(d string) bool {
+	if !strings.HasPrefix(d, "sha256:") || len(d) != 71 {
+		return false
+	}
+	_, err := hex.DecodeString(d[7:])
+	return err == nil
+}
+
+func decodeDescriptor(r io.Reader, digest string, out any) error {
+	const max = 16 << 20
+	b, err := io.ReadAll(io.LimitReader(r, max+1))
+	if err != nil {
+		return err
+	}
+	if len(b) > max {
+		return fmt.Errorf("registry descriptor too large")
+	}
+	if digest != "" && fmt.Sprintf("sha256:%x", sha256.Sum256(b)) != digest {
+		return fmt.Errorf("registry descriptor digest mismatch")
+	}
+	return json.Unmarshal(b, out)
+}
+
+// Root confines every operation, including ancestors introduced as symlinks
+// by earlier entries. Never truncate existing inodes shared with other trees.
 func applyTar(tr *tar.Reader, destDir string) error {
-	destDir, _ = filepath.Abs(destDir)
+	root, err := os.OpenRoot(destDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	for {
-		hdr, err := tr.Next()
+		h, err := tr.Next()
 		if err == io.EOF {
-			break
+			return nil
 		}
 		if err != nil {
 			return err
 		}
-
-		// Normalise path and guard against escapes.
-		name := filepath.Clean(hdr.Name)
+		name := filepath.Clean(h.Name)
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("nonlocal archive path %q", h.Name)
+		}
 		if name == "." {
-			continue
-		}
-		target := filepath.Join(destDir, name)
-		if !strings.HasPrefix(target, destDir+string(filepath.Separator)) {
-			continue // path escape guard
-		}
-
-		base := filepath.Base(name)
-
-		// OCI whiteout: .wh.<name> means delete <name> in lower layers.
-		if strings.HasPrefix(base, ".wh.") {
-			victim := filepath.Join(filepath.Dir(target), strings.TrimPrefix(base, ".wh."))
-			_ = os.RemoveAll(victim)
-			continue
-		}
-		// Opaque whiteout .wh..wh..opq means delete all children of the dir.
-		if base == ".wh..wh..opq" {
-			entries, _ := os.ReadDir(filepath.Dir(target))
-			for _, e := range entries {
-				_ = os.RemoveAll(filepath.Join(filepath.Dir(target), e.Name()))
-			}
-			continue
-		}
-
-		switch hdr.Typeflag {
-		case tar.TypeDir:
-			_ = os.MkdirAll(target, hdr.FileInfo().Mode()|0111)
-
-		case tar.TypeReg, tar.TypeRegA:
-			_ = os.MkdirAll(filepath.Dir(target), 0755)
-			_ = os.Remove(target) // overwrite existing
-			wf, werr := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, hdr.FileInfo().Mode())
-			if werr != nil {
+			if h.Typeflag == tar.TypeDir {
 				continue
 			}
-			_, _ = io.Copy(wf, tr)
-			wf.Close()
-
-		case tar.TypeChar, tar.TypeBlock:
-			// Character and block device nodes require CAP_MKNOD to create.
-			// Skip them silently — the runtime bind-mounts /dev from the host,
-			// so these stubs are never needed inside the rootfs.
-
-		case tar.TypeSymlink:
-			_ = os.MkdirAll(filepath.Dir(target), 0755)
-			_ = os.Remove(target)
-			_ = os.Symlink(hdr.Linkname, target)
-
-		case tar.TypeLink:
-			old := filepath.Join(destDir, filepath.Clean(hdr.Linkname))
-			_ = os.MkdirAll(filepath.Dir(target), 0755)
-			_ = os.Remove(target)
-			_ = os.Link(old, target)
+			return fmt.Errorf("invalid archive root")
+		}
+		dir, base := filepath.Dir(name), filepath.Base(name)
+		if err = root.MkdirAll(dir, 0755); err != nil {
+			return err
+		}
+		if base == ".wh..wh..opq" {
+			entries, err := fs.ReadDir(root.FS(), dir)
+			if err != nil {
+				return err
+			}
+			for _, e := range entries {
+				if err = root.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if victim, ok := strings.CutPrefix(base, ".wh."); ok {
+			if victim == "" || victim == "." || victim == ".." {
+				return fmt.Errorf("invalid whiteout")
+			}
+			if err = root.RemoveAll(filepath.Join(dir, victim)); err != nil {
+				return err
+			}
+			continue
+		}
+		mode := h.FileInfo().Mode() & (os.ModePerm | os.ModeSticky)
+		if h.Typeflag == tar.TypeDir {
+			if err = root.MkdirAll(name, mode.Perm()); err != nil {
+				return err
+			}
+			if st, err := root.Lstat(name); err != nil || !st.IsDir() {
+				return fmt.Errorf("invalid directory %s", name)
+			}
+		} else {
+			if err = root.Remove(name); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			switch h.Typeflag {
+			case tar.TypeReg, tar.TypeRegA:
+				f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+				if err != nil {
+					return err
+				}
+				_, writeErr := io.Copy(f, tr)
+				closeErr := f.Close()
+				if writeErr != nil {
+					return writeErr
+				}
+				if closeErr != nil {
+					return closeErr
+				}
+			case tar.TypeSymlink:
+				if err = root.Symlink(h.Linkname, name); err != nil {
+					return err
+				}
+			case tar.TypeLink:
+				if !filepath.IsLocal(h.Linkname) {
+					return fmt.Errorf("nonlocal archive link")
+				}
+				st, err := root.Lstat(h.Linkname)
+				if err != nil || !st.Mode().IsRegular() {
+					return fmt.Errorf("invalid archive link source")
+				}
+				if err = root.Link(h.Linkname, name); err != nil {
+					return err
+				}
+				continue
+			case tar.TypeChar, tar.TypeBlock, tar.TypeFifo:
+				continue
+			default:
+				return fmt.Errorf("unsupported tar type %d", h.Typeflag)
+			}
+		}
+		if runtime.GOOS == "linux" && os.Getuid() == 0 {
+			if h.Uid < 0 || h.Gid < 0 || uint64(h.Uid) >= 1<<32-1 || uint64(h.Gid) >= 1<<32-1 {
+				return fmt.Errorf("invalid owner")
+			}
+			if err = root.Lchown(name, h.Uid, h.Gid); err != nil {
+				return err
+			}
+		}
+		if h.Typeflag != tar.TypeSymlink {
+			if err = root.Chmod(name, mode); err != nil {
+				return err
+			}
 		}
 	}
-	return nil
 }
-
-// ─── CLI commands ─────────────────────────────────────────────────────────────
 
 // cmdImagePull pulls an image to the local cache.
 // Usage: station image pull <image>
@@ -508,6 +637,9 @@ func cmdImageList() {
 	for _, e := range entries {
 		if e.IsDir() && e.Name() != "layers" {
 			name := strings.NewReplacer("__", ":", "_", "/").Replace(e.Name())
+			if b, err := os.ReadFile(filepath.Join(ociCacheDir(), e.Name(), "reference")); err == nil {
+				name = string(b)
+			}
 			rootfs := filepath.Join(ociCacheDir(), e.Name(), "rootfs")
 			fmt.Printf("%-35s  %s\n", name, rootfs)
 		}

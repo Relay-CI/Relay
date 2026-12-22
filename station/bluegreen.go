@@ -1,19 +1,25 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -21,19 +27,25 @@ import (
 const proxyMagic = "__station_proxy__"
 
 type SlotRecord struct {
-	App             string `json:"app"`
-	ProxyPort       int    `json:"proxy_port"`
-	PID             int    `json:"pid,omitempty"`
-	ActiveUpstream  string `json:"active_upstream,omitempty"`
-	StandbyUpstream string `json:"standby_upstream,omitempty"`
-	ActiveSlot      string `json:"active_slot,omitempty"`
-	StandbySlot     string `json:"standby_slot,omitempty"`
-	TrafficMode     string `json:"traffic_mode,omitempty"`
-	CookieName      string `json:"cookie_name,omitempty"`
-	PublicHost      string `json:"public_host,omitempty"`
-	AuthURL         string `json:"auth_url,omitempty"`
-	SessionURL      string `json:"session_url,omitempty"`
-	SessionToken    string `json:"session_token,omitempty"`
+	StandbyWeight    int      `json:"standby_weight,omitempty"`
+	Journal          string   `json:"journal,omitempty"`
+	Generation       uint64   `json:"generation,omitempty"`
+	App              string   `json:"app"`
+	ProxyPort        int      `json:"proxy_port"`
+	PID              int      `json:"pid,omitempty"`
+	Transport        string   `json:"transport,omitempty"`
+	ActiveUpstreams  []string `json:"active_upstreams,omitempty"`
+	StandbyUpstreams []string `json:"standby_upstreams,omitempty"`
+	ActiveUpstream   string   `json:"active_upstream,omitempty"`
+	StandbyUpstream  string   `json:"standby_upstream,omitempty"`
+	ActiveSlot       string   `json:"active_slot,omitempty"`
+	StandbySlot      string   `json:"standby_slot,omitempty"`
+	TrafficMode      string   `json:"traffic_mode,omitempty"`
+	CookieName       string   `json:"cookie_name,omitempty"`
+	PublicHost       string   `json:"public_host,omitempty"`
+	AuthURL          string   `json:"auth_url,omitempty"`
+	SessionURL       string   `json:"session_url,omitempty"`
+	SessionToken     string   `json:"session_token,omitempty"`
 
 	Upstream string `json:"upstream,omitempty"`
 	Blue     string `json:"blue,omitempty"`
@@ -138,37 +150,100 @@ func normalizeSlotRecord(rec *SlotRecord) *SlotRecord {
 }
 
 func saveSlotRecord(rec *SlotRecord) error {
+	if !validProxyApp(rec.App) {
+		return fmt.Errorf("invalid proxy app")
+	}
 	rec = normalizeSlotRecord(rec)
 	if err := os.MkdirAll(proxyDir(rec.App), 0755); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(rec, "", "  ")
-	return os.WriteFile(proxyConfigPath(rec.App), data, 0644)
+	rec.Generation++
+	bootstrap := rec
+	if rec.PID > 0 && rec.Journal == "" {
+		// The listener is known: later generations go to its journal.
+		if err := initializeJournal(rec); err != nil {
+			return err
+		}
+		if rec.Journal != "" {
+			bootstrap = &SlotRecord{App: rec.App, PID: rec.PID, ProxyPort: rec.ProxyPort, Journal: rec.Journal, Generation: rec.Generation}
+		}
+	}
+	data, _ := json.Marshal(bootstrap)
+	// Publish complete records so a concurrent reload cannot see a short write.
+	f, err := os.CreateTemp(proxyDir(rec.App), ".slot-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if f != nil {
+			_ = os.Remove(f.Name())
+		}
+	}()
+	_, writeErr := f.Write(data)
+	if writeErr == nil {
+		writeErr = f.Sync()
+	}
+	closeErr := f.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err = os.Rename(f.Name(), proxyConfigPath(rec.App)); err != nil {
+		return err
+	}
+	f = nil
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	dir, err := os.Open(proxyDir(rec.App))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	if err = dir.Sync(); err == nil && rec.Journal != "" {
+		removeStaleJournals(rec)
+	}
+	return err
+}
+
+func validProxyApp(app string) bool {
+	return app != "" && app != "." && app != ".." && !strings.ContainsAny(app, "/\\\x00")
 }
 
 func loadSlotRecord(app string) *SlotRecord {
+	rec := loadProxyIdentity(app)
+	if rec != nil && rec.Journal != "" {
+		return readJournal(rec)
+	}
+	return normalizeSlotRecord(rec)
+}
+
+// loadProxyIdentity returns the bootstrap record: which process listens, on
+// which port and with which journal. It stays readable when the journal is
+// damaged, so a live listener is never mistaken for a missing one.
+func loadProxyIdentity(app string) *SlotRecord {
+	if !validProxyApp(app) {
+		return nil
+	}
 	data, err := os.ReadFile(proxyConfigPath(app))
 	if err != nil {
 		return nil
 	}
 	var rec SlotRecord
-	if json.Unmarshal(data, &rec) != nil {
+	if json.Unmarshal(data, &rec) != nil || rec.App != app {
 		return nil
 	}
-	return normalizeSlotRecord(&rec)
+	return &rec
 }
 
 func allSlotRecords() []*SlotRecord {
 	matches, _ := filepath.Glob(filepath.Join(stateBaseDir(), "proxies", "*", "proxy.json"))
 	var out []*SlotRecord
 	for _, match := range matches {
-		data, err := os.ReadFile(match)
-		if err != nil {
-			continue
-		}
-		var rec SlotRecord
-		if json.Unmarshal(data, &rec) == nil {
-			out = append(out, normalizeSlotRecord(&rec))
+		if rec := loadSlotRecord(filepath.Base(filepath.Dir(match))); rec != nil {
+			out = append(out, rec)
 		}
 	}
 	return out
@@ -298,9 +373,43 @@ func proxyAuthorizeRequest(authURL string, r *http.Request) (int, string) {
 	return resp.StatusCode, msg
 }
 
+// Weighted selection is per request. Session traffic has its own pinning rules.
+var weightedCursor atomic.Uint64
+
+func validateRoute(rec *SlotRecord) error {
+	if rec.StandbyWeight < 0 || rec.StandbyWeight > 100 {
+		return fmt.Errorf("standby_weight must be between 0 and 100")
+	}
+	if rec.StandbyWeight > 0 && (rec.StandbyUpstream == "" || rec.StandbySlot == "" || rec.TrafficMode != "edge" || rec.Transport == "tcp") {
+		return fmt.Errorf("weighted routing requires two HTTP edge slots")
+	}
+	if rec.Transport == "tcp" && (rec.AuthURL != "" || rec.PublicHost != "" || rec.SessionURL != "") {
+		return fmt.Errorf("TCP listeners cannot enforce HTTP access policy")
+	}
+	for _, pool := range [][]string{{rec.ActiveUpstream}, rec.ActiveUpstreams, rec.StandbyUpstreams} {
+		for _, addr := range pool {
+			h, p, e := net.SplitHostPort(addr)
+			n, err := strconv.Atoi(p)
+			if e != nil || h == "" || err != nil || n <= 0 || n > 65535 {
+				return fmt.Errorf("invalid proxy upstream")
+			}
+		}
+	}
+	if rec.StandbyUpstream != "" {
+		_, p, e := net.SplitHostPort(rec.StandbyUpstream)
+		n, err := strconv.Atoi(p)
+		if e != nil || err != nil || n <= 0 || n > 65535 {
+			return fmt.Errorf("invalid standby upstream")
+		}
+	}
+	return nil
+}
 func proxyTargetForRequest(rec *SlotRecord, r *http.Request) proxyTargetMeta {
 	slot := rec.ActiveSlot
 	override := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("__relay_target")))
+	if override == "" && rec.StandbyWeight > 0 && rec.StandbyUpstream != "" && (weightedCursor.Add(37)%100) < uint64(rec.StandbyWeight) {
+		slot = rec.StandbySlot
+	}
 	switch override {
 	case "new", "live", "active", rec.ActiveSlot:
 		slot = rec.ActiveSlot
@@ -320,9 +429,11 @@ func proxyTargetForRequest(rec *SlotRecord, r *http.Request) proxyTargetMeta {
 		}
 	}
 
-	upstream := rec.ActiveUpstream
+	var upstream string
 	if slot == rec.StandbySlot && rec.StandbyUpstream != "" {
-		upstream = rec.StandbyUpstream
+		upstream = poolTarget(rec.StandbyUpstream, rec.StandbyUpstreams, &standbyCursor)
+	} else {
+		upstream = poolTarget(rec.ActiveUpstream, rec.ActiveUpstreams, &activeCursor)
 	}
 	return proxyTargetMeta{
 		Slot:        slot,
@@ -331,6 +442,8 @@ func proxyTargetForRequest(rec *SlotRecord, r *http.Request) proxyTargetMeta {
 		CookieName:  rec.CookieName,
 	}
 }
+
+type routeContextKey struct{}
 
 func runProxyDaemon() {
 	if len(os.Args) < 3 {
@@ -346,36 +459,76 @@ func runProxyDaemon() {
 		}
 	}
 
+	waitForChange := proxyChangeWaiter(app)
 	rec := loadSlotRecord(app)
 	if rec == nil {
 		log.Printf("[proxy:%s] missing config", app)
 		os.Exit(1)
 	}
 
-	var current atomic.Value
+	addr := net.JoinHostPort(strings.TrimSpace(os.Getenv("STATION_PROXY_BIND")), strconv.Itoa(rec.ProxyPort))
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer listener.Close()
+	var current atomic.Pointer[SlotRecord]
 	current.Store(rec)
-
-	go func() {
-		lastJSON, _ := json.Marshal(rec)
-		for {
-			time.Sleep(500 * time.Millisecond)
-			fresh := loadSlotRecord(app)
-			if fresh == nil {
-				os.Exit(0)
+	var reloadMu sync.Mutex
+	reload := func(expected uint64, candidate *SlotRecord) bool {
+		reloadMu.Lock()
+		defer reloadMu.Unlock()
+		active := current.Load()
+		if candidate != nil {
+			if expected == active.Generation {
+				return reflect.DeepEqual(active, candidate)
 			}
-			nextJSON, _ := json.Marshal(fresh)
-			if string(nextJSON) == string(lastJSON) {
-				continue
+			if candidate.App != app || candidate.PID != os.Getpid() || candidate.ProxyPort != active.ProxyPort || candidate.Transport != active.Transport || candidate.Journal == "" || candidate.Journal != active.Journal || expected != candidate.Generation || expected <= active.Generation {
+				return false
 			}
-			lastJSON = nextJSON
+			current.Store(candidate)
+			return true
+		}
+		if expected != 0 && active.Generation >= expected {
+			return active.Generation == expected
+		}
+		fresh := loadSlotRecord(app)
+		if fresh == nil {
+			return false
+		}
+		if fresh.Generation > active.Generation || fresh.Generation == 0 && active.Generation == 0 {
 			current.Store(fresh)
-			log.Printf("[proxy:%s] active=%s standby=%s traffic=%s host=%s", app, fresh.ActiveUpstream, fresh.StandbyUpstream, fresh.TrafficMode, fresh.PublicHost)
+		}
+		return expected == 0 || current.Load().Generation == expected
+	}
+	serveProxyControl(app, reload)
+	if runtime.GOOS == "linux" {
+		// A starter that died before recording this process left an orphan that
+		// nothing can manage. Give the port back.
+		time.AfterFunc(10*time.Second, func() {
+			if id := loadProxyIdentity(app); id == nil || id.PID != os.Getpid() {
+				log.Printf("[proxy:%s] listener is not the recorded one; exiting", app)
+				os.Exit(1)
+			}
+		})
+	}
+
+	// Fallback path (CLI swaps, older daemons): watch the record file.
+	go func() {
+		for {
+			waitForChange()
+			if !reload(0, nil) {
+				if _, err := os.Stat(proxyConfigPath(app)); os.IsNotExist(err) {
+					os.Exit(0)
+				}
+				log.Printf("[proxy:%s] invalid record; retaining last known route", app)
+			}
 		}
 	}()
 
 	proxy := &httputil.ReverseProxy{
 		Director: func(req *http.Request) {
-			cfg := current.Load().(*SlotRecord)
+			cfg := req.Context().Value(routeContextKey{}).(*SlotRecord)
 			meta := proxyTargetForRequest(cfg, req)
 			original := req.URL.RequestURI()
 			ctx := context.WithValue(req.Context(), proxyTargetKey{}, meta)
@@ -406,7 +559,7 @@ func runProxyDaemon() {
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			meta, _ := resp.Request.Context().Value(proxyTargetKey{}).(proxyTargetMeta)
-			cfg := current.Load().(*SlotRecord)
+			cfg := resp.Request.Context().Value(routeContextKey{}).(*SlotRecord)
 			resp.Header.Del("X-Powered-By")
 			if cfg.TrafficMode != "session" || cfg.SessionURL == "" {
 				resp.Header.Set("X-Relay-Target", meta.Slot)
@@ -425,7 +578,7 @@ func runProxyDaemon() {
 		proxyHealthHandler(w)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		cfg := current.Load().(*SlotRecord)
+		cfg := current.Load()
 		if cfg.PublicHost != "" && stripProxyHostPort(r.Host) != stripProxyHostPort(cfg.PublicHost) {
 			http.NotFound(w, r)
 			return
@@ -434,19 +587,34 @@ func runProxyDaemon() {
 			http.Error(w, msg, status)
 			return
 		}
-		proxy.ServeHTTP(w, r)
+		proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), routeContextKey{}, cfg)))
 	})
 
-	addr := fmt.Sprintf(":%d", rec.ProxyPort)
+	// STATION_PROXY_BIND restricts the listen address (e.g. 127.0.0.1 when
+	// only a local edge proxy should reach the app). Default: all addresses.
 	log.Printf("[proxy:%s] listening on %s active=%s standby=%s traffic=%s host=%s", app, addr, rec.ActiveUpstream, rec.StandbyUpstream, rec.TrafficMode, rec.PublicHost)
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	if rec.Transport == "tcp" {
+		if err := serveStationTCP(listener, func() *SlotRecord { return current.Load() }); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if err := http.Serve(listener, mux); err != nil {
 		log.Fatalf("[proxy:%s] %v", app, err)
 	}
 }
 
 func cmdProxyStart(cfg proxyArgs) {
+	unlock, lockErr := lockProxy(cfg.App)
+	if lockErr != nil {
+		die("%v", lockErr)
+	}
+	defer unlock()
 	if cfg.App == "" {
 		die("--app is required")
+	}
+	if old := loadSlotRecord(cfg.App); old != nil && pidAlive(old.PID) {
+		die("proxy already running")
 	}
 	if cfg.ProxyPort == 0 {
 		port, err := findFreePort()
@@ -501,17 +669,27 @@ func cmdProxyStart(cfg proxyArgs) {
 }
 
 func cmdProxySwap(cfg proxyArgs) {
+	unlock, lockErr := lockProxy(cfg.App)
+	if lockErr != nil {
+		die("%v", lockErr)
+	}
+	defer unlock()
 	rec := loadSlotRecord(cfg.App)
 	if rec == nil {
 		die("no proxy running for app %q", cfg.App)
 	}
+	prev := *rec
 	if strings.TrimSpace(cfg.ActiveUpstream) != "" {
+		rec.ActiveUpstreams = nil
 		rec.ActiveUpstream = strings.TrimSpace(cfg.ActiveUpstream)
 	}
 	if cfg.ClearStandby {
+		rec.StandbyWeight = 0
+		rec.StandbyUpstreams = nil
 		rec.StandbyUpstream = ""
 		rec.StandbySlot = ""
 	} else if strings.TrimSpace(cfg.StandbyUpstream) != "" {
+		rec.StandbyUpstreams = nil
 		rec.StandbyUpstream = strings.TrimSpace(cfg.StandbyUpstream)
 		rec.StandbySlot = firstProxyValue(normalizeProxySlot(cfg.StandbySlot), rec.StandbySlot, nextProxySlot(rec.ActiveSlot))
 	}
@@ -541,8 +719,11 @@ func cmdProxySwap(cfg proxyArgs) {
 	if cfg.SessionToken != "" {
 		rec.SessionToken = strings.TrimSpace(cfg.SessionToken)
 	}
-	if err := saveSlotRecord(rec); err != nil {
-		die("save proxy config: %v", err)
+	if runtime.GOOS == "linux" && rec.Journal == "" {
+		die("proxy %q was started by an older version; restart it before switching", cfg.App)
+	}
+	if _, err := commitRoute(&prev, rec); err != nil {
+		die("%v", err)
 	}
 	fmt.Printf("proxy %s updated  active=%s  standby=%s  traffic=%s  host=%s\n", cfg.App, rec.ActiveUpstream, rec.StandbyUpstream, rec.TrafficMode, rec.PublicHost)
 }
@@ -555,6 +736,11 @@ func nextProxySlot(slot string) string {
 }
 
 func cmdProxyStop(app string) {
+	unlock, lockErr := lockProxy(app)
+	if lockErr != nil {
+		die("%v", lockErr)
+	}
+	defer unlock()
 	if err := stopProxy(app); err != nil {
 		die("%v", err)
 	}
@@ -588,4 +774,161 @@ func cmdProxyList() {
 		}
 		fmt.Printf("%-24s %-6d %-22s %-22s %-8s %-7s\n", rec.App, rec.ProxyPort, rec.ActiveUpstream, rec.StandbyUpstream, rec.TrafficMode, status)
 	}
+}
+
+func proxyControlPath(app string) string { return filepath.Join(proxyDir(app), "control.sock") }
+
+// The private control socket carries a bounded record or a request to
+// reload from disk. Acknowledgement follows immutable route publication.
+func serveProxyControl(app string, reload func(uint64, *SlotRecord) bool) {
+	path := proxyControlPath(app)
+	_ = os.Remove(path)
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		log.Printf("[proxy:%s] control socket unavailable (%v); using file watch only", app, err)
+		return
+	}
+	_ = os.Chmod(path, 0o600)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+				reader := bufio.NewReaderSize(c, 512)
+				line, err := reader.ReadSlice('\n')
+				if err != nil {
+					return
+				}
+				msg := strings.TrimSpace(string(line))
+				if msg == "reload" && reload(0, nil) {
+					fmt.Fprintln(c, "ok")
+					return
+				}
+				if raw, ok := strings.CutPrefix(msg, "stage "); ok {
+					length, err := strconv.Atoi(raw)
+					if err != nil || length <= 0 || length > 16<<10 {
+						return
+					}
+					payload := make([]byte, length)
+					if _, err = io.ReadFull(reader, payload); err != nil {
+						return
+					}
+					var candidate SlotRecord
+					valid := json.Unmarshal(payload, &candidate) == nil
+					// The writer flushes the record to disk while this process
+					// decodes it. Without the commit line nothing changes.
+					if line, err = reader.ReadSlice('\n'); err != nil || string(line) != "commit\n" {
+						return
+					}
+					if valid && reload(candidate.Generation, &candidate) {
+						fmt.Fprintln(c, "ok", candidate.Generation, candidate.Journal)
+						return
+					}
+				} else if raw, ok := strings.CutPrefix(msg, "apply "); ok {
+					gen, err := strconv.ParseUint(raw, 10, 64)
+					if err == nil && gen > 0 && reload(gen, nil) {
+						fmt.Fprintln(c, "ok", gen)
+						return
+					}
+				}
+				fmt.Fprintln(c, "err")
+			}(c)
+		}
+	}()
+}
+
+// notifyProxy makes the listener load the stored route and confirms that this
+// exact generation is live. Repeating it is harmless.
+func notifyProxy(rec *SlotRecord, timeout time.Duration) error {
+	c, err := net.DialTimeout("unix", proxyControlPath(rec.App), timeout)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(timeout))
+	if _, err = fmt.Fprintln(c, "apply", rec.Generation); err != nil {
+		return err
+	}
+	return expectReply(c, rec, fmt.Sprintf("ok %d\n", rec.Generation))
+}
+
+func expectReply(c net.Conn, rec *SlotRecord, want string) error {
+	reply, err := bufio.NewReaderSize(c, 64).ReadSlice('\n')
+	if err != nil {
+		return err
+	}
+	if string(reply) != want {
+		return fmt.Errorf("generation %d unconfirmed", rec.Generation)
+	}
+	return nil
+}
+
+// errRouteRestored reports a switch that was undone: the previous route is the
+// stored one and the candidate can be discarded safely.
+var errRouteRestored = errors.New("route activation unconfirmed; previous route restored")
+
+type routeTiming struct{ Persist, Control time.Duration }
+
+// commitRoute replaces prev by rec. It returns nil only once rec is durable and
+// serving. On error the stored route is prev again, unless the error says
+// otherwise: a failed route left on disk would be activated by the next
+// reload, long after its containers are gone. The caller holds lockProxy.
+func commitRoute(prev, rec *SlotRecord) (routeTiming, error) {
+	var timing routeTiming
+	rec = normalizeSlotRecord(rec)
+	var conn net.Conn
+	if rec.Journal != "" {
+		var err error
+		if conn, err = net.DialTimeout("unix", proxyControlPath(rec.App), time.Second); err != nil {
+			return timing, fmt.Errorf("control connection failed, route unchanged: %w", err)
+		}
+		defer conn.Close()
+		staged := *rec
+		staged.Generation++
+		data, err := json.Marshal(&staged)
+		if err != nil {
+			return timing, err
+		}
+		_ = conn.SetDeadline(time.Now().Add(time.Second))
+		if _, err = conn.Write(append(fmt.Appendf(nil, "stage %d\n", len(data)), data...)); err != nil {
+			return timing, fmt.Errorf("stage route, route unchanged: %w", err)
+		}
+	}
+	t := time.Now()
+	err := saveRouteSwap(rec)
+	timing.Persist = time.Since(t)
+	if err != nil {
+		return timing, fmt.Errorf("save proxy config, route unchanged: %w", err)
+	}
+	t = time.Now()
+	err = errors.New("no staged route")
+	if conn != nil {
+		_ = conn.SetDeadline(time.Now().Add(time.Second))
+		if _, err = io.WriteString(conn, "commit\n"); err == nil {
+			err = expectReply(conn, rec, fmt.Sprintf("ok %d %s\n", rec.Generation, rec.Journal))
+		}
+	}
+	if err != nil {
+		// A slow flush can outlive the control connection, and a reply can get
+		// lost. The record is durable, so ask the listener to load it.
+		err = notifyProxy(rec, time.Second)
+	}
+	timing.Control = time.Since(t)
+	if err == nil {
+		return timing, nil
+	}
+	restored := *prev
+	restored.Generation = rec.Generation
+	if saveErr := saveRouteSwap(&restored); saveErr != nil {
+		return timing, fmt.Errorf("route stored but activation unconfirmed (%w), and the previous route could not be restored: %w", err, saveErr)
+	}
+	rec.Generation = restored.Generation
+	if again := notifyProxy(&restored, time.Second); again != nil {
+		return timing, fmt.Errorf("%w; listener not responding: %w", errRouteRestored, again)
+	}
+	return timing, fmt.Errorf("%w: %w", errRouteRestored, err)
 }

@@ -40,6 +40,8 @@ func stationVersionLine() string {
 // ContainerRecord is persisted for each tracked process.
 // Dir = rootfs (Linux chroot) or working directory (Windows).
 type ContainerRecord struct {
+	AppArmor      string            `json:"apparmor,omitempty"`
+	Starting      bool              `json:"starting,omitempty"` // launch not yet acknowledged
 	ID            string            `json:"id"`
 	App           string            `json:"app"` // stable name, used for port reuse
 	Dir           string            `json:"dir"`
@@ -60,11 +62,44 @@ type ContainerRecord struct {
 	ContainerCwd  string            `json:"container_cwd,omitempty"`
 	NetworkKey    string            `json:"network_key,omitempty"`
 	OverlayActive bool              `json:"overlay_active,omitempty"` // WorkDir/merged is an overlay mount
+
+	// Networking (bridge mode).
+	Network     string `json:"network,omitempty"` // Relay network name; "" = station0
+	Gateway     string `json:"gateway,omitempty"`
+	PrefixLen   int    `json:"prefix_len,omitempty"`
+	Bridge      string `json:"bridge,omitempty"`
+	PortForward bool   `json:"port_forward,omitempty"` // localhost DNAT installed
+
+	// Isolation and resources.
+	Limits       ResourceLimits `json:"limits,omitempty"`
+	User         string         `json:"user,omitempty"`
+	ReadOnly     bool           `json:"read_only,omitempty"`
+	Tmpfs        []string       `json:"tmpfs,omitempty"`
+	CapDrop      []string       `json:"cap_drop,omitempty"`
+	CapAdd       []string       `json:"cap_add,omitempty"`
+	AllowPrivEsc bool           `json:"allow_privilege_escalation,omitempty"`
+	Cgroup       bool           `json:"cgroup,omitempty"` // container has a cgroup under station/
+	StopGraceMS  int            `json:"stop_grace_ms,omitempty"`
+
+	// Lifecycle, maintained by the daemon supervisor.
+	Restarts int `json:"restarts,omitempty"`
+	// PublishedPort is the daemon's pre-forwarded loopback port relaying to
+	// IP:Port (Windows hosts), 0 when not published.
+	PublishedPort int        `json:"published_port,omitempty"`
+	OOMKills      int64      `json:"oom_kills,omitempty"` // cumulative across restarts
+	ExitCode      *int       `json:"exit_code,omitempty"`
+	Exited        *time.Time `json:"exited,omitempty"`
 }
 
 // ─── state storage ────────────────────────────────────────────────────────────
 
+// stateBaseDir holds container, network and proxy state. STATION_STATE_DIR
+// overrides it; production installs set /var/lib/station so state survives
+// reboots (Ubuntu clears /tmp at boot).
 func stateBaseDir() string {
+	if d := strings.TrimSpace(os.Getenv("STATION_STATE_DIR")); d != "" {
+		return d
+	}
 	return filepath.Join(os.TempDir(), "relay-native")
 }
 
@@ -80,24 +115,32 @@ func logPath(id string) string {
 	return filepath.Join(containerDir(id), "output.log")
 }
 
+// saveRecord persists the record atomically. Records contain environment
+// secrets, so they are readable by the owner only.
 func saveRecord(rec *ContainerRecord) error {
-	if err := os.MkdirAll(containerDir(rec.ID), 0755); err != nil {
+	if err := os.MkdirAll(containerDir(rec.ID), 0700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(rec, "", "  ")
+	data, err := json.Marshal(rec)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(configPath(rec.ID), data, 0644)
+	return atomicWriteFile(configPath(rec.ID), data, 0600)
 }
 
 func loadRecord(id string) (*ContainerRecord, error) {
+	if !validProxyApp(id) {
+		return nil, fmt.Errorf("invalid container id")
+	}
 	data, err := os.ReadFile(configPath(id))
 	if err != nil {
 		return nil, fmt.Errorf("container %q not found", id)
 	}
 	var rec ContainerRecord
-	return &rec, json.Unmarshal(data, &rec)
+	if err := json.Unmarshal(data, &rec); err != nil || rec.ID != id {
+		return nil, fmt.Errorf("invalid container record %q", id)
+	}
+	return &rec, nil
 }
 
 func allRecords() []*ContainerRecord {
@@ -109,7 +152,7 @@ func allRecords() []*ContainerRecord {
 			continue
 		}
 		var rec ContainerRecord
-		if json.Unmarshal(data, &rec) == nil {
+		if json.Unmarshal(data, &rec) == nil && rec.ID == filepath.Base(filepath.Dir(m)) {
 			out = append(out, &rec)
 		}
 	}
@@ -240,6 +283,10 @@ func main() {
 	if isContainerInit() {
 		runContainerInit()
 		os.Exit(1)
+	}
+	if isExecFinish() {
+		runExecFinish()
+		os.Exit(126)
 	}
 	if isProxyRun() {
 		runProxyDaemon()
@@ -473,6 +520,24 @@ func main() {
 			die("%v", err)
 		}
 
+	case "network", "net":
+		sub := ""
+		if len(os.Args) >= 3 {
+			sub = os.Args[2]
+		}
+		switch sub {
+		case "prune":
+			removed, err := removeUnusedNetworks()
+			for _, n := range removed {
+				fmt.Println(n)
+			}
+			if err != nil {
+				die("network prune: %v", err)
+			}
+		default:
+			die("usage: station network prune")
+		}
+
 	case "_net-alloc":
 		// Internal plumbing: allocate (or reuse) a bridge IP for a container ID
 		// and print it to stdout. Called by the Windows host into WSL2 before
@@ -563,11 +628,13 @@ func cmdRun(appName string, pinPort int, restart string, volumes []string, netMo
 	if extraEnv == nil {
 		extraEnv = map[string]string{}
 	}
+	var imageUser string
 	if image != "" {
 		manifest, err := loadImageManifest(image)
 		if err != nil {
 			die("image manifest: %v", err)
 		}
+		imageUser = manifest.User
 		if containerWorkDir == "" && strings.TrimSpace(manifest.WorkDir) != "" {
 			containerWorkDir = strings.TrimSpace(manifest.WorkDir)
 		}
@@ -624,7 +691,7 @@ func cmdRun(appName string, pinPort int, restart string, volumes []string, netMo
 	}
 
 	// Inject PORT into the process environment so the app can bind to it.
-	resolvedVolumes, err := resolveVolumeSpecs(volumes)
+	resolvedVolumes, err := resolveVolumeSpecsForUser(volumes, imageUser)
 	if err != nil {
 		die("volumes: %v", err)
 	}
@@ -653,7 +720,7 @@ func cmdRun(appName string, pinPort int, restart string, volumes []string, netMo
 	rec := &ContainerRecord{
 		ID: id, App: appName, Dir: absDir,
 		Command: cmdArgs, Port: port, Env: env,
-		UserEnv:       extraEnv,
+		User: imageUser, AppArmor: os.Getenv("STATION_APPARMOR_PROFILE"), UserEnv: extraEnv,
 		Started:       time.Now(),
 		RestartPolicy: restart,
 		Volumes:       volumes,
@@ -793,6 +860,7 @@ func stopContainer(id string) (bool, error) {
 	if rec.SupervisorPID > 0 && pidAlive(rec.SupervisorPID) {
 		_ = killProcess(rec.SupervisorPID)
 	}
+	releaseContainerCgroup(rec)
 	// Release stable port allocation so the next deploy can reuse the same port.
 	if rec.App != "" {
 		releasePort(rec.App)
@@ -801,9 +869,10 @@ func stopContainer(id string) (bool, error) {
 	// gone and stops attempting restarts.
 	_ = os.RemoveAll(containerDir(id))
 	// Clean up bridge networking (veth pair). No-op on non-Linux or host-mode.
-	teardownContainerNetwork(rec)
+	forgetContainerNetwork(rec)
 	// Release overlay mount or hardlink working copy created by --image.
 	releaseImageRootfs(rec)
+	_ = os.RemoveAll(filepath.Join(runBaseDir(), "etc", rec.ID))
 	return wasRunning, nil
 }
 

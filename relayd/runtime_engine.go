@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 )
 
@@ -28,6 +29,9 @@ func normalizeEngine(value string) string {
 // falling back to detectDefaultEngine() when none is set.
 func firstNonEmptyEngine(values ...string) string {
 	for _, value := range values {
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
 		if normalized := normalizeEngine(value); normalized != "" {
 			return normalized
 		}
@@ -40,6 +44,9 @@ func firstNonEmptyEngine(values ...string) string {
 // Relay defaults to Docker until the Station runtime is stable enough to be the
 // recommended production path.
 func detectDefaultEngine() string {
+	if normalizeEngine(os.Getenv("RELAY_DEFAULT_ENGINE")) == EngineStation {
+		return EngineStation
+	}
 	return EngineDocker
 }
 

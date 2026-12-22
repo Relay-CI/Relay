@@ -443,7 +443,7 @@ func edgeProxyBindingChanged(previous *AppState, mode string, hostPort int, publ
 		return false
 	}
 	binding := func(mode string, port int, host string) string {
-		if firstNonEmpty(strings.ToLower(strings.TrimSpace(mode)), "port") == "port" {
+		if mode == "tcp" || firstNonEmpty(strings.ToLower(strings.TrimSpace(mode)), "port") == "port" {
 			return fmt.Sprintf("0.0.0.0:%d", port)
 		}
 		if strings.TrimSpace(host) != "" {
@@ -463,7 +463,7 @@ func edgeProxyPublishedPortChanged(runtime ContainerRuntime, app string, env Dep
 		return false
 	}
 	published := runtime.PublishedPort(containerName, 3000)
-	if firstNonEmpty(strings.ToLower(strings.TrimSpace(mode)), "port") == "port" {
+	if mode == "tcp" || firstNonEmpty(strings.ToLower(strings.TrimSpace(mode)), "port") == "port" {
 		return published != firstNonZero(hostPort, defaultHostPort(env))
 	}
 	if strings.TrimSpace(publicHost) != "" {

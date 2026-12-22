@@ -1699,6 +1699,9 @@ ${c.bold}COMMANDS${c.reset}
     --sha256 <hex>               Verify the downloaded plugin JSON before install
   ${c.cyan}plugin remove${c.reset}  <name>               Remove a buildpack plugin
 
+  ${c.cyan}station${c.reset}                     Runtime diagnostics and local migration (station --help)
+  ${c.cyan}bench${c.reset}                       Benchmark on a disposable Linux host (bench --help)
+  ${c.cyan}stack plan|deploy${c.reset}           Plan or deploy relay.stack.json in dependency order
   ${c.cyan}db status${c.reset}                    List database companions for a lane
     --app  --env  --branch
   ${c.cyan}db logs${c.reset}  [--name <svc>]       Stream logs from a database companion
@@ -1722,6 +1725,8 @@ ${c.bold}COMMANDS${c.reset}
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   let cmd = args._[0];
+  if (cmd === "station") return require("./station-tools").run(args);
+  if (cmd === "bench") return require("./bench").run(args);
 
   // Allow positional env/branch shorthands for deploy-family commands:
   //   relay deploy dev           → --env dev
@@ -3123,6 +3128,23 @@ async function main() {
   }
 
   // â”€â”€ deploy â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  if (cmd === "stack") {
+    const { planStack, deployStack } = require("./stack");
+    const action = args._[1];
+    if (!["plan","deploy"].includes(action)) die("Usage: relay stack plan|deploy [--file relay.stack.json]");
+    const file = path.resolve(args.file || "relay.stack.json");
+    const plan = planStack(file);
+    for (const {app,dir,flags,companions} of plan) {
+      if (flags.hostname) await deploymentHost(flags,false);
+      info([app, path.relative(process.cwd(),dir) || ".", flags.engine || "lane default",
+        ...companions.map(s => s.name + " (" + s.type + ")")].join("  "));
+    }
+    if (action === "plan") return;
+    const {transport,resolved} = await resolveOrSetup({...args,dir:path.dirname(file),app:plan[0].app},{needDeploy:true});
+    return deployStack(plan, ({app,dir,flags}) => deployLane({
+      ...flags, "no-prompt":args["no-prompt"], yes:args.yes, stack:true
+    }, {transport,resolved:{...resolved,app,dir}}));
+  }
   if (cmd !== "deploy") {
     err(`Unknown command: ${c.bold}${cmd}${c.reset}`);
     printHelp();
@@ -3133,12 +3155,13 @@ async function main() {
     needDeploy: true,
   });
 
-  const app = resolved.app;
-  const env = resolved.env;
-  const branch = resolved.branch;
-  const dir = resolved.dir || ".";
+  return deployLane(args, {transport, resolved});
+}
 
+async function deployLane(args, {transport, resolved}) {
+  const {app, env, branch, dir = "."} = resolved;
   let previousLane;
+  let projectsKnown = false;
   // ── Overwrite protection ───────────────────────────────────────────────────
   // If the project exists on the server but its repo_url doesn't match the
   // current git remote, only owners/admins may proceed.  Members/deployers are
@@ -3146,7 +3169,8 @@ async function main() {
   if (!args.force) {
     try {
       const projects = await apiJSON(transport, "GET", "/api/projects");
-      const serverProject = Array.isArray(projects) ? projects.find((p) => p.name === app) : null;
+      projectsKnown = Array.isArray(projects);
+      const serverProject = projectsKnown ? projects.find((p) => p.name === app) : null;
       if (serverProject) {
         previousLane = serverProject.envs?.find(e => e.env === env && e.branch === branch);
         let localRepoURL = "";
@@ -3211,7 +3235,7 @@ async function main() {
     }
   }
   if (switchMode && options.direct && cfg?.readiness_path) warn("readiness_path is ignored for " + mode + " services");
-  const route = options.direct ? {} : await deploymentHost(args, process.stdin.isTTY && !process.env.CI && !args.force, prompt);
+  const route = options.direct ? {} : await deploymentHost(args, projectsKnown && process.stdin.isTTY && !process.env.CI && !args.force, prompt, previousLane);
   if (route.public_host) info("Public URL https://" + route.public_host);
   if (options.direct) info(mode === "worker" ? "Worker without public ports" : mode + " publishes directly on the Docker host without HTTP authentication");
   const localDefaults = await readJSONIfExists(
@@ -3392,6 +3416,7 @@ async function main() {
     build_cmd: buildCmd,
     start_cmd: startCmd,
   };
+  if (args.stack) deployPayload.require_companions = true;
   if (engine) deployPayload.engine = engine;
   if (options.explicit) deployPayload.mode = mode;
   if (hostPort !== undefined) deployPayload.host_port = hostPort;
@@ -3468,6 +3493,7 @@ async function main() {
       (hostPort ? `http://127.0.0.1:${hostPort}` : "");
 
     if (String(finalStatus).toLowerCase() === "success") {
+      if (args.stack && appStopped) return false;
       if (appStopped) {
         ok(
           `deploy built in ${c.bold}${duration}${c.reset} and kept offline  ${c.dim}(stream ${streamElapsed}, total ${totalElapsed})${c.reset}`,
@@ -3501,6 +3527,7 @@ async function main() {
   } else {
     info(`logs: relay logs ${deploy.id}`);
   }
+  return !process.exitCode;
 }
 
 main().catch((e) => {

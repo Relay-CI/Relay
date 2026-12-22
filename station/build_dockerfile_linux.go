@@ -4,12 +4,12 @@ package main
 
 // Dockerfile builder — Linux implementation.
 //
-// Executes each stage of a multi-stage Dockerfile using vessel's own
+// Executes each stage of a multi-stage Dockerfile using Station's own
 // namespace isolation:
 //   - Each stage gets a fresh rootfs directory.
 //   - FROM pulls the base image via oci.go.
 //   - WORKDIR/ENV/COPY execute on the host (no namespace needed).
-//   - RUN executes inside a chroot + mount namespace so install commands
+//   - RUN executes via Station with namespace, cgroup and syscall isolation so install commands
 //     (npm ci, pip install, go build) run isolated from the host.
 //   - The final stage's rootfs becomes the container image.
 //
@@ -21,9 +21,12 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/moby/patternmatcher"
+	"github.com/moby/patternmatcher/ignorefile"
+	"golang.org/x/sys/unix"
 	"io"
+	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -43,6 +46,12 @@ func BuildDockerfile(ctx context.Context, dockerfilePath, contextDir, outDir str
 		return nil, fmt.Errorf("Dockerfile has no stages")
 	}
 
+	cache, err := os.MkdirTemp("", "station-run-cache-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(cache)
+	ctx = context.WithValue(ctx, buildCacheContextKey{}, cache)
 	stageDirs := make(map[string]string)
 	var finalManifest *BuildManifest
 
@@ -83,13 +92,13 @@ func BuildDockerfile(ctx context.Context, dockerfilePath, contextDir, outDir str
 
 // stageCtx carries the shared context passed to every stage execution.
 type stageCtx struct {
-	ctx              context.Context
-	outDir           string
-	stageDirs        map[string]string
-	stageHashes      map[string]string // stage name → cache key computed after build
-	contextDir       string
-	logf             func(string, ...any)
-	logw             io.Writer
+	ctx         context.Context
+	outDir      string
+	stageDirs   map[string]string
+	stageHashes map[string]string // stage name → cache key computed after build
+	contextDir  string
+	logf        func(string, ...any)
+	logw        io.Writer
 }
 
 type stageWorkspace struct {
@@ -116,12 +125,34 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (*BuildManif
 	}
 	ctx.logf("[build] stage %d: FROM %s%s", idx, stage.Image, as)
 
+	keepStage := false
 	stageDir := ctx.outDir
 	if !isFinal {
-		stageDir = filepath.Join(os.TempDir(), fmt.Sprintf("station-stage-%s-%d", randID(), idx))
+		var err error
+		base, ok := ctx.ctx.Value(buildCacheContextKey{}).(string)
+		if !ok {
+			return nil, "", false, fmt.Errorf("missing private build workspace")
+		}
+		stageDir, err = os.MkdirTemp(base, "station-stage-*")
+		if err != nil {
+			return nil, "", false, err
+		}
+		defer func() {
+			if !keepStage {
+				os.RemoveAll(stageDir)
+			}
+		}()
+	}
+	if entries, err := os.ReadDir(stageDir); err == nil && len(entries) > 0 {
+		return nil, "", false, fmt.Errorf("refusing nonempty stage output")
 	}
 	if err := os.MkdirAll(stageDir, 0755); err != nil {
 		return nil, "", false, fmt.Errorf("mkdir: %w", err)
+	}
+	if !isFinal {
+		if err := os.Chmod(stageDir, 0755); err != nil {
+			return nil, "", false, err
+		}
 	}
 
 	// ── stage cache: check for a prior build with identical inputs ─────────────
@@ -136,13 +167,11 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (*BuildManif
 					if m == nil {
 						m = &BuildManifest{Env: map[string]string{}}
 					}
-					_ = os.RemoveAll(stageDir)
-					recordStageHash(stage, cacheKey, ctx.stageHashes)
+					recordStageHash(idx, stage, cacheKey, ctx.stageHashes)
 					return m, cacheDir, false, nil
 				}
 				ctx.logf("[build] stage %d: cache restore failed, rebuilding", idx)
-				_ = os.RemoveAll(stageDir)
-				_ = os.MkdirAll(stageDir, 0755)
+
 			}
 		}
 	}
@@ -157,6 +186,13 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (*BuildManif
 	m := manifestFromBase(baseManifest)
 	workdir := firstNonEmptyStr(m.WorkDir, "/")
 
+	// An explicit entrypoint clears the base image's default arguments.
+	for _, ins := range stage.Instructions {
+		if ins.Kind == DFEntrypoint {
+			m.Cmd = nil
+			break
+		}
+	}
 	for _, ins := range stage.Instructions {
 		var execErr error
 		workdir, execErr = execInstruction(ctx.ctx, ins, rootfs, workdir, m, ctx.stageDirs, ctx.contextDir, ctx.logw)
@@ -172,24 +208,28 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (*BuildManif
 	if !isFinal && cacheKey != "" {
 		cacheDir := stageCacheDir(cacheKey)
 		if mkErr := os.MkdirAll(filepath.Dir(cacheDir), 0755); mkErr == nil {
-			if saveErr := saveStageCache(workspace, cacheDir, m, ctx.logf, idx); saveErr == nil {
-				recordStageHash(stage, cacheKey, ctx.stageHashes)
+			if saveErr := saveStageCache(workspace, cacheDir, m); saveErr == nil {
+				recordStageHash(idx, stage, cacheKey, ctx.stageHashes)
 				return m, cacheDir, false, nil
 			}
 		}
-		recordStageHash(stage, cacheKey, ctx.stageHashes)
+		recordStageHash(idx, stage, cacheKey, ctx.stageHashes)
 	}
 
 	if err := materializeStageRootfs(rootfs, stageDir); err != nil {
 		return nil, stageDir, true, fmt.Errorf("materialize stage rootfs: %w", err)
 	}
 
+	keepStage = true
 	return m, stageDir, true, nil
 }
 
 // prepareStageRootfs resolves the FROM base and exposes it as a writable stage
 // workspace. Overlayfs avoids copying the whole base rootfs before RUN.
 func prepareStageRootfs(idx int, stage DFStage, stageDir string, stageDirs map[string]string, logf func(string, ...any)) (*BuildManifest, *stageWorkspace, error) {
+	if strings.EqualFold(stage.Image, "scratch") {
+		return emptyBuildManifest(), &stageWorkspace{rootfs: stageDir}, nil
+	}
 	baseRootfs, baseManifest, err := resolveStageBase(idx, stage, stageDirs, logf)
 	if err != nil {
 		return nil, nil, err
@@ -197,7 +237,7 @@ func prepareStageRootfs(idx int, stage DFStage, stageDir string, stageDirs map[s
 	if overlayRootfs, upperDir, cleanup, overlayErr := createBuildOverlayRootfs(baseRootfs); overlayErr == nil {
 		return baseManifest, &stageWorkspace{rootfs: overlayRootfs, upperDir: upperDir, baseDir: baseRootfs, cleanup: cleanup}, nil
 	}
-	if err := copyDirContents(baseRootfs, stageDir); err != nil {
+	if err := copyTree(baseRootfs, stageDir, false); err != nil {
 		return nil, nil, fmt.Errorf("seed rootfs from %s: %w", stage.Image, err)
 	}
 	return baseManifest, &stageWorkspace{rootfs: stageDir}, nil
@@ -230,7 +270,7 @@ func createBuildOverlayRootfs(lowerDir string) (merged, upper string, cleanup fu
 		}
 	}
 	opts := fmt.Sprintf("lowerdir=%s,upperdir=%s,workdir=%s", lowerDir, upper, work)
-	if mountErr := syscall.Mount("overlay", merged, "overlay", 0, opts); mountErr != nil {
+	if mountErr := syscall.Mount("overlay", merged, "overlay", syscall.MS_NODEV|syscall.MS_NOSUID, opts); mountErr != nil {
 		_ = os.RemoveAll(base)
 		return "", "", nil, fmt.Errorf("overlay mount: %w", mountErr)
 	}
@@ -241,41 +281,24 @@ func createBuildOverlayRootfs(lowerDir string) (merged, upper string, cleanup fu
 	return merged, upper, cleanup, nil
 }
 
-// saveStageCache writes the stage's content to cacheDir and returns nil only
-// when the cache is fully committed (manifest written last as an atomic marker).
-//
-// When the workspace is overlay-backed we reconstruct the merged view from its
-// two constituent parts — base rootfs and upper layer — instead of reading
-// through the overlay mount point.  Both parts live under stateBaseDir() (same
-// tmpfs), so os.Link succeeds and the copy is effectively instant.  Reading
-// through the overlay mount always crosses a filesystem boundary (overlay →
-// tmpfs), forcing os.Link to fall back to a slow byte-by-byte io.Copy for
-// every file in the tree (hundreds of MB for a typical Node image).
-func saveStageCache(workspace *stageWorkspace, cacheDir string, m *BuildManifest, logf func(string, ...any), idx int) error {
-	var copyErr error
-	if workspace.baseDir != "" && workspace.upperDir != "" {
-		// Fast path: hardlink base + upper separately (same filesystem).
-		_ = os.RemoveAll(cacheDir)
-		if copyErr = hardlinkCopy(workspace.baseDir, cacheDir); copyErr == nil {
-			copyErr = hardlinkCopy(workspace.upperDir, cacheDir)
-		}
-	} else {
-		// Fallback: plain dir workspace — materialize from rootfs directly.
-		copyErr = materializeStageRootfs(workspace.rootfs, cacheDir)
+// Snapshot the merged mount. Copying upper and lower trees separately loses
+// whiteouts and can follow lower-layer symlinks when installing upper files.
+func saveStageCache(workspace *stageWorkspace, cacheDir string, m *BuildManifest) error {
+	tmp, err := os.MkdirTemp(filepath.Dir(cacheDir), ".stage-*")
+	if err != nil {
+		return err
 	}
-	if copyErr != nil {
-		logf("[build] stage %d: warn: stage cache save failed: %v", idx, copyErr)
-		_ = os.RemoveAll(cacheDir)
-		return copyErr
+	defer os.RemoveAll(tmp)
+	if err = hardlinkCopy(workspace.rootfs, tmp); err != nil {
+		return err
 	}
-	// Write manifest last as a commit marker — if interrupted before this
-	// point the cache dir has no manifest and loadManifest will reject it.
-	if mfErr := saveManifest(cacheDir, m); mfErr != nil {
-		logf("[build] stage %d: warn: stage cache manifest write failed: %v", idx, mfErr)
-		_ = os.RemoveAll(cacheDir)
-		return mfErr
+	if err = saveManifest(tmp, m); err != nil {
+		return err
 	}
-	return nil
+	if err = os.Chmod(tmp, 0755); err != nil {
+		return err
+	}
+	return os.Rename(tmp, cacheDir)
 }
 
 func materializeStageRootfs(src, dest string) error {
@@ -292,6 +315,7 @@ func manifestFromBase(base *BuildManifest) *BuildManifest {
 	if base == nil {
 		return m
 	}
+	m.User = base.User
 	m.Cmd = base.Cmd
 	m.Entrypoint = base.Entrypoint
 	m.Port = base.Port
@@ -309,7 +333,16 @@ func execInstruction(ctx context.Context, ins DFInstruction, stageDir, workdir s
 	case DFWorkdir:
 		workdir = resolveContainerPath(workdir, ins.Path)
 		m.WorkDir = workdir
-		_ = os.MkdirAll(rootfsContainerPath(stageDir, workdir), 0755)
+		root, err := os.OpenRoot(stageDir)
+		if err != nil {
+			return workdir, err
+		}
+		defer root.Close()
+		if err = root.MkdirAll(filepath.Clean(strings.TrimPrefix(workdir, "/")), 0755); err != nil {
+			return workdir, err
+		}
+	case DFUser:
+		m.User = ins.Path
 	case DFEnv:
 		m.Env[ins.EnvKey] = ins.EnvVal
 	case DFExpose:
@@ -318,13 +351,15 @@ func execInstruction(ctx context.Context, ins DFInstruction, stageDir, workdir s
 		}
 	case DFCmd:
 		m.Cmd = ins.Cmd
+	case DFEntrypoint:
+		m.Entrypoint = ins.Cmd
 	case DFCopy:
 		src, err := resolveCopySrc(ins, stageDir, stageDirs, contextDir)
 		if err != nil {
 			return workdir, fmt.Errorf("COPY --from: %w", err)
 		}
 		destPath := resolveContainerPath(workdir, ins.Dest)
-		if err := copyPaths(src, ins.Srcs, rootfsContainerPath(stageDir, destPath), ins.Dest); err != nil {
+		if err := copyPaths(src, ins.Srcs, stageDir, destPath, ins.Dest, ins.FromStage == ""); err != nil {
 			return workdir, fmt.Errorf("COPY %v → %s: %w", ins.Srcs, ins.Dest, err)
 		}
 	case DFRun:
@@ -335,266 +370,89 @@ func execInstruction(ctx context.Context, ins DFInstruction, stageDir, workdir s
 	return workdir, nil
 }
 
-// execRun handles a DFRun instruction with dep-prewarm cache support.
-// It checks the dep cache before running the install command and saves to the
-// cache afterwards, keeping execInstruction's complexity below the linter limit.
-func execRun(ctx context.Context, ins DFInstruction, stageDir, workdir string, m *BuildManifest, logw io.Writer) error {
-	key, artifactDir, cached := depCacheKey(ins.Shell, stageDir, workdir)
-	if cached && depCacheRestore(key, artifactDir, stageDir, workdir) {
-		fmt.Fprintf(logw, "[dep-cache] restored %s (skipping install)\n", artifactDir)
-		return nil
-	}
-	if err := runInChroot(ctx, stageDir, workdir, m.Env, ins.Shell, ins.RunMounts, logw); err != nil {
-		return fmt.Errorf("RUN %s: %w", truncate(ins.Shell, 60), err)
-	}
-	if cached {
-		depCacheSave(key, artifactDir, stageDir, workdir)
-	}
-	return nil
-}
+// RUN never consumes the daemon environment, /dev tree or a shared writable
+// dependency cache. Cache mounts are private to this build, including stages.
+type buildCacheContextKey struct{}
 
-// runInChroot executes a shell command inside the stage rootfs using a mount
-// namespace so /proc and /dev are isolated and the install commands work
-// correctly (npm, pip, apt-get, etc. all need /proc).
-func runInChroot(ctx context.Context, rootfs, workdir string, envMap map[string]string, shell string, mounts []DFRunMount, logw io.Writer) error {
-	self, err := os.Executable()
-	if err != nil {
+func execRun(ctx context.Context, ins DFInstruction, stageDir, workdir string, m *BuildManifest, logw io.Writer) (result error) {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-
-	// Write output to a temp *os.File instead of assigning logw directly.
-	// When logw is a non-File writer (e.g. http.ResponseWriter), exec creates an
-	// internal pipe + goroutine that blocks cmd.Wait() until the read-end sees
-	// EOF.  Detached grandchildren spawned by RUN steps (npm background daemons,
-	// esbuild watchers, etc.) inherit the pipe write-end and keep it alive after
-	// their parent exits, causing an indefinite hang.  Using *os.File avoids the
-	// internal goroutine entirely; a separate tail goroutine streams to logw.
-	tmp, err := os.CreateTemp("", "station-run-*.log")
-	if err != nil {
-		return err
+	if os.Getuid() != 0 {
+		return fmt.Errorf("isolated RUN requires cgroup delegation and root")
 	}
-	tmpPath := tmp.Name()
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-	}()
-
-	// Tail goroutine: stream new bytes from the temp file to logw while cmd runs.
-	tailDone := make(chan struct{})
-	tr, trErr := os.Open(tmpPath)
-	if trErr == nil {
-		go func() {
-			defer tr.Close()
-			buf := make([]byte, 8192)
-			for {
-				n, _ := tr.Read(buf)
-				if n > 0 {
-					_, _ = logw.Write(buf[:n])
-					continue
-				}
-				select {
-				case <-tailDone:
-					_, _ = io.Copy(logw, tr)
-					return
-				default:
-					time.Sleep(50 * time.Millisecond)
-				}
+	id := randHex(8)
+	rec := &ContainerRecord{
+		ID: id, Dir: stageDir, ContainerCwd: workdir,
+		Command: []string{"/bin/sh", "-c", ins.Shell},
+		UserEnv: m.Env, User: m.User, NetMode: "none",
+		Limits: ResourceLimits{PidsLimit: 512, CPUs: 2, MemoryBytes: 2 << 30},
+	}
+	for _, mount := range ins.RunMounts {
+		if mount.Type != "cache" || strings.TrimSpace(mount.Target) == "" || strings.ContainsAny(mount.Target, ",:") {
+			return fmt.Errorf("unsupported RUN mount %q at %q", mount.Type, mount.Target)
+		}
+		base, _ := ctx.Value(buildCacheContextKey{}).(string)
+		if base == "" {
+			return fmt.Errorf("missing private build cache")
+		}
+		key := sha256.Sum256([]byte(firstNonEmptyStr(mount.ID, mount.Source, mount.Target)))
+		src := filepath.Join(base, fmt.Sprintf("%x", key))
+		if err := os.MkdirAll(src, 0700); err != nil {
+			return err
+		}
+		target := resolveContainerPath(workdir, mount.Target)
+		if target == "/" {
+			return fmt.Errorf("cache mount cannot cover root")
+		}
+		rec.Volumes = append(rec.Volumes, src+":"+target)
+	}
+	switch os.Getenv("STATION_BUILD_NETWORK") {
+	case "", "none":
+	case "bridge":
+		rec.NetMode = "bridge"
+		rec.Network = "station-build-" + id
+		if err := prepareNetworkEnv(rec); err != nil {
+			return err
+		}
+		defer func() {
+			forgetContainerNetwork(rec)
+			if cleanupErr := removeUnusedNetworkByName(rec.Network); cleanupErr != nil && result == nil {
+				result = fmt.Errorf("release build bridge: %w", cleanupErr)
 			}
 		}()
+	default:
+		return fmt.Errorf("STATION_BUILD_NETWORK must be none or bridge")
 	}
-
-	// Re-exec ourselves with a magic subcommand that sets up chroot + exec.
-	// ctx cancellation (e.g. HTTP client disconnect) kills the build command.
-	cmd := exec.CommandContext(ctx, self, "__station_run__", rootfs, workdir, shell)
-	cmd.Stdin = strings.NewReader("") // prevent Go from opening /dev/null for stdin
-	cmd.Stdout = tmp
-	cmd.Stderr = tmp
-
-	// Build env: PATH + image env + any host proxies.
-	env := []string{
-		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-		"HOME=/root",
-	}
-	for k, v := range envMap {
-		env = append(env, k+"="+v)
-	}
-	// Forward proxy settings from the host so package managers can reach the internet.
-	for _, key := range []string{"http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "no_proxy", "NO_PROXY"} {
-		if val := os.Getenv(key); val != "" {
-			env = append(env, key+"="+val)
-		}
-	}
-	if len(mounts) > 0 {
-		data, err := json.Marshal(mounts)
-		if err != nil {
-			close(tailDone)
-			return fmt.Errorf("encode RUN mounts: %w", err)
-		}
-		env = append(env, buildRunMountsEnv+"="+string(data))
-	}
-	cmd.Env = env
-
-	// Mount namespace only — we don't need PID or user namespace for builds,
-	// and skipping CLONE_NEWUSER means the process runs as the real caller's
-	// UID so it can write to the rootfs (which we own).
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Cloneflags: syscall.CLONE_NEWNS,
-	}
-	runErr := cmd.Run()
-	close(tailDone)
-	return runErr
-}
-
-// isBuildRunInit detects the __station_run__ sub-command used by runInChroot.
-func isBuildRunInit() bool {
-	return len(os.Args) > 1 && os.Args[1] == "__station_run__"
-}
-
-// runBuildInit is called when isBuildRunInit() is true.
-// It runs inside a fresh mount namespace with the same UID as the parent.
-// Mounts /proc and /dev, chroots, then exec's sh -c <shell>.
-func runBuildInit() {
-	// Args: station __station_run__ <rootfs> <workdir> <shell>
-	if len(os.Args) < 5 {
-		fmt.Fprintln(os.Stderr, "build-run-init: bad args")
-		os.Exit(1)
-	}
-	rootfs := os.Args[2]
-	workdir := os.Args[3]
-	shell := os.Args[4]
-
-	mounts, err := loadBuildRunMounts()
+	defer os.RemoveAll(filepath.Join(runBaseDir(), "etc", id))
+	// PID 1 exits destroy its PID namespace, closing descendant log pipes.
+	res, err := spawnContainer(rec, nil, logw, logw)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "decode RUN mounts: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("RUN setup: %w", err)
 	}
-	if err := mountBuildRunTargets(rootfs, workdir, mounts); err != nil {
-		fmt.Fprintf(os.Stderr, "prepare RUN mounts: %v\n", err)
-		os.Exit(1)
+	defer unix.Close(res.PidFD)
+	done := make(chan error, 1)
+	go func() { done <- res.Cmd.Wait() }()
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		_ = res.Cmd.Process.Kill()
+		<-done
+		err = ctx.Err()
 	}
-
-	// /proc — required by npm, pip, and many other tools.
-	procDir := filepath.Join(rootfs, "proc")
-	_ = os.MkdirAll(procDir, 0555)
-	_ = syscall.Mount("proc", procDir, "proc", 0, "")
-
-	// /dev — bind-mount host /dev so /dev/null, /dev/urandom etc. work.
-	devDir := filepath.Join(rootfs, "dev")
-	_ = os.MkdirAll(devDir, 0755)
-	_ = syscall.Mount("/dev", devDir, "", syscall.MS_BIND|syscall.MS_REC, "")
-
-	// /etc/resolv.conf — bind-mount so DNS works inside the chroot.
-	resolvDest := filepath.Join(rootfs, "etc", "resolv.conf")
-	_ = os.MkdirAll(filepath.Dir(resolvDest), 0755)
-	if _, err := os.Stat(resolvDest); err != nil {
-		_, _ = os.Create(resolvDest)
+	if cleanupErr := cgroupKill(id, 2*time.Second); cleanupErr != nil {
+		return fmt.Errorf("RUN cleanup: %w", cleanupErr)
 	}
-	_ = syscall.Mount("/etc/resolv.conf", resolvDest, "", syscall.MS_BIND, "")
-
-	if err := syscall.Chroot(rootfs); err != nil {
-		fmt.Fprintf(os.Stderr, "chroot: %v\n", err)
-		os.Exit(1)
-	}
-	_ = syscall.Chdir("/")
-
-	if workdir != "" && workdir != "/" {
-		_ = os.MkdirAll(workdir, 0755)
-		_ = syscall.Chdir(workdir)
-	}
-
-	if err := syscall.Exec("/bin/sh", []string{"sh", "-c", shell}, os.Environ()); err != nil {
-		// /bin/sh might not exist — try /bin/bash or busybox sh.
-		for _, sh := range []string{"/bin/bash", "/usr/bin/sh", "/usr/bin/bash"} {
-			if _, err2 := os.Stat(sh); err2 == nil {
-				_ = syscall.Exec(sh, []string{sh, "-c", shell}, os.Environ())
-			}
-		}
-		fmt.Fprintf(os.Stderr, "exec sh: %v\n", err)
-		os.Exit(1)
-	}
-}
-
-const buildRunMountsEnv = "STATION_BUILD_RUN_MOUNTS"
-
-func loadBuildRunMounts() ([]DFRunMount, error) {
-	raw := strings.TrimSpace(os.Getenv(buildRunMountsEnv))
-	if raw == "" {
-		return nil, nil
-	}
-	var mounts []DFRunMount
-	if err := json.Unmarshal([]byte(raw), &mounts); err != nil {
-		return nil, err
-	}
-	return mounts, nil
-}
-
-func mountBuildRunTargets(rootfs, workdir string, mounts []DFRunMount) error {
-	for _, mount := range mounts {
-		switch strings.ToLower(strings.TrimSpace(mount.Type)) {
-		case "cache":
-			if err := mountBuildCache(rootfs, workdir, mount); err != nil {
-				return err
-			}
-		case "":
-			return fmt.Errorf("RUN --mount missing type for target %q", mount.Target)
-		default:
-			return fmt.Errorf("RUN --mount type=%s is not supported yet", mount.Type)
-		}
+	if err != nil {
+		return fmt.Errorf("RUN: %w", err)
 	}
 	return nil
 }
 
-func mountBuildCache(rootfs, workdir string, mount DFRunMount) error {
-	target := buildMountTargetPath(rootfs, workdir, mount.Target)
-	if target == "" {
-		return fmt.Errorf("cache mount requires a target")
-	}
-	cacheDir := filepath.Join(buildCacheRootDir(), sanitizeBuildCacheKey(firstNonEmptyStr(mount.ID, mount.Source, mount.Target)))
-	if err := os.MkdirAll(cacheDir, 0755); err != nil {
-		return fmt.Errorf("create cache dir: %w", err)
-	}
-	if info, err := os.Stat(target); err == nil {
-		if !info.IsDir() {
-			return fmt.Errorf("cache target %q is not a directory", mount.Target)
-		}
-	} else if os.IsNotExist(err) {
-		if err := os.MkdirAll(target, 0755); err != nil {
-			return fmt.Errorf("create cache target %q: %w", mount.Target, err)
-		}
-	} else {
-		return err
-	}
-	if err := syscall.Mount(cacheDir, target, "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
-		return fmt.Errorf("bind cache %s -> %s: %w", cacheDir, mount.Target, err)
-	}
-	return nil
-}
-
-func buildCacheRootDir() string {
-	return filepath.Join(stateBaseDir(), "build-cache")
-}
-
-func sanitizeBuildCacheKey(key string) string {
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return "cache"
-	}
-	replacer := strings.NewReplacer(
-		"/", "_",
-		"\\", "_",
-		":", "_",
-		".", "_",
-		" ", "_",
-	)
-	key = strings.Trim(replacer.Replace(key), "_")
-	if key == "" {
-		return "cache"
-	}
-	if len(key) > 80 {
-		key = key[:80]
-	}
-	return key
-}
+// Retire the old privileged chroot entrypoint. The cross-platform main
+// dispatcher still calls these hooks.
+func isBuildRunInit() bool { return false }
+func runBuildInit()        { die("legacy build init disabled") }
 
 func resolveContainerPath(workdir, path string) string {
 	path = strings.TrimSpace(path)
@@ -620,14 +478,6 @@ func rootfsContainerPath(rootfs, containerPath string) string {
 	return filepath.Join(rootfs, rel)
 }
 
-func buildMountTargetPath(rootfs, workdir, target string) string {
-	target = resolveContainerPath(workdir, target)
-	if target == "" {
-		return ""
-	}
-	return rootfsContainerPath(rootfs, target)
-}
-
 // ─── COPY helpers ─────────────────────────────────────────────────────────────
 
 // resolveCopySrc returns the source root directory for a COPY instruction.
@@ -643,64 +493,174 @@ func resolveCopySrc(ins DFInstruction, _ string, stageDirs map[string]string, co
 	return "", fmt.Errorf("unknown stage %q in COPY --from", ins.FromStage)
 }
 
-// copyPaths copies each src (relative to srcRoot) to dest inside the rootfs.
-func copyPaths(srcRoot string, srcs []string, dest, destSpec string) error {
-	for _, src := range srcs {
-		// Support glob patterns like *.jar, *.lock.
-		matches, err := filepath.Glob(filepath.Join(srcRoot, src))
-		if err != nil {
-			return err
-		}
-		if len(matches) == 0 {
-			// No match — try as literal path.
-			if hasGlobMeta(src) {
-				continue
-			}
-			matches = []string{filepath.Join(srcRoot, src)}
-		}
-		for _, m := range matches {
-			info, err := os.Lstat(m)
+// Source paths, globs and recursive copies share the same root and traversal
+// rules as cache hashing. A symlink is copied as a link, never as host data.
+func walkInputs(root *os.Root, patterns []string, local bool, visit func(string, string, os.FileInfo) error) error {
+	var ignore *patternmatcher.PatternMatcher
+	if local {
+		var rules []string
+		f, err := root.Open(".dockerignore")
+		if err == nil {
+			rules, err = ignorefile.ReadAll(f)
+			f.Close()
 			if err != nil {
 				return err
 			}
-			target := dest
-			if copyDestIsDir(info, dest, destSpec, len(srcs) > 1) {
-				if err := os.MkdirAll(dest, 0755); err != nil {
-					return err
-				}
-				if !info.IsDir() {
-					target = filepath.Join(dest, filepath.Base(m))
-				}
-			} else if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		// Protect repository metadata and Relay secrets even without ignore rules.
+		rules = append(rules, ".git", ".relay", ".relay.json", ".env", ".env.local", ".relay_dockerignore_created")
+		ignore, err = patternmatcher.New(rules)
+		if err != nil {
+			return err
+		}
+	}
+	count := 0
+	include := func(base, name string, info os.FileInfo) error {
+		if ignore != nil {
+			excluded, err := ignore.MatchesOrParentMatches(name)
+			if err != nil {
 				return err
 			}
-			if err := copyFSEntry(m, target); err != nil {
+			if excluded {
+				if info.IsDir() && !ignore.Exclusions() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+		}
+		count++
+		return visit(base, name, info)
+	}
+
+	for _, raw := range patterns {
+		pattern := filepath.Clean(strings.TrimLeft(raw, "/"))
+		if raw == "" || !filepath.IsLocal(pattern) {
+			return fmt.Errorf("invalid COPY path %q", raw)
+		}
+		matches := []string{pattern}
+		if strings.ContainsAny(pattern, "*?[") {
+			var err error
+			matches, err = fs.Glob(root.FS(), pattern)
+			if err != nil {
 				return err
 			}
 		}
+		for _, base := range matches {
+			// Never use a link as an alias to COPY an excluded directory.
+			if local {
+				for parent := filepath.Dir(base); parent != "."; parent = filepath.Dir(parent) {
+					st, err := root.Lstat(parent)
+					if err != nil {
+						return err
+					}
+					if st.Mode()&os.ModeSymlink != 0 {
+						return fmt.Errorf("COPY path crosses symlink %q", parent)
+					}
+				}
+			}
+			// WalkDir stats the root and would follow a top-level symlink.
+			first, err := root.Lstat(base)
+			if err != nil {
+				return err
+			}
+			if first.Mode()&os.ModeSymlink != 0 {
+				if err = include(base, base, first); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := fs.WalkDir(root.FS(), base, func(name string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				info, err := root.Lstat(name)
+				if err != nil {
+					return err
+				}
+				if !info.IsDir() && !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+					return fmt.Errorf("unsupported COPY input %q", name)
+				}
+				return include(base, name, info)
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	if count == 0 {
+		return fmt.Errorf("no COPY source matched")
 	}
 	return nil
 }
 
-func copyDestIsDir(srcInfo os.FileInfo, dest, destSpec string, multiSrc bool) bool {
-	if multiSrc || srcInfo.IsDir() {
-		return true
+func copyPaths(srcRoot string, srcs []string, stageDir, dest, destSpec string, local bool) error {
+	src, err := os.OpenRoot(srcRoot)
+	if err != nil {
+		return err
 	}
-	spec := strings.TrimSpace(strings.ReplaceAll(destSpec, "\\", "/"))
-	if spec == "." || spec == "./" || strings.HasSuffix(spec, "/") {
-		return true
+	defer src.Close()
+	dst, err := os.OpenRoot(stageDir)
+	if err != nil {
+		return err
 	}
-	if info, err := os.Stat(dest); err == nil {
-		return info.IsDir()
+	defer dst.Close()
+	dest = filepath.Clean(strings.TrimPrefix(dest, "/"))
+	spec := strings.TrimSpace(destSpec)
+	asDir := len(srcs) > 1 || spec == "." || strings.HasSuffix(spec, "/")
+	if st, err := dst.Stat(dest); err == nil && st.IsDir() {
+		asDir = true
 	}
-	return false
+	if len(srcs) == 1 && strings.ContainsAny(srcs[0], "*?[") {
+		asDir = true
+	}
+	return walkInputs(src, srcs, local, func(base, name string, info os.FileInfo) error {
+		rel, err := filepath.Rel(base, name)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dest, rel)
+		if info.IsDir() {
+			return dst.MkdirAll(target, info.Mode().Perm())
+		}
+		if rel == "." && asDir {
+			target = filepath.Join(dest, filepath.Base(name))
+		}
+		if err := dst.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return err
+		}
+		if st, err := dst.Lstat(target); err == nil && st.IsDir() {
+			return fmt.Errorf("refusing to overwrite directory %q", target)
+		}
+		if err := dst.Remove(target); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			link, err := src.Readlink(name)
+			if err != nil {
+				return err
+			}
+			return dst.Symlink(link, target)
+		}
+		f, err := src.Open(name)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		out, err := dst.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(out, f)
+		if err == nil {
+			err = out.Chmod(info.Mode().Perm())
+		}
+		if closeErr := out.Close(); err == nil {
+			err = closeErr
+		}
+		return err
+	})
 }
-
-func hasGlobMeta(path string) bool {
-	return strings.ContainsAny(path, "*?[")
-}
-
-// ─── stage build cache ────────────────────────────────────────────────────────
 
 // stageCacheDir returns the on-disk directory for a cached stage rootfs.
 func stageCacheDir(key string) string {
@@ -709,71 +669,46 @@ func stageCacheDir(key string) string {
 
 // recordStageHash stores the cache key for a built stage so that downstream
 // stages can include it in their own cache key computation.
-func recordStageHash(stage DFStage, key string, stageHashes map[string]string) {
-	stageHashes[strings.ToLower(stage.Image)] = key
+func recordStageHash(idx int, stage DFStage, key string, stageHashes map[string]string) {
+	stageHashes[fmt.Sprint(idx)] = key
+
 	if stage.Name != "" {
 		stageHashes[strings.ToLower(stage.Name)] = key
 	}
 }
 
-// hashFilesForCache hashes the content of files matched by patterns under dir
-// into h. patterns may contain shell glob characters.
-func hashFilesForCache(h io.Writer, dir string, patterns []string) error {
-	for _, p := range patterns {
-		abs := filepath.Join(dir, filepath.FromSlash(p))
-		if hasGlobMeta(p) {
-			matches, err := filepath.Glob(abs)
+func hashFilesForCache(h io.Writer, dir string, patterns []string, local bool) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return walkInputs(root, patterns, local, func(base, name string, info os.FileInfo) error {
+		fmt.Fprintf(h, "%q:%q:%d:", base, name, info.Mode())
+		switch {
+		case info.IsDir():
+			return nil
+		case info.Mode()&os.ModeSymlink != 0:
+			target, err := root.Readlink(name)
 			if err != nil {
 				return err
 			}
-			for _, match := range matches {
-				if err := hashFSPath(h, dir, match); err != nil {
-					return err
-				}
-			}
-		} else {
-			if err := hashFSPath(h, dir, abs); err != nil {
+			fmt.Fprintf(h, "%q", target)
+			return nil
+		default:
+			f, err := root.Open(name)
+			if err != nil {
 				return err
 			}
-		}
-	}
-	return nil
-}
-
-// hashFSPath hashes a single file or directory tree into h.
-// Uses streaming reads to avoid loading large files into memory.
-func hashFSPath(h io.Writer, baseDir, path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if info.IsDir() {
-		return filepath.Walk(path, func(p string, fi os.FileInfo, walkErr error) error {
-			if walkErr != nil || fi.IsDir() {
-				return walkErr
-			}
-			rel, _ := filepath.Rel(baseDir, p)
-			f, openErr := os.Open(p)
-			if openErr != nil {
-				return openErr
-			}
 			defer f.Close()
-			fmt.Fprintf(h, "f:%s:", rel)
-			_, _ = io.Copy(h, f)
-			fmt.Fprint(h, "\n")
+			digest := sha256.New()
+			if _, err = io.Copy(digest, f); err != nil {
+				return err
+			}
+			fmt.Fprintf(h, "%x", digest.Sum(nil))
 			return nil
-		})
-	}
-	rel, _ := filepath.Rel(baseDir, path)
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	fmt.Fprintf(h, "f:%s:", rel)
-	_, _ = io.Copy(h, f)
-	fmt.Fprint(h, "\n")
-	return nil
+		}
+	})
 }
 
 // stageInputHash computes a deterministic sha256 cache key for a Dockerfile
@@ -781,6 +716,14 @@ func hashFSPath(h io.Writer, baseDir, path string) error {
 // Returns ("", false) if any input cannot be fully determined.
 func stageInputHash(stage DFStage, contextDir string, stageDirs, stageHashes map[string]string) (string, bool) {
 	h := sha256.New()
+	scope, err := filepath.Abs(contextDir)
+	if err != nil {
+		return "", false
+	}
+	fmt.Fprintf(h, "isolated-v1:%q:%q:", scope, os.Getenv("STATION_BUILD_NETWORK"))
+	if err = json.NewEncoder(h).Encode(stage); err != nil {
+		return "", false
+	}
 
 	// Base layer
 	baseKey := strings.ToLower(strings.TrimSpace(stage.Image))
@@ -808,7 +751,7 @@ func stageInputHash(stage DFStage, contextDir string, stageDirs, stageHashes map
 				}
 				srcDir = prev
 			}
-			if err := hashFilesForCache(h, srcDir, ins.Srcs); err != nil {
+			if err := hashFilesForCache(h, srcDir, ins.Srcs, ins.FromStage == ""); err != nil {
 				return "", false
 			}
 			fmt.Fprintf(h, "->%s\n", ins.Dest)
@@ -821,9 +764,9 @@ func stageInputHash(stage DFStage, contextDir string, stageDirs, stageHashes map
 			fmt.Fprintf(h, "env:%s=%s\n", ins.EnvKey, ins.EnvVal)
 		case DFWorkdir:
 			fmt.Fprintf(h, "workdir:%s\n", ins.Path)
-		case DFCmd:
+		case DFCmd, DFEntrypoint:
 			for _, c := range ins.Cmd {
-				fmt.Fprintf(h, "cmd:%s\n", c)
+				fmt.Fprintf(h, "%s:%s\n", ins.Kind, c)
 			}
 		case DFExpose:
 			fmt.Fprintf(h, "expose:%d\n", ins.Port)
@@ -831,48 +774,6 @@ func stageInputHash(stage DFStage, contextDir string, stageDirs, stageHashes map
 	}
 
 	return fmt.Sprintf("%x", h.Sum(nil)), true
-}
-
-// copyFSEntry copies a single file or directory tree.
-func copyFSEntry(src, dest string) error {
-	info, err := os.Lstat(src)
-	if err != nil {
-		return err
-	}
-	if info.IsDir() {
-		return copyDirContents(src, dest)
-	}
-	return copyFile(src, dest, info.Mode()) // copyFile is defined in cache.go
-}
-
-// copyDirContents recursively copies src/ into dest/.
-func copyDirContents(src, dest string) error {
-	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(src, path)
-		target := filepath.Join(dest, rel)
-		if info.IsDir() {
-			return os.MkdirAll(target, info.Mode())
-		}
-		// Preserve symlinks.
-		if info.Mode()&os.ModeSymlink != 0 {
-			link, _ := os.Readlink(path)
-			_ = os.Remove(target)
-			return os.Symlink(link, target)
-		}
-		return copyFile(path, target, info.Mode())
-	})
-}
-
-// ─── utils ────────────────────────────────────────────────────────────────────
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
 }
 
 func firstNonEmptyStr(vals ...string) string {
@@ -883,5 +784,3 @@ func firstNonEmptyStr(vals ...string) string {
 	}
 	return ""
 }
-
-

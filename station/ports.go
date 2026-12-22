@@ -7,14 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 )
+
+// portMu serialises read-modify-write of ports.json inside the daemon, which
+// serves concurrent deploys.
+var portMu sync.Mutex
 
 // portState maps app name → allocated port. Persisted to disk so ports survive
 // restarts and remain stable across redeploys of the same app.
 type portState map[string]int
 
 func portsFilePath() string {
-	return filepath.Join(stateBaseDir(), "ports.json")
+	return filepath.Join(runBaseDir(), "ports.json")
 }
 
 func loadPortState() portState {
@@ -30,9 +35,9 @@ func loadPortState() portState {
 }
 
 func savePortState(m portState) {
-	_ = os.MkdirAll(stateBaseDir(), 0755)
+	_ = os.MkdirAll(runBaseDir(), 0700)
 	data, _ := json.MarshalIndent(m, "", "  ")
-	_ = os.WriteFile(portsFilePath(), data, 0644)
+	_ = atomicWriteFile(portsFilePath(), data, 0600)
 }
 
 // allocPort returns a stable port for appName. If the app already has an
@@ -40,6 +45,8 @@ func savePortState(m portState) {
 // (important for relay's redeploy workflow — the reverse-proxy keeps working).
 // Otherwise a fresh OS-assigned free port is allocated.
 func allocPort(appName string) (int, error) {
+	portMu.Lock()
+	defer portMu.Unlock()
 	m := loadPortState()
 	if port, ok := m[appName]; ok && portFree(port) {
 		return port, nil // reuse existing allocation
@@ -55,7 +62,12 @@ func allocPort(appName string) (int, error) {
 
 // releasePort removes the port allocation for appName.
 func releasePort(appName string) {
+	portMu.Lock()
+	defer portMu.Unlock()
 	m := loadPortState()
+	if _, has := m[appName]; !has {
+		return
+	}
 	delete(m, appName)
 	savePortState(m)
 }

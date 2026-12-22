@@ -245,10 +245,6 @@ func (s *Server) handleAppScale(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "direct services support one replica")
 		return
 	}
-	if firstNonEmptyEngine(st.Engine) != EngineDocker {
-		httpError(w, 400, "replicas require the docker engine")
-		return
-	}
 	if err := s.setLaneReplicas(body.App, env, branch, body.Replicas); err != nil {
 		httpError(w, 500, "failed to save replica count")
 		return

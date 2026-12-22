@@ -39,7 +39,10 @@
   },
   "files": [
     "relay.js",
+    "station-tools.js",
+    "bench.js",
     "sync-bundle.js",
+    "stack.js",
     "deploy.js",
     "config.js",
     "README.md"

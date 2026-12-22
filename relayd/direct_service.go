@@ -20,8 +20,15 @@ func directMode(mode string) bool {
 }
 
 func validateDirect(req DeployRequest, engine string, st *AppState) error {
-	if engine != EngineDocker {
-		return fmt.Errorf("direct services require the Docker engine")
+	if engine == EngineStation {
+		if req.Mode != "worker" && req.Mode != "tcp" {
+			return fmt.Errorf("Station direct services support tcp and worker only")
+		}
+		if req.DirectProxy != nil && req.DirectProxy.ProxyProtocol {
+			return fmt.Errorf("Station does not implement PROXY protocol")
+		}
+	} else if engine != EngineDocker {
+		return fmt.Errorf("unsupported engine for direct service")
 	}
 	if req.Variant != "" || req.Replicas > 1 || req.TrafficMode == "session" {
 		return fmt.Errorf("direct services require a single replica without variants or session routing")
@@ -32,6 +39,9 @@ func validateDirect(req DeployRequest, engine string, st *AppState) error {
 	if st != nil {
 		if st.PublicHost != "" || len(st.PublicHosts) > 0 || st.StandbySlot != "" {
 			return fmt.Errorf("this lane still has HTTP hostnames or a draining release. Deploy with --switch-mode to clear them")
+		}
+		if engine == EngineStation && req.Mode == "tcp" && strings.TrimSpace(st.IPAllowlist) != "" {
+			return fmt.Errorf("Station TCP cannot enforce an HTTP IP allowlist")
 		}
 		if req.Mode != "worker" && st.AccessPolicy != "" && st.AccessPolicy != AccessPolicyPublic {
 			return fmt.Errorf("direct ports bypass HTTP authentication. Select a public lane or use an HTTP route")
@@ -535,7 +545,13 @@ func (s *Server) switchLaneMode(log func(string, ...any), req *DeployRequest, or
 		if log != nil {
 			log("switch mode: stopping %s containers before deploying as %s", firstNonEmpty(st.Mode, "HTTP"), target)
 		}
-		s.stopDockerAppLane(st.App, st.Env, st.Branch)
+		if firstNonEmptyEngine(st.Engine) == EngineStation {
+			if err := s.stopStationLane(st.App, st.Env, st.Branch); err != nil {
+				return err
+			}
+		} else {
+			s.stopDockerAppLane(st.App, st.Env, st.Branch)
+		}
 	}
 	if toDirect {
 		if hasHosts && log != nil {

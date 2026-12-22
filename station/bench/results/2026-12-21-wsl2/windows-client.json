@@ -1,0 +1,3969 @@
+{
+  "started": "2026-12-21T12:47:32.2925109Z",
+  "host": {
+    "cpus": "16",
+    "go": "go1.27.4",
+    "goarch": "amd64",
+    "goos": "windows"
+  },
+  "config": {
+    "compare": "station,docker",
+    "cpus": 1,
+    "expect": "version=v1",
+    "image": "relay-bench",
+    "iterations": 100,
+    "memory": "512m",
+    "net": "bridge",
+    "path": "/",
+    "pids": 4096,
+    "probe_interval": "500µs",
+    "scenario": "fresh-start",
+    "seed": 12,
+    "timeout": "20s",
+    "warmup": 5
+  },
+  "samples": [
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 0,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.43574799999999997,
+        "daemon_clone": 1.027854,
+        "daemon_init_to_exec": 2.8050230000000003,
+        "daemon_network_host": 3.797996,
+        "daemon_prepare": 1.421983,
+        "daemon_record": 0.211362,
+        "daemon_save": 0.13916499999999998,
+        "daemon_spawn_total": 8.248185,
+        "daemon_total": 10.04925,
+        "probes": 2,
+        "readiness_wait": 12.7793,
+        "start_call": 11.0285,
+        "stop": 3.9624
+      },
+      "total_ms": 23.8078
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 0,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 408.8764,
+        "probes": 1,
+        "readiness_wait": 2.6873,
+        "start_call": 409.3879,
+        "stop": 435.5252
+      },
+      "total_ms": 412.0752
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 1,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 419.2581,
+        "probes": 1,
+        "readiness_wait": 2.3026,
+        "start_call": 420.32,
+        "stop": 457.2619
+      },
+      "total_ms": 422.6226
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 1,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.609769,
+        "daemon_clone": 1.391165,
+        "daemon_init_to_exec": 3.786016,
+        "daemon_network_host": 2.597276,
+        "daemon_prepare": 1.255177,
+        "daemon_record": 0.18176499999999998,
+        "daemon_save": 0.18046299999999998,
+        "daemon_spawn_total": 8.586861,
+        "daemon_total": 10.239522999999998,
+        "probes": 1,
+        "readiness_wait": 7.986,
+        "start_call": 11.2618,
+        "stop": 5.662
+      },
+      "total_ms": 19.2478
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 2,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.756089,
+        "daemon_clone": 1.231592,
+        "daemon_init_to_exec": 2.69875,
+        "daemon_network_host": 2.5753969999999997,
+        "daemon_prepare": 1.30488,
+        "daemon_record": 0.12624,
+        "daemon_save": 0.193047,
+        "daemon_spawn_total": 7.721001,
+        "daemon_total": 9.378572,
+        "probes": 1,
+        "readiness_wait": 8.1559,
+        "start_call": 10.2719,
+        "stop": 4.6141
+      },
+      "total_ms": 18.4278
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 2,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 426.0155,
+        "probes": 1,
+        "readiness_wait": 2.1676,
+        "start_call": 426.541,
+        "stop": 443.3997
+      },
+      "total_ms": 428.7086
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 3,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 414.4366,
+        "probes": 1,
+        "readiness_wait": 2.4794,
+        "start_call": 415.5482,
+        "stop": 452.872
+      },
+      "total_ms": 418.0276
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 3,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.504329,
+        "daemon_clone": 1.102088,
+        "daemon_init_to_exec": 3.4269450000000004,
+        "daemon_network_host": 2.254436,
+        "daemon_prepare": 1.7258820000000001,
+        "daemon_record": 0.223404,
+        "daemon_save": 0.155847,
+        "daemon_spawn_total": 7.4788310000000005,
+        "daemon_total": 9.613620000000001,
+        "probes": 1,
+        "readiness_wait": 6.8004,
+        "start_call": 10.7099,
+        "stop": 4.0306
+      },
+      "total_ms": 17.5103
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 4,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 421.0358,
+        "probes": 1,
+        "readiness_wait": 2.8127,
+        "start_call": 422.2582,
+        "stop": 468.5442
+      },
+      "total_ms": 425.0709
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 4,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.556508,
+        "daemon_clone": 1.1140219999999998,
+        "daemon_init_to_exec": 2.573187,
+        "daemon_network_host": 2.229293,
+        "daemon_prepare": 2.481709,
+        "daemon_record": 0.144083,
+        "daemon_save": 0.21243399999999998,
+        "daemon_spawn_total": 6.752623,
+        "daemon_total": 9.631736,
+        "probes": 2,
+        "readiness_wait": 5.8435,
+        "start_call": 10.7073,
+        "stop": 9.3697
+      },
+      "total_ms": 16.5508
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 5,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.477097,
+        "daemon_clone": 1.011523,
+        "daemon_init_to_exec": 3.3520030000000003,
+        "daemon_network_host": 2.1205320000000003,
+        "daemon_prepare": 1.381807,
+        "daemon_record": 0.153112,
+        "daemon_save": 0.244606,
+        "daemon_spawn_total": 7.167607,
+        "daemon_total": 9.014038000000001,
+        "probes": 2,
+        "readiness_wait": 8.8492,
+        "start_call": 9.9458,
+        "stop": 7.3276
+      },
+      "total_ms": 18.795
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 5,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 423.515,
+        "probes": 1,
+        "readiness_wait": 2.6188,
+        "start_call": 424.0197,
+        "stop": 470.215
+      },
+      "total_ms": 426.6385
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 6,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 426.8374,
+        "probes": 1,
+        "readiness_wait": 2.136,
+        "start_call": 427.3737,
+        "stop": 442.4887
+      },
+      "total_ms": 429.5097
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 6,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.498407,
+        "daemon_clone": 1.055843,
+        "daemon_init_to_exec": 2.949425,
+        "daemon_network_host": 2.79592,
+        "daemon_prepare": 1.5633219999999999,
+        "daemon_record": 0.180864,
+        "daemon_save": 0.193518,
+        "daemon_spawn_total": 7.502261000000001,
+        "daemon_total": 9.483638000000001,
+        "probes": 2,
+        "readiness_wait": 11.3564,
+        "start_call": 10.6477,
+        "stop": 5.0873
+      },
+      "total_ms": 22.0041
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 7,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 349.9812,
+        "probes": 1,
+        "readiness_wait": 2.1127,
+        "start_call": 350.4873,
+        "stop": 393.2986
+      },
+      "total_ms": 352.6
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 7,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.42088,
+        "daemon_clone": 1.035929,
+        "daemon_init_to_exec": 3.397437,
+        "daemon_network_host": 2.535982,
+        "daemon_prepare": 1.33625,
+        "daemon_record": 0.1628,
+        "daemon_save": 0.156838,
+        "daemon_spawn_total": 7.624073,
+        "daemon_total": 9.314247,
+        "probes": 2,
+        "readiness_wait": 7.5852,
+        "start_call": 10.1167,
+        "stop": 4.7091
+      },
+      "total_ms": 17.7019
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 8,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 364.3944,
+        "probes": 1,
+        "readiness_wait": 2.6981,
+        "start_call": 364.9045,
+        "stop": 369.2669
+      },
+      "total_ms": 367.6026
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 8,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.46811,
+        "daemon_clone": 1.0989490000000002,
+        "daemon_init_to_exec": 2.790245,
+        "daemon_network_host": 3.262603,
+        "daemon_prepare": 1.387327,
+        "daemon_record": 0.14118899999999998,
+        "daemon_save": 0.191214,
+        "daemon_spawn_total": 7.8388230000000005,
+        "daemon_total": 9.594181,
+        "probes": 2,
+        "readiness_wait": 12.0516,
+        "start_call": 10.6501,
+        "stop": 3.9192
+      },
+      "total_ms": 22.7017
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 9,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 352.651,
+        "probes": 1,
+        "readiness_wait": 2.6937,
+        "start_call": 353.2287,
+        "stop": 446.0976
+      },
+      "total_ms": 355.9224
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 9,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.697346,
+        "daemon_clone": 1.0935530000000002,
+        "daemon_init_to_exec": 2.714956,
+        "daemon_network_host": 2.686484,
+        "daemon_prepare": 1.3849939999999998,
+        "daemon_record": 0.154043,
+        "daemon_save": 0.18538300000000002,
+        "daemon_spawn_total": 7.419371,
+        "daemon_total": 9.175870999999999,
+        "probes": 2,
+        "readiness_wait": 5.8801,
+        "start_call": 10.1147,
+        "stop": 8.5758
+      },
+      "total_ms": 15.9948
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 10,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.39761599999999997,
+        "daemon_clone": 1.122645,
+        "daemon_init_to_exec": 2.690689,
+        "daemon_network_host": 3.1957820000000003,
+        "daemon_prepare": 1.2327739999999998,
+        "daemon_record": 0.138804,
+        "daemon_save": 0.183028,
+        "daemon_spawn_total": 7.577756999999999,
+        "daemon_total": 9.187398,
+        "probes": 2,
+        "readiness_wait": 12.0264,
+        "start_call": 9.9621,
+        "stop": 3.6571
+      },
+      "total_ms": 21.9885
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 10,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 424.6337,
+        "probes": 1,
+        "readiness_wait": 2.0936,
+        "start_call": 425.1389,
+        "stop": 453.8543
+      },
+      "total_ms": 427.2325
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 11,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 415.9951,
+        "probes": 1,
+        "readiness_wait": 3.3574,
+        "start_call": 416.523,
+        "stop": 458.263
+      },
+      "total_ms": 419.8804
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 11,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.5042989999999999,
+        "daemon_clone": 1.0219930000000002,
+        "daemon_init_to_exec": 2.858426,
+        "daemon_network_host": 2.143085,
+        "daemon_prepare": 1.1887809999999999,
+        "daemon_record": 0.146118,
+        "daemon_save": 0.223154,
+        "daemon_spawn_total": 6.687226,
+        "daemon_total": 8.282581,
+        "probes": 2,
+        "readiness_wait": 7.3829,
+        "start_call": 9.1666,
+        "stop": 4.1598
+      },
+      "total_ms": 16.5495
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 12,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 425.3526,
+        "probes": 1,
+        "readiness_wait": 2.1227,
+        "start_call": 425.8586,
+        "stop": 451.0536
+      },
+      "total_ms": 427.9813
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 12,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.538985,
+        "daemon_clone": 1.008177,
+        "daemon_init_to_exec": 2.6323960000000004,
+        "daemon_network_host": 2.844942,
+        "daemon_prepare": 1.291817,
+        "daemon_record": 0.149644,
+        "daemon_save": 0.151478,
+        "daemon_spawn_total": 7.20408,
+        "daemon_total": 8.828209000000001,
+        "probes": 2,
+        "readiness_wait": 7.7506,
+        "start_call": 9.6153,
+        "stop": 4.9995
+      },
+      "total_ms": 17.3659
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 13,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 392.883,
+        "probes": 1,
+        "readiness_wait": 2.4848,
+        "start_call": 393.3043,
+        "stop": 448.4144
+      },
+      "total_ms": 395.7891
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 13,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.439866,
+        "daemon_clone": 1.193884,
+        "daemon_init_to_exec": 3.5703679999999998,
+        "daemon_network_host": 2.4827049999999997,
+        "daemon_prepare": 1.249757,
+        "daemon_record": 0.195732,
+        "daemon_save": 0.42203199999999996,
+        "daemon_spawn_total": 7.874761,
+        "daemon_total": 9.778431000000001,
+        "probes": 2,
+        "readiness_wait": 14.0191,
+        "start_call": 10.7577,
+        "stop": 3.7988
+      },
+      "total_ms": 24.7768
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 14,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.597656,
+        "daemon_clone": 1.6945830000000002,
+        "daemon_init_to_exec": 3.0320329999999998,
+        "daemon_network_host": 2.846168,
+        "daemon_prepare": 1.136832,
+        "daemon_record": 0.111963,
+        "daemon_save": 0.196815,
+        "daemon_spawn_total": 8.368286,
+        "daemon_total": 9.850495,
+        "probes": 1,
+        "readiness_wait": 10.2701,
+        "start_call": 10.6349,
+        "stop": 3.1826
+      },
+      "total_ms": 20.905
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 14,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 423.899,
+        "probes": 1,
+        "readiness_wait": 2.6703,
+        "start_call": 423.899,
+        "stop": 459.0761
+      },
+      "total_ms": 426.5693
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 15,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 419.8232,
+        "probes": 1,
+        "readiness_wait": 2.0977,
+        "start_call": 420.3478,
+        "stop": 487.347
+      },
+      "total_ms": 422.4455
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 15,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.765756,
+        "daemon_clone": 1.004841,
+        "daemon_init_to_exec": 2.861521,
+        "daemon_network_host": 2.3367370000000003,
+        "daemon_prepare": 1.407256,
+        "daemon_record": 0.148392,
+        "daemon_save": 0.174061,
+        "daemon_spawn_total": 7.187461,
+        "daemon_total": 8.948879999999999,
+        "probes": 2,
+        "readiness_wait": 7.9082,
+        "start_call": 10.1784,
+        "stop": 3.2627
+      },
+      "total_ms": 18.0866
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 16,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.6120249999999999,
+        "daemon_clone": 1.587976,
+        "daemon_init_to_exec": 2.973116,
+        "daemon_network_host": 2.5963380000000003,
+        "daemon_prepare": 1.573843,
+        "daemon_record": 0.209368,
+        "daemon_save": 0.204489,
+        "daemon_spawn_total": 8.009904,
+        "daemon_total": 10.034233,
+        "probes": 2,
+        "readiness_wait": 7.8129,
+        "start_call": 12.744,
+        "stop": 5.9243
+      },
+      "total_ms": 20.5569
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 16,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 399.8379,
+        "probes": 1,
+        "readiness_wait": 2.9128,
+        "start_call": 400.3468,
+        "stop": 420.8169
+      },
+      "total_ms": 403.2596
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 17,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 409.7731,
+        "probes": 1,
+        "readiness_wait": 2.1061,
+        "start_call": 410.2875,
+        "stop": 459.3067
+      },
+      "total_ms": 412.3936
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 17,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.512089,
+        "daemon_clone": 1.236654,
+        "daemon_init_to_exec": 2.969366,
+        "daemon_network_host": 2.493408,
+        "daemon_prepare": 1.81398,
+        "daemon_record": 0.166096,
+        "daemon_save": 0.191595,
+        "daemon_spawn_total": 7.459899,
+        "daemon_total": 9.664131,
+        "probes": 2,
+        "readiness_wait": 8.2482,
+        "start_call": 10.9142,
+        "stop": 7.0784
+      },
+      "total_ms": 19.1624
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 18,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 423.0254,
+        "probes": 1,
+        "readiness_wait": 2.6816,
+        "start_call": 423.533,
+        "stop": 394.709
+      },
+      "total_ms": 426.2146
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 18,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.5483429999999999,
+        "daemon_clone": 0.95205,
+        "daemon_init_to_exec": 2.614215,
+        "daemon_network_host": 2.5277800000000004,
+        "daemon_prepare": 2.216345,
+        "daemon_record": 0.155696,
+        "daemon_save": 0.260846,
+        "daemon_spawn_total": 6.834453000000001,
+        "daemon_total": 9.507886000000001,
+        "probes": 2,
+        "readiness_wait": 9.6339,
+        "start_call": 10.0618,
+        "stop": 6.5596
+      },
+      "total_ms": 19.6957
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 19,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.414828,
+        "daemon_clone": 1.1132760000000002,
+        "daemon_init_to_exec": 2.55614,
+        "daemon_network_host": 2.217846,
+        "daemon_prepare": 1.344156,
+        "daemon_record": 0.12643000000000001,
+        "daemon_save": 0.16272,
+        "daemon_spawn_total": 6.525867,
+        "daemon_total": 8.189729999999999,
+        "probes": 2,
+        "readiness_wait": 8.6113,
+        "start_call": 8.9011,
+        "stop": 7.9218
+      },
+      "total_ms": 17.5124
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 19,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 345.376,
+        "probes": 1,
+        "readiness_wait": 2.1024,
+        "start_call": 346.8914,
+        "stop": 379.9054
+      },
+      "total_ms": 348.9938
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 20,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.41968700000000003,
+        "daemon_clone": 0.965125,
+        "daemon_init_to_exec": 2.655433,
+        "daemon_network_host": 2.071879,
+        "daemon_prepare": 1.320992,
+        "daemon_record": 0.14921299999999998,
+        "daemon_save": 0.176686,
+        "daemon_spawn_total": 6.315532,
+        "daemon_total": 7.994794,
+        "probes": 1,
+        "readiness_wait": 6.4593,
+        "start_call": 9.1538,
+        "stop": 4.5427
+      },
+      "total_ms": 15.6131
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 20,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 351.3327,
+        "probes": 1,
+        "readiness_wait": 2.1926,
+        "start_call": 352.2308,
+        "stop": 363.3459
+      },
+      "total_ms": 354.4234
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 21,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 409.3949,
+        "probes": 1,
+        "readiness_wait": 2.1213,
+        "start_call": 409.9186,
+        "stop": 417.5399
+      },
+      "total_ms": 412.0399
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 21,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.416923,
+        "daemon_clone": 0.9547749999999999,
+        "daemon_init_to_exec": 2.90975,
+        "daemon_network_host": 2.629386,
+        "daemon_prepare": 1.653954,
+        "daemon_record": 0.17916100000000001,
+        "daemon_save": 0.21697300000000003,
+        "daemon_spawn_total": 7.151732,
+        "daemon_total": 9.237999,
+        "probes": 1,
+        "readiness_wait": 10.5641,
+        "start_call": 10.2336,
+        "stop": 4.8824
+      },
+      "total_ms": 20.7977
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 22,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.441399,
+        "daemon_clone": 0.962476,
+        "daemon_init_to_exec": 2.607996,
+        "daemon_network_host": 2.721066,
+        "daemon_prepare": 1.237032,
+        "daemon_record": 0.15465399999999999,
+        "daemon_save": 0.130939,
+        "daemon_spawn_total": 6.906969,
+        "daemon_total": 8.457977999999999,
+        "probes": 2,
+        "readiness_wait": 9.6291,
+        "start_call": 7.9697,
+        "stop": 5.9944
+      },
+      "total_ms": 17.5988
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 22,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 420.3198,
+        "probes": 1,
+        "readiness_wait": 2.1075,
+        "start_call": 420.8267,
+        "stop": 462.5894
+      },
+      "total_ms": 422.9342
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 23,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 409.3771,
+        "probes": 1,
+        "readiness_wait": 2.1056,
+        "start_call": 409.9021,
+        "stop": 458.0629
+      },
+      "total_ms": 412.0077
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 23,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.493829,
+        "daemon_clone": 1.032783,
+        "daemon_init_to_exec": 2.845669,
+        "daemon_network_host": 2.086326,
+        "daemon_prepare": 1.585053,
+        "daemon_record": 0.268801,
+        "daemon_save": 0.21055000000000001,
+        "daemon_spawn_total": 6.657064999999999,
+        "daemon_total": 8.758899999999999,
+        "probes": 1,
+        "readiness_wait": 5.8727,
+        "start_call": 10.1284,
+        "stop": 4.2
+      },
+      "total_ms": 16.0011
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 24,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.548312,
+        "daemon_clone": 2.3293589999999997,
+        "daemon_init_to_exec": 2.785896,
+        "daemon_network_host": 3.4386460000000003,
+        "daemon_prepare": 1.868222,
+        "daemon_record": 0.19144399999999998,
+        "daemon_save": 0.195292,
+        "daemon_spawn_total": 9.356288000000001,
+        "daemon_total": 11.655088,
+        "probes": 2,
+        "readiness_wait": 16.2942,
+        "start_call": 12.6495,
+        "stop": 3.5703
+      },
+      "total_ms": 28.9437
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 24,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 415.7963,
+        "probes": 1,
+        "readiness_wait": 2.1133,
+        "start_call": 416.3022,
+        "stop": 458.1847
+      },
+      "total_ms": 418.4155
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 25,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 419.9784,
+        "probes": 1,
+        "readiness_wait": 2.3828,
+        "start_call": 420.499,
+        "stop": 468.8467
+      },
+      "total_ms": 422.8818
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 25,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.507635,
+        "daemon_clone": 1.2281849999999999,
+        "daemon_init_to_exec": 2.927634,
+        "daemon_network_host": 2.744437,
+        "daemon_prepare": 1.917124,
+        "daemon_record": 0.225298,
+        "daemon_save": 0.156137,
+        "daemon_spawn_total": 7.609566,
+        "daemon_total": 9.939224,
+        "probes": 2,
+        "readiness_wait": 10.3705,
+        "start_call": 11.0396,
+        "stop": 5.39
+      },
+      "total_ms": 21.4101
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 26,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 421.6368,
+        "probes": 1,
+        "readiness_wait": 2.2945,
+        "start_call": 422.1441,
+        "stop": 435.6681
+      },
+      "total_ms": 424.4386
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 26,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.538323,
+        "daemon_clone": 1.137833,
+        "daemon_init_to_exec": 2.818942,
+        "daemon_network_host": 2.2969969999999997,
+        "daemon_prepare": 2.076318,
+        "daemon_record": 0.15229900000000002,
+        "daemon_save": 0.19472,
+        "daemon_spawn_total": 6.989731,
+        "daemon_total": 9.454717,
+        "probes": 2,
+        "readiness_wait": 9.6716,
+        "start_call": 10.9814,
+        "stop": 6.829
+      },
+      "total_ms": 20.653
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 27,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 443.3847,
+        "probes": 1,
+        "readiness_wait": 2.6068,
+        "start_call": 443.8926,
+        "stop": 461.8569
+      },
+      "total_ms": 446.4994
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 27,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.41948799999999997,
+        "daemon_clone": 1.1838989999999998,
+        "daemon_init_to_exec": 2.615047,
+        "daemon_network_host": 3.08761,
+        "daemon_prepare": 1.4992,
+        "daemon_record": 0.150757,
+        "daemon_save": 0.15036600000000003,
+        "daemon_spawn_total": 7.514409,
+        "daemon_total": 9.345099,
+        "probes": 2,
+        "readiness_wait": 9.1757,
+        "start_call": 10.1626,
+        "stop": 4.4061
+      },
+      "total_ms": 19.3383
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 28,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 433.5749,
+        "probes": 1,
+        "readiness_wait": 2.104,
+        "start_call": 434.0802,
+        "stop": 483.81
+      },
+      "total_ms": 436.1842
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 28,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.40733400000000003,
+        "daemon_clone": 1.0547149999999998,
+        "daemon_init_to_exec": 2.629442,
+        "daemon_network_host": 2.189763,
+        "daemon_prepare": 1.28857,
+        "daemon_record": 0.169672,
+        "daemon_save": 0.17686600000000002,
+        "daemon_spawn_total": 6.4801329999999995,
+        "daemon_total": 8.144908000000001,
+        "probes": 2,
+        "readiness_wait": 7.6839,
+        "start_call": 9.3814,
+        "stop": 8.0731
+      },
+      "total_ms": 17.0653
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 29,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.556809,
+        "daemon_clone": 0.996876,
+        "daemon_init_to_exec": 3.3916779999999997,
+        "daemon_network_host": 2.110862,
+        "daemon_prepare": 1.324729,
+        "daemon_record": 0.12173099999999999,
+        "daemon_save": 0.21377600000000002,
+        "daemon_spawn_total": 7.280041,
+        "daemon_total": 8.974041,
+        "probes": 2,
+        "readiness_wait": 13.6661,
+        "start_call": 9.9349,
+        "stop": 4.5757
+      },
+      "total_ms": 23.601
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 29,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 414.8318,
+        "probes": 1,
+        "readiness_wait": 2.1401,
+        "start_call": 415.3391,
+        "stop": 434.5142
+      },
+      "total_ms": 417.4792
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 30,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 342.252,
+        "probes": 1,
+        "readiness_wait": 2.9853,
+        "start_call": 342.8636,
+        "stop": 392.5616
+      },
+      "total_ms": 345.8489
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 30,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.459644,
+        "daemon_clone": 1.041567,
+        "daemon_init_to_exec": 2.7778359999999997,
+        "daemon_network_host": 2.7402130000000002,
+        "daemon_prepare": 1.5447170000000001,
+        "daemon_record": 0.175934,
+        "daemon_save": 0.225699,
+        "daemon_spawn_total": 7.206988,
+        "daemon_total": 9.193804,
+        "probes": 2,
+        "readiness_wait": 9.6677,
+        "start_call": 10.1567,
+        "stop": 5.2421
+      },
+      "total_ms": 19.8244
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 31,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.42074,
+        "daemon_clone": 1.098042,
+        "daemon_init_to_exec": 2.624077,
+        "daemon_network_host": 2.221911,
+        "daemon_prepare": 1.164273,
+        "daemon_record": 0.163261,
+        "daemon_save": 0.166907,
+        "daemon_spawn_total": 6.539001,
+        "daemon_total": 8.065324,
+        "probes": 2,
+        "readiness_wait": 5.4465,
+        "start_call": 10.0071,
+        "stop": 9.7858
+      },
+      "total_ms": 15.4536
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 31,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 357.3526,
+        "probes": 1,
+        "readiness_wait": 2.6375,
+        "start_call": 357.3526,
+        "stop": 361.2067
+      },
+      "total_ms": 359.9901
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 32,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 334.9697,
+        "probes": 1,
+        "readiness_wait": 2.7734,
+        "start_call": 335.5026,
+        "stop": 484.043
+      },
+      "total_ms": 338.276
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 32,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.504038,
+        "daemon_clone": 1.179244,
+        "daemon_init_to_exec": 2.791157,
+        "daemon_network_host": 2.724583,
+        "daemon_prepare": 1.377239,
+        "daemon_record": 0.18230600000000002,
+        "daemon_save": 0.182677,
+        "daemon_spawn_total": 7.433597,
+        "daemon_total": 9.230965,
+        "probes": 2,
+        "readiness_wait": 9.1758,
+        "start_call": 10.1575,
+        "stop": 3.5501
+      },
+      "total_ms": 19.3333
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 33,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 406.037,
+        "probes": 1,
+        "readiness_wait": 2.6872,
+        "start_call": 407.5618,
+        "stop": 473.3351
+      },
+      "total_ms": 410.249
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 33,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.434226,
+        "daemon_clone": 0.9575309999999999,
+        "daemon_init_to_exec": 2.701677,
+        "daemon_network_host": 2.1309609999999997,
+        "daemon_prepare": 1.382348,
+        "daemon_record": 0.201423,
+        "daemon_save": 0.247911,
+        "daemon_spawn_total": 6.413563,
+        "daemon_total": 8.290061,
+        "probes": 1,
+        "readiness_wait": 6.0301,
+        "start_call": 9.2046,
+        "stop": 1.705
+      },
+      "total_ms": 15.2347
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 34,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.5595439999999999,
+        "daemon_clone": 1.017801,
+        "daemon_init_to_exec": 3.756026,
+        "daemon_network_host": 2.7163470000000003,
+        "daemon_prepare": 3.0182399999999996,
+        "daemon_record": 0.12131,
+        "daemon_save": 0.16025399999999998,
+        "daemon_spawn_total": 8.299712,
+        "daemon_total": 11.634402,
+        "probes": 1,
+        "readiness_wait": 7.2236,
+        "start_call": 15.4916,
+        "stop": 3.427
+      },
+      "total_ms": 22.7152
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 34,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 422.6954,
+        "probes": 1,
+        "readiness_wait": 2.3358,
+        "start_call": 422.6954,
+        "stop": 441.2573
+      },
+      "total_ms": 425.0312
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 35,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.503587,
+        "daemon_clone": 1.167576,
+        "daemon_init_to_exec": 3.347467,
+        "daemon_network_host": 2.500383,
+        "daemon_prepare": 1.277579,
+        "daemon_record": 0.159723,
+        "daemon_save": 0.171316,
+        "daemon_spawn_total": 7.734855,
+        "daemon_total": 9.3794,
+        "probes": 2,
+        "readiness_wait": 14.5343,
+        "start_call": 10.1081,
+        "stop": 3.8614
+      },
+      "total_ms": 24.6424
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 35,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 427.2193,
+        "probes": 1,
+        "readiness_wait": 2.1036,
+        "start_call": 427.7257,
+        "stop": 432.86
+      },
+      "total_ms": 429.8293
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 36,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.450015,
+        "daemon_clone": 1.201554,
+        "daemon_init_to_exec": 2.8786460000000003,
+        "daemon_network_host": 2.763223,
+        "daemon_prepare": 2.073629,
+        "daemon_record": 0.173039,
+        "daemon_save": 0.159363,
+        "daemon_spawn_total": 7.464554,
+        "daemon_total": 9.928295,
+        "probes": 2,
+        "readiness_wait": 10.3318,
+        "start_call": 10.6865,
+        "stop": 6.523
+      },
+      "total_ms": 21.0183
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 36,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 431.5215,
+        "probes": 1,
+        "readiness_wait": 2.1649,
+        "start_call": 432.8493,
+        "stop": 445.5402
+      },
+      "total_ms": 435.0142
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 37,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.469132,
+        "daemon_clone": 1.13448,
+        "daemon_init_to_exec": 2.6565770000000004,
+        "daemon_network_host": 2.2302,
+        "daemon_prepare": 1.371007,
+        "daemon_record": 0.16570500000000002,
+        "daemon_save": 0.267949,
+        "daemon_spawn_total": 6.689117,
+        "daemon_total": 8.532693,
+        "probes": 2,
+        "readiness_wait": 9.0735,
+        "start_call": 9.6365,
+        "stop": 4.0683
+      },
+      "total_ms": 18.71
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 37,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 420.9827,
+        "probes": 1,
+        "readiness_wait": 3.2877,
+        "start_call": 421.7968,
+        "stop": 442.4086
+      },
+      "total_ms": 425.0845
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 38,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.592206,
+        "daemon_clone": 1.1549459999999998,
+        "daemon_init_to_exec": 3.5047289999999998,
+        "daemon_network_host": 2.303482,
+        "daemon_prepare": 1.510041,
+        "daemon_record": 0.188628,
+        "daemon_save": 0.271306,
+        "daemon_spawn_total": 7.752306,
+        "daemon_total": 9.75345,
+        "probes": 1,
+        "readiness_wait": 8.073,
+        "start_call": 10.8493,
+        "stop": 4.7671
+      },
+      "total_ms": 18.9223
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 38,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 422.3268,
+        "probes": 1,
+        "readiness_wait": 2.1069,
+        "start_call": 422.8314,
+        "stop": 453.6782
+      },
+      "total_ms": 424.9383
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 39,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.422634,
+        "daemon_clone": 1.027017,
+        "daemon_init_to_exec": 3.19299,
+        "daemon_network_host": 2.5019769999999997,
+        "daemon_prepare": 1.5831600000000001,
+        "daemon_record": 0.16824,
+        "daemon_save": 0.187417,
+        "daemon_spawn_total": 7.328847,
+        "daemon_total": 9.301187,
+        "probes": 1,
+        "readiness_wait": 7.7346,
+        "start_call": 10.249,
+        "stop": 5.7365
+      },
+      "total_ms": 17.9836
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 39,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 414.1482,
+        "probes": 1,
+        "readiness_wait": 2.3729,
+        "start_call": 414.6551,
+        "stop": 412.0448
+      },
+      "total_ms": 417.028
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 40,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 426.7812,
+        "probes": 1,
+        "readiness_wait": 2.3265,
+        "start_call": 427.3035,
+        "stop": 434.0311
+      },
+      "total_ms": 429.63
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 40,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.43691,
+        "daemon_clone": 1.002222,
+        "daemon_init_to_exec": 2.928741,
+        "daemon_network_host": 2.254345,
+        "daemon_prepare": 1.19973,
+        "daemon_record": 0.164002,
+        "daemon_save": 0.173149,
+        "daemon_spawn_total": 6.799065,
+        "daemon_total": 8.366153,
+        "probes": 2,
+        "readiness_wait": 8.844,
+        "start_call": 9.3023,
+        "stop": 3.6805
+      },
+      "total_ms": 18.1463
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 41,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 426.8574,
+        "probes": 1,
+        "readiness_wait": 2.894,
+        "start_call": 428.2586,
+        "stop": 390.8883
+      },
+      "total_ms": 431.1526
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 41,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.412313,
+        "daemon_clone": 1.470949,
+        "daemon_init_to_exec": 3.0215799999999997,
+        "daemon_network_host": 2.618638,
+        "daemon_prepare": 1.7002599999999999,
+        "daemon_record": 0.159603,
+        "daemon_save": 0.23344399999999998,
+        "daemon_spawn_total": 7.717339,
+        "daemon_total": 9.848468,
+        "probes": 2,
+        "readiness_wait": 7.8323,
+        "start_call": 11.207,
+        "stop": 6.6757
+      },
+      "total_ms": 19.0393
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 42,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.550686,
+        "daemon_clone": 1.0413610000000002,
+        "daemon_init_to_exec": 2.832172,
+        "daemon_network_host": 2.997122,
+        "daemon_prepare": 1.4917960000000001,
+        "daemon_record": 0.15780000000000002,
+        "daemon_save": 0.26876,
+        "daemon_spawn_total": 7.64673,
+        "daemon_total": 9.605895,
+        "probes": 2,
+        "readiness_wait": 9.0349,
+        "start_call": 9.6946,
+        "stop": 6.5338
+      },
+      "total_ms": 18.7295
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 42,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 337.8509,
+        "probes": 1,
+        "readiness_wait": 2.1144,
+        "start_call": 338.3585,
+        "stop": 354.3811
+      },
+      "total_ms": 340.4729
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 43,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.423936,
+        "daemon_clone": 1.044576,
+        "daemon_init_to_exec": 3.2103560000000004,
+        "daemon_network_host": 3.119395,
+        "daemon_prepare": 1.592146,
+        "daemon_record": 0.20606200000000002,
+        "daemon_save": 0.200571,
+        "daemon_spawn_total": 7.982183,
+        "daemon_total": 10.014666,
+        "probes": 2,
+        "readiness_wait": 11.0562,
+        "start_call": 11.1396,
+        "stop": 6.7183
+      },
+      "total_ms": 22.1958
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 43,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 339.1127,
+        "probes": 1,
+        "readiness_wait": 2.7564,
+        "start_call": 339.6575,
+        "stop": 372.625
+      },
+      "total_ms": 342.4139
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 44,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 348.3331,
+        "probes": 1,
+        "readiness_wait": 2.7415,
+        "start_call": 349.1161,
+        "stop": 441.7784
+      },
+      "total_ms": 351.8576
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 44,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.43962599999999996,
+        "daemon_clone": 1.0141580000000001,
+        "daemon_init_to_exec": 2.9933389999999997,
+        "daemon_network_host": 2.7158939999999996,
+        "daemon_prepare": 1.382067,
+        "daemon_record": 0.150386,
+        "daemon_save": 0.202755,
+        "daemon_spawn_total": 7.3708599999999995,
+        "daemon_total": 9.144150999999999,
+        "probes": 2,
+        "readiness_wait": 7.4604,
+        "start_call": 10.1515,
+        "stop": 4.7777
+      },
+      "total_ms": 17.6119
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 45,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 418.2718,
+        "probes": 1,
+        "readiness_wait": 2.7135,
+        "start_call": 419.003,
+        "stop": 471.6277
+      },
+      "total_ms": 421.7165
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 45,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.618506,
+        "daemon_clone": 1.255715,
+        "daemon_init_to_exec": 3.128315,
+        "daemon_network_host": 2.133035,
+        "daemon_prepare": 2.416671,
+        "daemon_record": 0.164553,
+        "daemon_save": 0.18958000000000003,
+        "daemon_spawn_total": 7.350359,
+        "daemon_total": 10.152533,
+        "probes": 2,
+        "readiness_wait": 9.3286,
+        "start_call": 11.2656,
+        "stop": 5.1668
+      },
+      "total_ms": 20.5942
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 46,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.42566000000000004,
+        "daemon_clone": 1.157311,
+        "daemon_init_to_exec": 2.842398,
+        "daemon_network_host": 1.95116,
+        "daemon_prepare": 1.492347,
+        "daemon_record": 0.12005800000000001,
+        "daemon_save": 0.190392,
+        "daemon_spawn_total": 6.598749,
+        "daemon_total": 8.439909,
+        "probes": 2,
+        "readiness_wait": 6.9626,
+        "start_call": 9.233,
+        "stop": 12.3911
+      },
+      "total_ms": 16.1956
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 46,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 418.7011,
+        "probes": 1,
+        "readiness_wait": 2.2121,
+        "start_call": 419.1472,
+        "stop": 432.9503
+      },
+      "total_ms": 421.3593
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 47,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.41473899999999997,
+        "daemon_clone": 1.03606,
+        "daemon_init_to_exec": 2.99931,
+        "daemon_network_host": 2.470903,
+        "daemon_prepare": 1.26798,
+        "daemon_record": 0.18637399999999998,
+        "daemon_save": 0.177037,
+        "daemon_spawn_total": 7.128636,
+        "daemon_total": 8.791477,
+        "probes": 2,
+        "readiness_wait": 7.8746,
+        "start_call": 9.9391,
+        "stop": 7.0012
+      },
+      "total_ms": 17.8137
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 47,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 397.87,
+        "probes": 1,
+        "readiness_wait": 2.7176,
+        "start_call": 398.3946,
+        "stop": 438.1232
+      },
+      "total_ms": 401.1122
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 48,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 426.9731,
+        "probes": 1,
+        "readiness_wait": 2.5892,
+        "start_call": 427.4982,
+        "stop": 433.8991
+      },
+      "total_ms": 430.0874
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 48,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.618045,
+        "daemon_clone": 1.099991,
+        "daemon_init_to_exec": 2.80075,
+        "daemon_network_host": 3.294285,
+        "daemon_prepare": 1.9341769999999998,
+        "daemon_record": 0.17111500000000002,
+        "daemon_save": 0.222243,
+        "daemon_spawn_total": 8.109323999999999,
+        "daemon_total": 10.512302,
+        "probes": 2,
+        "readiness_wait": 8.2051,
+        "start_call": 10.6858,
+        "stop": 4.1664
+      },
+      "total_ms": 18.8909
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 49,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 418.8597,
+        "probes": 1,
+        "readiness_wait": 2.14,
+        "start_call": 419.7028,
+        "stop": 454.4217
+      },
+      "total_ms": 421.8428
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 49,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.442161,
+        "daemon_clone": 0.959684,
+        "daemon_init_to_exec": 2.585982,
+        "daemon_network_host": 2.191837,
+        "daemon_prepare": 1.239466,
+        "daemon_record": 0.157159,
+        "daemon_save": 0.24198,
+        "daemon_spawn_total": 6.394883,
+        "daemon_total": 8.063414999999999,
+        "probes": 2,
+        "readiness_wait": 7.7137,
+        "start_call": 8.9688,
+        "stop": 4.5615
+      },
+      "total_ms": 16.6825
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 50,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 1.320669,
+        "daemon_clone": 1.491732,
+        "daemon_init_to_exec": 3.32633,
+        "daemon_network_host": 3.155395,
+        "daemon_prepare": 1.217344,
+        "daemon_record": 0.144424,
+        "daemon_save": 0.193257,
+        "daemon_spawn_total": 9.46964,
+        "daemon_total": 11.067036,
+        "probes": 1,
+        "readiness_wait": 9.5727,
+        "start_call": 9.4038,
+        "stop": 6.5612
+      },
+      "total_ms": 18.9765
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 50,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 422.8914,
+        "probes": 1,
+        "readiness_wait": 2.7604,
+        "start_call": 423.2014,
+        "stop": 468.8576
+      },
+      "total_ms": 425.9618
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 51,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.458652,
+        "daemon_clone": 0.948514,
+        "daemon_init_to_exec": 2.7508049999999997,
+        "daemon_network_host": 2.229969,
+        "daemon_prepare": 1.381016,
+        "daemon_record": 0.144434,
+        "daemon_save": 0.20446799999999998,
+        "daemon_spawn_total": 6.609061,
+        "daemon_total": 8.376822,
+        "probes": 2,
+        "readiness_wait": 7.5932,
+        "start_call": 9.4151,
+        "stop": 3.2171
+      },
+      "total_ms": 17.0083
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 51,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 419.6299,
+        "probes": 1,
+        "readiness_wait": 2.5374,
+        "start_call": 421.737,
+        "stop": 446.3318
+      },
+      "total_ms": 424.2744
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 52,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.501163,
+        "daemon_clone": 1.047812,
+        "daemon_init_to_exec": 2.9347280000000002,
+        "daemon_network_host": 2.4416840000000004,
+        "daemon_prepare": 1.938499,
+        "daemon_record": 0.158752,
+        "daemon_save": 0.182607,
+        "daemon_spawn_total": 7.133814,
+        "daemon_total": 9.445001,
+        "probes": 2,
+        "readiness_wait": 7.8198,
+        "start_call": 10.6555,
+        "stop": 4.1837
+      },
+      "total_ms": 18.4753
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 52,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 423.8479,
+        "probes": 1,
+        "readiness_wait": 2.6693,
+        "start_call": 423.8479,
+        "stop": 438.9564
+      },
+      "total_ms": 426.5172
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 53,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.436229,
+        "daemon_clone": 1.1818250000000001,
+        "daemon_init_to_exec": 3.2409310000000002,
+        "daemon_network_host": 2.491108,
+        "daemon_prepare": 1.527504,
+        "daemon_record": 0.228024,
+        "daemon_save": 0.153331,
+        "daemon_spawn_total": 7.563287999999999,
+        "daemon_total": 9.5051,
+        "probes": 1,
+        "readiness_wait": 8.5047,
+        "start_call": 10.6192,
+        "stop": 5.7735
+      },
+      "total_ms": 19.1239
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 53,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 354.687,
+        "probes": 1,
+        "readiness_wait": 2.6291,
+        "start_call": 355.2367,
+        "stop": 378.2925
+      },
+      "total_ms": 357.8658
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 54,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.43692000000000003,
+        "daemon_clone": 1.228971,
+        "daemon_init_to_exec": 2.6561660000000002,
+        "daemon_network_host": 2.343195,
+        "daemon_prepare": 1.277749,
+        "daemon_record": 0.179571,
+        "daemon_save": 0.158051,
+        "daemon_spawn_total": 6.86913,
+        "daemon_total": 8.515158999999999,
+        "probes": 2,
+        "readiness_wait": 9.7264,
+        "start_call": 9.7266,
+        "stop": 4.9716
+      },
+      "total_ms": 19.453
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 54,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 331.3398,
+        "probes": 1,
+        "readiness_wait": 2.7537,
+        "start_call": 331.846,
+        "stop": 406.0059
+      },
+      "total_ms": 334.5997
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 55,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 380.022,
+        "probes": 1,
+        "readiness_wait": 2.1775,
+        "start_call": 380.5525,
+        "stop": 374.9619
+      },
+      "total_ms": 382.73
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 55,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.47638600000000003,
+        "daemon_clone": 0.959474,
+        "daemon_init_to_exec": 2.761122,
+        "daemon_network_host": 2.774531,
+        "daemon_prepare": 1.975091,
+        "daemon_record": 0.203006,
+        "daemon_save": 0.16301,
+        "daemon_spawn_total": 7.168207000000001,
+        "daemon_total": 9.541174000000002,
+        "probes": 1,
+        "readiness_wait": 9.5663,
+        "start_call": 10.132,
+        "stop": 6.6719
+      },
+      "total_ms": 19.6983
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 56,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.5369210000000001,
+        "daemon_clone": 1.108584,
+        "daemon_init_to_exec": 2.483282,
+        "daemon_network_host": 2.186893,
+        "daemon_prepare": 2.053224,
+        "daemon_record": 0.12806299999999998,
+        "daemon_save": 0.249835,
+        "daemon_spawn_total": 6.550877000000001,
+        "daemon_total": 9.023477000000002,
+        "probes": 2,
+        "readiness_wait": 7.82,
+        "start_call": 9.8529,
+        "stop": 6.7831
+      },
+      "total_ms": 17.6729
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 56,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 420.7939,
+        "probes": 1,
+        "readiness_wait": 2.653,
+        "start_call": 421.2997,
+        "stop": 463.3772
+      },
+      "total_ms": 423.9527
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 57,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.49177499999999996,
+        "daemon_clone": 0.976967,
+        "daemon_init_to_exec": 2.9412179999999997,
+        "daemon_network_host": 2.531364,
+        "daemon_prepare": 1.275325,
+        "daemon_record": 0.18792699999999998,
+        "daemon_save": 0.14324199999999998,
+        "daemon_spawn_total": 7.121817,
+        "daemon_total": 8.75943,
+        "probes": 2,
+        "readiness_wait": 8.0149,
+        "start_call": 10.0969,
+        "stop": 4.719
+      },
+      "total_ms": 18.1118
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 57,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 425.429,
+        "probes": 1,
+        "readiness_wait": 2.6485,
+        "start_call": 425.9376,
+        "stop": 408.2256
+      },
+      "total_ms": 428.5861
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 58,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.6545650000000001,
+        "daemon_clone": 1.0155399999999999,
+        "daemon_init_to_exec": 3.204774,
+        "daemon_network_host": 2.4137489999999997,
+        "daemon_prepare": 1.5687419999999999,
+        "daemon_record": 0.17497300000000002,
+        "daemon_save": 0.264834,
+        "daemon_spawn_total": 7.4995780000000005,
+        "daemon_total": 9.542613,
+        "probes": 2,
+        "readiness_wait": 8.1043,
+        "start_call": 10.7678,
+        "stop": 5.7005
+      },
+      "total_ms": 18.8721
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 58,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 410.1481,
+        "probes": 1,
+        "readiness_wait": 2.6256,
+        "start_call": 410.6557,
+        "stop": 474.597
+      },
+      "total_ms": 413.2813
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 59,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 407.092,
+        "probes": 1,
+        "readiness_wait": 2.5922,
+        "start_call": 407.6264,
+        "stop": 465.5905
+      },
+      "total_ms": 410.2186
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 59,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.393278,
+        "daemon_clone": 0.964093,
+        "daemon_init_to_exec": 2.8009209999999998,
+        "daemon_network_host": 2.639649,
+        "daemon_prepare": 1.32029,
+        "daemon_record": 0.23457499999999998,
+        "daemon_save": 0.21709299999999998,
+        "daemon_spawn_total": 7.003921,
+        "daemon_total": 8.814452,
+        "probes": 2,
+        "readiness_wait": 10.1902,
+        "start_call": 9.6781,
+        "stop": 5.6883
+      },
+      "total_ms": 19.8683
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 60,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 414.9926,
+        "probes": 1,
+        "readiness_wait": 2.4318,
+        "start_call": 415.889,
+        "stop": 405.5108
+      },
+      "total_ms": 418.3208
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 60,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.47888,
+        "daemon_clone": 1.105003,
+        "daemon_init_to_exec": 2.721643,
+        "daemon_network_host": 2.5564299999999998,
+        "daemon_prepare": 2.082582,
+        "daemon_record": 0.149544,
+        "daemon_save": 0.196183,
+        "daemon_spawn_total": 7.050174,
+        "daemon_total": 9.514593000000001,
+        "probes": 2,
+        "readiness_wait": 7.519,
+        "start_call": 10.4628,
+        "stop": 3.8025
+      },
+      "total_ms": 17.9818
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 61,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.450226,
+        "daemon_clone": 1.1392760000000002,
+        "daemon_init_to_exec": 2.9448429999999997,
+        "daemon_network_host": 3.9667310000000002,
+        "daemon_prepare": 1.990163,
+        "daemon_record": 0.129186,
+        "daemon_save": 0.18842799999999998,
+        "daemon_spawn_total": 8.745370000000001,
+        "daemon_total": 11.099055,
+        "probes": 2,
+        "readiness_wait": 11.1694,
+        "start_call": 9.5202,
+        "stop": 9.5891
+      },
+      "total_ms": 20.6896
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 61,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 410.5034,
+        "probes": 1,
+        "readiness_wait": 2.1032,
+        "start_call": 410.5034,
+        "stop": 476.2562
+      },
+      "total_ms": 412.6066
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 62,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 410.6519,
+        "probes": 1,
+        "readiness_wait": 2.4213,
+        "start_call": 411.2083,
+        "stop": 423.4751
+      },
+      "total_ms": 413.6296
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 62,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.50986,
+        "daemon_clone": 1.478933,
+        "daemon_init_to_exec": 3.15375,
+        "daemon_network_host": 3.320706,
+        "daemon_prepare": 1.4989000000000001,
+        "daemon_record": 0.201103,
+        "daemon_save": 0.211572,
+        "daemon_spawn_total": 8.648391,
+        "daemon_total": 10.598519,
+        "probes": 2,
+        "readiness_wait": 9.4123,
+        "start_call": 12.0195,
+        "stop": 6.7441
+      },
+      "total_ms": 21.4318
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 63,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 417.3063,
+        "probes": 1,
+        "readiness_wait": 2.0124,
+        "start_call": 417.8121,
+        "stop": 472.5866
+      },
+      "total_ms": 419.8245
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 63,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.380954,
+        "daemon_clone": 1.033521,
+        "daemon_init_to_exec": 3.0143760000000004,
+        "daemon_network_host": 2.604875,
+        "daemon_prepare": 1.439146,
+        "daemon_record": 0.16417199999999998,
+        "daemon_save": 0.17797900000000003,
+        "daemon_spawn_total": 7.206816,
+        "daemon_total": 9.019762,
+        "probes": 1,
+        "readiness_wait": 8.1626,
+        "start_call": 9.6258,
+        "stop": 7.7143
+      },
+      "total_ms": 17.7884
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 64,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 421.5862,
+        "probes": 1,
+        "readiness_wait": 2.0922,
+        "start_call": 422.1284,
+        "stop": 474.4935
+      },
+      "total_ms": 424.2206
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 64,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.451318,
+        "daemon_clone": 0.971349,
+        "daemon_init_to_exec": 2.813605,
+        "daemon_network_host": 2.377726,
+        "daemon_prepare": 1.365415,
+        "daemon_record": 0.29284699999999997,
+        "daemon_save": 0.23275200000000001,
+        "daemon_spawn_total": 6.796685,
+        "daemon_total": 8.727636,
+        "probes": 2,
+        "readiness_wait": 14.8996,
+        "start_call": 9.6554,
+        "stop": 2.7808
+      },
+      "total_ms": 24.555
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 65,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 342.1442,
+        "probes": 1,
+        "readiness_wait": 2.5376,
+        "start_call": 344.6505,
+        "stop": 353.2581
+      },
+      "total_ms": 347.1881
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 65,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.45608699999999996,
+        "daemon_clone": 1.35677,
+        "daemon_init_to_exec": 3.730902,
+        "daemon_network_host": 2.486206,
+        "daemon_prepare": 1.6974570000000002,
+        "daemon_record": 0.226821,
+        "daemon_save": 0.324487,
+        "daemon_spawn_total": 8.238752,
+        "daemon_total": 10.532553,
+        "probes": 2,
+        "readiness_wait": 8.6778,
+        "start_call": 11.8284,
+        "stop": 6.491
+      },
+      "total_ms": 20.5062
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 66,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 342.6216,
+        "probes": 1,
+        "readiness_wait": 2.3664,
+        "start_call": 343.1269,
+        "stop": 363.7003
+      },
+      "total_ms": 345.4933
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 66,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.45216,
+        "daemon_clone": 1.2035150000000001,
+        "daemon_init_to_exec": 2.761249,
+        "daemon_network_host": 2.7953580000000002,
+        "daemon_prepare": 1.541681,
+        "daemon_record": 0.287166,
+        "daemon_save": 0.181054,
+        "daemon_spawn_total": 7.403606,
+        "daemon_total": 9.446719,
+        "probes": 2,
+        "readiness_wait": 8.9022,
+        "start_call": 10.1189,
+        "stop": 5.8984
+      },
+      "total_ms": 19.0211
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 67,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.398628,
+        "daemon_clone": 0.912044,
+        "daemon_init_to_exec": 2.504893,
+        "daemon_network_host": 2.2089450000000004,
+        "daemon_prepare": 1.361679,
+        "daemon_record": 0.118836,
+        "daemon_save": 0.135397,
+        "daemon_spawn_total": 6.217165,
+        "daemon_total": 7.856171000000001,
+        "probes": 2,
+        "readiness_wait": 11.6419,
+        "start_call": 8.6498,
+        "stop": 3.6056
+      },
+      "total_ms": 20.2917
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 67,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 346.1594,
+        "probes": 1,
+        "readiness_wait": 2.3184,
+        "start_call": 346.6641,
+        "stop": 465.5757
+      },
+      "total_ms": 348.9825
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 68,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.49359800000000004,
+        "daemon_clone": 1.079743,
+        "daemon_init_to_exec": 3.181689,
+        "daemon_network_host": 3.077712,
+        "daemon_prepare": 1.961444,
+        "daemon_record": 0.154514,
+        "daemon_save": 0.17577500000000001,
+        "daemon_spawn_total": 8.008356,
+        "daemon_total": 10.331448,
+        "probes": 2,
+        "readiness_wait": 7.9838,
+        "start_call": 11.386,
+        "stop": 5.0546
+      },
+      "total_ms": 19.3698
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 68,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 401.984,
+        "probes": 1,
+        "readiness_wait": 2.4928,
+        "start_call": 403.4921,
+        "stop": 430.7462
+      },
+      "total_ms": 405.9849
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 69,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 424.7342,
+        "probes": 1,
+        "readiness_wait": 2.1876,
+        "start_call": 425.2602,
+        "stop": 472.2759
+      },
+      "total_ms": 427.4478
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 69,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.5525599999999999,
+        "daemon_clone": 1.34293,
+        "daemon_init_to_exec": 2.8284879999999997,
+        "daemon_network_host": 2.7660489999999998,
+        "daemon_prepare": 1.316944,
+        "daemon_record": 0.159693,
+        "daemon_save": 0.183178,
+        "daemon_spawn_total": 7.758178,
+        "daemon_total": 9.450936,
+        "probes": 2,
+        "readiness_wait": 7.0474,
+        "start_call": 10.6909,
+        "stop": 4.1784
+      },
+      "total_ms": 17.7383
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 70,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 423.6434,
+        "probes": 1,
+        "readiness_wait": 2.2754,
+        "start_call": 424.152,
+        "stop": 416.6025
+      },
+      "total_ms": 426.4274
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 70,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.518966,
+        "daemon_clone": 1.091014,
+        "daemon_init_to_exec": 2.704323,
+        "daemon_network_host": 2.1351489999999997,
+        "daemon_prepare": 1.6273440000000001,
+        "daemon_record": 0.200461,
+        "daemon_save": 0.180273,
+        "daemon_spawn_total": 6.641929,
+        "daemon_total": 8.681337,
+        "probes": 2,
+        "readiness_wait": 7.1771,
+        "start_call": 9.8192,
+        "stop": 9.0263
+      },
+      "total_ms": 16.9963
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 71,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 418.0978,
+        "probes": 1,
+        "readiness_wait": 2.6242,
+        "start_call": 418.6199,
+        "stop": 447.7273
+      },
+      "total_ms": 421.2441
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 71,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.484221,
+        "daemon_clone": 0.999028,
+        "daemon_init_to_exec": 3.308672,
+        "daemon_network_host": 2.4436660000000003,
+        "daemon_prepare": 1.348274,
+        "daemon_record": 0.204428,
+        "daemon_save": 0.178971,
+        "daemon_spawn_total": 7.414186,
+        "daemon_total": 9.179162,
+        "probes": 2,
+        "readiness_wait": 8.1295,
+        "start_call": 10.1317,
+        "stop": 6.0082
+      },
+      "total_ms": 18.2612
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 72,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.54671,
+        "daemon_clone": 1.1652449999999999,
+        "daemon_init_to_exec": 2.8792109999999997,
+        "daemon_network_host": 2.39531,
+        "daemon_prepare": 1.217394,
+        "daemon_record": 0.119658,
+        "daemon_save": 0.17085499999999998,
+        "daemon_spawn_total": 7.155327000000001,
+        "daemon_total": 8.694975000000001,
+        "probes": 2,
+        "readiness_wait": 6.8227,
+        "start_call": 9.6265,
+        "stop": 8.8133
+      },
+      "total_ms": 16.4492
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 72,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 409.4915,
+        "probes": 1,
+        "readiness_wait": 2.7481,
+        "start_call": 409.9984,
+        "stop": 438.7417
+      },
+      "total_ms": 412.7465
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 73,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 410.7413,
+        "probes": 1,
+        "readiness_wait": 2.6319,
+        "start_call": 411.2799,
+        "stop": 457.1076
+      },
+      "total_ms": 413.9118
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 73,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.503938,
+        "daemon_clone": 1.338426,
+        "daemon_init_to_exec": 2.797447,
+        "daemon_network_host": 2.04028,
+        "daemon_prepare": 1.4914949999999998,
+        "daemon_record": 0.192406,
+        "daemon_save": 0.153492,
+        "daemon_spawn_total": 6.870944000000001,
+        "daemon_total": 8.740388000000001,
+        "probes": 2,
+        "readiness_wait": 9.0989,
+        "start_call": 9.7264,
+        "stop": 4.0589
+      },
+      "total_ms": 18.8253
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 74,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 421.338,
+        "probes": 1,
+        "readiness_wait": 2.1121,
+        "start_call": 423.0648,
+        "stop": 479.7725
+      },
+      "total_ms": 425.1769
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 74,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.41534,
+        "daemon_clone": 0.9644640000000001,
+        "daemon_init_to_exec": 2.863899,
+        "daemon_network_host": 2.462712,
+        "daemon_prepare": 1.332884,
+        "daemon_record": 0.1576,
+        "daemon_save": 0.21166300000000002,
+        "daemon_spawn_total": 6.91941,
+        "daemon_total": 8.654669,
+        "probes": 2,
+        "readiness_wait": 7.9542,
+        "start_call": 9.6245,
+        "stop": 6.7502
+      },
+      "total_ms": 17.5787
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 75,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.419447,
+        "daemon_clone": 0.950016,
+        "daemon_init_to_exec": 2.9254890000000002,
+        "daemon_network_host": 2.5158180000000003,
+        "daemon_prepare": 1.2564790000000001,
+        "daemon_record": 0.169382,
+        "daemon_save": 0.180624,
+        "daemon_spawn_total": 6.984841,
+        "daemon_total": 8.623508,
+        "probes": 2,
+        "readiness_wait": 7.9594,
+        "start_call": 9.8325,
+        "stop": 7.3176
+      },
+      "total_ms": 17.7919
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 75,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 425.5592,
+        "probes": 1,
+        "readiness_wait": 2.6884,
+        "start_call": 425.9239,
+        "stop": 430.7964
+      },
+      "total_ms": 428.6123
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 76,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.524507,
+        "daemon_clone": 1.068301,
+        "daemon_init_to_exec": 3.207339,
+        "daemon_network_host": 1.980826,
+        "daemon_prepare": 1.503098,
+        "daemon_record": 0.148031,
+        "daemon_save": 0.20851599999999998,
+        "daemon_spawn_total": 6.99525,
+        "daemon_total": 8.892687,
+        "probes": 2,
+        "readiness_wait": 6.2893,
+        "start_call": 10.0742,
+        "stop": 8.3908
+      },
+      "total_ms": 16.3635
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 76,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 418.9086,
+        "probes": 1,
+        "readiness_wait": 2.4305,
+        "start_call": 419.4139,
+        "stop": 372.3676
+      },
+      "total_ms": 421.8444
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 77,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 345.6161,
+        "probes": 1,
+        "readiness_wait": 2.1422,
+        "start_call": 346.145,
+        "stop": 367.6111
+      },
+      "total_ms": 348.2872
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 77,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.41016,
+        "daemon_clone": 1.0021849999999999,
+        "daemon_init_to_exec": 2.753285,
+        "daemon_network_host": 2.418412,
+        "daemon_prepare": 1.4043610000000002,
+        "daemon_record": 0.231129,
+        "daemon_save": 0.224918,
+        "daemon_spawn_total": 6.774704,
+        "daemon_total": 8.672413,
+        "probes": 2,
+        "readiness_wait": 7.9962,
+        "start_call": 9.5698,
+        "stop": 3.2606
+      },
+      "total_ms": 17.566
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 78,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 345.0769,
+        "probes": 1,
+        "readiness_wait": 3.0721,
+        "start_call": 345.0769,
+        "stop": 388.8435
+      },
+      "total_ms": 348.149
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 78,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.69436,
+        "daemon_clone": 1.575543,
+        "daemon_init_to_exec": 3.552988,
+        "daemon_network_host": 3.096739,
+        "daemon_prepare": 2.200634,
+        "daemon_record": 0.249735,
+        "daemon_save": 0.263682,
+        "daemon_spawn_total": 9.230739999999999,
+        "daemon_total": 11.986921,
+        "probes": 2,
+        "readiness_wait": 9.5298,
+        "start_call": 13.6096,
+        "stop": 6.7673
+      },
+      "total_ms": 23.1394
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 79,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 431.4625,
+        "probes": 1,
+        "readiness_wait": 2.6314,
+        "start_call": 431.969,
+        "stop": 486.2835
+      },
+      "total_ms": 434.6004
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 79,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.44201100000000004,
+        "daemon_clone": 1.049923,
+        "daemon_init_to_exec": 2.961326,
+        "daemon_network_host": 2.489924,
+        "daemon_prepare": 1.334658,
+        "daemon_record": 0.178018,
+        "daemon_save": 0.20606200000000002,
+        "daemon_spawn_total": 7.169415,
+        "daemon_total": 8.922949000000001,
+        "probes": 1,
+        "readiness_wait": 5.447,
+        "start_call": 10.1473,
+        "stop": 5.084
+      },
+      "total_ms": 15.5943
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 80,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.532284,
+        "daemon_clone": 1.010186,
+        "daemon_init_to_exec": 2.6030300000000004,
+        "daemon_network_host": 2.9456309999999997,
+        "daemon_prepare": 1.520785,
+        "daemon_record": 0.155295,
+        "daemon_save": 0.17909,
+        "daemon_spawn_total": 7.316209,
+        "daemon_total": 9.211525,
+        "probes": 2,
+        "readiness_wait": 7.1889,
+        "start_call": 10.954,
+        "stop": 7.5484
+      },
+      "total_ms": 18.1429
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 80,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 411.1365,
+        "probes": 1,
+        "readiness_wait": 3.1379,
+        "start_call": 411.6425,
+        "stop": 458.3401
+      },
+      "total_ms": 414.7804
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 81,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 404.3518,
+        "probes": 1,
+        "readiness_wait": 2.713,
+        "start_call": 404.8877,
+        "stop": 441.013
+      },
+      "total_ms": 407.6007
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 81,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.7064429999999999,
+        "daemon_clone": 1.621614,
+        "daemon_init_to_exec": 3.6554810000000004,
+        "daemon_network_host": 3.218788,
+        "daemon_prepare": 1.797838,
+        "daemon_record": 0.281155,
+        "daemon_save": 0.260836,
+        "daemon_spawn_total": 9.492468,
+        "daemon_total": 11.879567,
+        "probes": 2,
+        "readiness_wait": 9.2814,
+        "start_call": 13.4588,
+        "stop": 7.6074
+      },
+      "total_ms": 22.7402
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 82,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 428.0973,
+        "probes": 1,
+        "readiness_wait": 2.1397,
+        "start_call": 429.8701,
+        "stop": 436.7345
+      },
+      "total_ms": 432.0098
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 82,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.42345499999999997,
+        "daemon_clone": 1.049585,
+        "daemon_init_to_exec": 2.792373,
+        "daemon_network_host": 2.3729560000000003,
+        "daemon_prepare": 2.512923,
+        "daemon_record": 0.144003,
+        "daemon_save": 0.192115,
+        "daemon_spawn_total": 6.827389,
+        "daemon_total": 9.714191999999999,
+        "probes": 2,
+        "readiness_wait": 8.6417,
+        "start_call": 10.7226,
+        "stop": 5.6292
+      },
+      "total_ms": 19.3643
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 83,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.43600900000000004,
+        "daemon_clone": 0.899741,
+        "daemon_init_to_exec": 3.0127289999999998,
+        "daemon_network_host": 2.296952,
+        "daemon_prepare": 1.251439,
+        "daemon_record": 0.147831,
+        "daemon_save": 0.21355600000000002,
+        "daemon_spawn_total": 6.819521,
+        "daemon_total": 8.47559,
+        "probes": 1,
+        "readiness_wait": 11.1458,
+        "start_call": 9.5934,
+        "stop": 3.9299
+      },
+      "total_ms": 20.7392
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 83,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 409.0581,
+        "probes": 1,
+        "readiness_wait": 2.783,
+        "start_call": 409.5642,
+        "stop": 428.1573
+      },
+      "total_ms": 412.3472
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 84,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.5998600000000001,
+        "daemon_clone": 1.248705,
+        "daemon_init_to_exec": 2.753645,
+        "daemon_network_host": 2.734649,
+        "daemon_prepare": 2.269466,
+        "daemon_record": 0.24887299999999998,
+        "daemon_save": 0.222182,
+        "daemon_spawn_total": 7.620068,
+        "daemon_total": 10.416155,
+        "probes": 2,
+        "readiness_wait": 7.2729,
+        "start_call": 11.475,
+        "stop": 7.7668
+      },
+      "total_ms": 18.7479
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 84,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 404.2105,
+        "probes": 1,
+        "readiness_wait": 2.8601,
+        "start_call": 404.7158,
+        "stop": 471.9861
+      },
+      "total_ms": 407.5759
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 85,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.634958,
+        "daemon_clone": 1.367673,
+        "daemon_init_to_exec": 2.8972930000000003,
+        "daemon_network_host": 2.582861,
+        "daemon_prepare": 1.674104,
+        "daemon_record": 0.18062299999999998,
+        "daemon_save": 0.155035,
+        "daemon_spawn_total": 7.692692,
+        "daemon_total": 9.732812,
+        "probes": 2,
+        "readiness_wait": 14.0068,
+        "start_call": 10.7893,
+        "stop": 4.1627
+      },
+      "total_ms": 24.7961
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 85,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 420.0499,
+        "probes": 1,
+        "readiness_wait": 2.1154,
+        "start_call": 421.2332,
+        "stop": 456.8445
+      },
+      "total_ms": 423.3486
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 86,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 443.4988,
+        "probes": 1,
+        "readiness_wait": 2.606,
+        "start_call": 444.0285,
+        "stop": 456.8199
+      },
+      "total_ms": 446.6345
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 86,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.430548,
+        "daemon_clone": 1.068972,
+        "daemon_init_to_exec": 3.281727,
+        "daemon_network_host": 2.541711,
+        "daemon_prepare": 1.341429,
+        "daemon_record": 0.188288,
+        "daemon_save": 0.151488,
+        "daemon_spawn_total": 7.525924,
+        "daemon_total": 9.23911,
+        "probes": 2,
+        "readiness_wait": 9.2637,
+        "start_call": 10.2367,
+        "stop": 6.36
+      },
+      "total_ms": 19.5004
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 87,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 429.9461,
+        "probes": 1,
+        "readiness_wait": 2.6278,
+        "start_call": 430.9526,
+        "stop": 447.568
+      },
+      "total_ms": 433.5804
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 87,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.440758,
+        "daemon_clone": 1.049314,
+        "daemon_init_to_exec": 3.459782,
+        "daemon_network_host": 2.587669,
+        "daemon_prepare": 1.523887,
+        "daemon_record": 0.222473,
+        "daemon_save": 0.262629,
+        "daemon_spawn_total": 7.733435999999999,
+        "daemon_total": 9.790636000000001,
+        "probes": 1,
+        "readiness_wait": 7.5746,
+        "start_call": 10.5972,
+        "stop": 10.1685
+      },
+      "total_ms": 18.1718
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 88,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.421882,
+        "daemon_clone": 0.967299,
+        "daemon_init_to_exec": 2.956862,
+        "daemon_network_host": 3.008057,
+        "daemon_prepare": 1.250907,
+        "daemon_record": 0.16305,
+        "daemon_save": 0.202716,
+        "daemon_spawn_total": 7.530777,
+        "daemon_total": 9.187115,
+        "probes": 2,
+        "readiness_wait": 15.1955,
+        "start_call": 9.9243,
+        "stop": 4.1502
+      },
+      "total_ms": 25.1198
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 88,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 352.2942,
+        "probes": 1,
+        "readiness_wait": 2.6258,
+        "start_call": 352.8003,
+        "stop": 370.6287
+      },
+      "total_ms": 355.4261
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 89,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 394.6928,
+        "probes": 1,
+        "readiness_wait": 3.1736,
+        "start_call": 395.2204,
+        "stop": 389.0425
+      },
+      "total_ms": 398.394
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 89,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.5964729999999999,
+        "daemon_clone": 1.742018,
+        "daemon_init_to_exec": 3.59484,
+        "daemon_network_host": 2.445389,
+        "daemon_prepare": 2.143465,
+        "daemon_record": 0.321612,
+        "daemon_save": 0.265414,
+        "daemon_spawn_total": 8.723165999999999,
+        "daemon_total": 11.499564,
+        "probes": 3,
+        "readiness_wait": 12.5158,
+        "start_call": 13.5445,
+        "stop": 7.826
+      },
+      "total_ms": 26.0603
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 90,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 356.4533,
+        "probes": 1,
+        "readiness_wait": 2.1838,
+        "start_call": 357.2188,
+        "stop": 436.2566
+      },
+      "total_ms": 359.4026
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 90,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.43648000000000003,
+        "daemon_clone": 1.1436,
+        "daemon_init_to_exec": 2.858693,
+        "daemon_network_host": 3.088964,
+        "daemon_prepare": 2.889657,
+        "daemon_record": 0.16334,
+        "daemon_save": 0.34083800000000003,
+        "daemon_spawn_total": 7.76065,
+        "daemon_total": 11.192758,
+        "probes": 2,
+        "readiness_wait": 7.4308,
+        "start_call": 12.3763,
+        "stop": 5.4347
+      },
+      "total_ms": 19.8071
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 91,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.735913,
+        "daemon_clone": 2.0841619999999996,
+        "daemon_init_to_exec": 3.204552,
+        "daemon_network_host": 3.601946,
+        "daemon_prepare": 1.799401,
+        "daemon_record": 0.156718,
+        "daemon_save": 0.23755199999999999,
+        "daemon_spawn_total": 9.920483,
+        "daemon_total": 12.158066000000002,
+        "probes": 2,
+        "readiness_wait": 11.6128,
+        "start_call": 13.4032,
+        "stop": 2.1956
+      },
+      "total_ms": 25.016
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 91,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 414.9121,
+        "probes": 1,
+        "readiness_wait": 3.0722,
+        "start_call": 414.9121,
+        "stop": 441.8923
+      },
+      "total_ms": 417.9843
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 92,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 415.1125,
+        "probes": 1,
+        "readiness_wait": 2.9,
+        "start_call": 415.501,
+        "stop": 474.5933
+      },
+      "total_ms": 418.401
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 92,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.385704,
+        "daemon_clone": 1.259544,
+        "daemon_init_to_exec": 2.972499,
+        "daemon_network_host": 2.344688,
+        "daemon_prepare": 1.415751,
+        "daemon_record": 0.237381,
+        "daemon_save": 0.197906,
+        "daemon_spawn_total": 7.2234620000000005,
+        "daemon_total": 9.112562,
+        "probes": 2,
+        "readiness_wait": 14.5756,
+        "start_call": 9.7219,
+        "stop": 5.9169
+      },
+      "total_ms": 24.2975
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 93,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 422.8149,
+        "probes": 1,
+        "readiness_wait": 2.317,
+        "start_call": 423.322,
+        "stop": 438.2663
+      },
+      "total_ms": 425.639
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 93,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.460005,
+        "daemon_clone": 0.993128,
+        "daemon_init_to_exec": 2.89983,
+        "daemon_network_host": 2.9674169999999997,
+        "daemon_prepare": 1.26257,
+        "daemon_record": 0.170263,
+        "daemon_save": 0.18229599999999999,
+        "daemon_spawn_total": 7.522563,
+        "daemon_total": 9.166908,
+        "probes": 2,
+        "readiness_wait": 7.9569,
+        "start_call": 10.1282,
+        "stop": 7.5986
+      },
+      "total_ms": 18.0851
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 94,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.558181,
+        "daemon_clone": 1.300567,
+        "daemon_init_to_exec": 3.0369479999999998,
+        "daemon_network_host": 2.4878899999999997,
+        "daemon_prepare": 1.586535,
+        "daemon_record": 0.14233099999999999,
+        "daemon_save": 0.18146500000000002,
+        "daemon_spawn_total": 7.566864,
+        "daemon_total": 9.508856,
+        "probes": 2,
+        "readiness_wait": 7.4356,
+        "start_call": 10.3262,
+        "stop": 5.52
+      },
+      "total_ms": 17.7618
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 94,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 428.3173,
+        "probes": 1,
+        "readiness_wait": 2.6645,
+        "start_call": 428.822,
+        "stop": 439.4063
+      },
+      "total_ms": 431.4865
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 95,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.469963,
+        "daemon_clone": 1.2022760000000001,
+        "daemon_init_to_exec": 3.085735,
+        "daemon_network_host": 2.238235,
+        "daemon_prepare": 1.566548,
+        "daemon_record": 0.163321,
+        "daemon_save": 0.170093,
+        "daemon_spawn_total": 7.226948,
+        "daemon_total": 9.15871,
+        "probes": 2,
+        "readiness_wait": 8.348,
+        "start_call": 9.757,
+        "stop": 5.6816
+      },
+      "total_ms": 18.105
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 95,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 408.9135,
+        "probes": 1,
+        "readiness_wait": 2.1433,
+        "start_call": 410.0213,
+        "stop": 452.4854
+      },
+      "total_ms": 412.1646
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 96,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 416.5432,
+        "probes": 1,
+        "readiness_wait": 2.371,
+        "start_call": 417.133,
+        "stop": 463.0769
+      },
+      "total_ms": 419.504
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 96,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.48491199999999995,
+        "daemon_clone": 1.060726,
+        "daemon_init_to_exec": 2.732116,
+        "daemon_network_host": 2.6551970000000003,
+        "daemon_prepare": 1.5196880000000001,
+        "daemon_record": 0.19828700000000002,
+        "daemon_save": 0.233284,
+        "daemon_spawn_total": 7.128322,
+        "daemon_total": 9.118364999999999,
+        "probes": 2,
+        "readiness_wait": 10.84,
+        "start_call": 10.1274,
+        "stop": 5.772
+      },
+      "total_ms": 20.9674
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 97,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.744555,
+        "daemon_clone": 1.3304749999999999,
+        "daemon_init_to_exec": 2.662646,
+        "daemon_network_host": 2.296411,
+        "daemon_prepare": 1.328646,
+        "daemon_record": 0.14094800000000002,
+        "daemon_save": 0.139054,
+        "daemon_spawn_total": 7.237233,
+        "daemon_total": 8.873915,
+        "probes": 1,
+        "readiness_wait": 7.0601,
+        "start_call": 9.773,
+        "stop": 4.6229
+      },
+      "total_ms": 16.8331
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 97,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 423.1018,
+        "probes": 1,
+        "readiness_wait": 2.7129,
+        "start_call": 423.1018,
+        "stop": 446.5775
+      },
+      "total_ms": 425.8147
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 98,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.5388339999999999,
+        "daemon_clone": 1.460235,
+        "daemon_init_to_exec": 2.596397,
+        "daemon_network_host": 2.659012,
+        "daemon_prepare": 1.596815,
+        "daemon_record": 0.176506,
+        "daemon_save": 0.146529,
+        "daemon_spawn_total": 7.515044,
+        "daemon_total": 9.466253,
+        "probes": 2,
+        "readiness_wait": 15.1245,
+        "start_call": 10.7458,
+        "stop": 4.2605
+      },
+      "total_ms": 25.8703
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 98,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 408.3987,
+        "probes": 1,
+        "readiness_wait": 2.106,
+        "start_call": 408.9065,
+        "stop": 469.7268
+      },
+      "total_ms": 411.0125
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "iteration": 99,
+      "ok": true,
+      "phases_ms": {
+        "cli_run": 437.0547,
+        "probes": 1,
+        "readiness_wait": 2.1471,
+        "start_call": 437.5923,
+        "stop": 398.6314
+      },
+      "total_ms": 439.7394
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "iteration": 99,
+      "ok": true,
+      "phases_ms": {
+        "daemon_cgroup": 0.559373,
+        "daemon_clone": 1.061097,
+        "daemon_init_to_exec": 2.873306,
+        "daemon_network_host": 2.7272350000000003,
+        "daemon_prepare": 1.514739,
+        "daemon_record": 0.202525,
+        "daemon_save": 0.158882,
+        "daemon_spawn_total": 7.466127,
+        "daemon_total": 9.377259,
+        "probes": 2,
+        "readiness_wait": 8.4174,
+        "start_call": 10.9731,
+        "stop": 6.0201
+      },
+      "total_ms": 19.3905
+    }
+  ],
+  "summary": [
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "total",
+      "n": 100,
+      "failures": 0,
+      "min": 15.2347,
+      "max": 28.9437,
+      "mean": 19.548179000000005,
+      "median": 18.9494,
+      "p90": 23.856770000000004,
+      "p95": 24.807094999999997,
+      "p99": 26.089134000000016,
+      "stddev": 2.723877541385375,
+      "ci95_low": 19.01429900188847,
+      "ci95_high": 20.08205899811154
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_cgroup",
+      "n": 100,
+      "failures": 0,
+      "min": 0.380954,
+      "max": 1.320669,
+      "mean": 0.5099091200000003,
+      "median": 0.4815505,
+      "p90": 0.6201512000000001,
+      "p95": 0.7079164999999998,
+      "p99": 0.7713051300000028,
+      "stddev": 0.1211650179382872,
+      "ci95_low": 0.48616077648409606,
+      "ci95_high": 0.5336574635159046
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_clone",
+      "n": 100,
+      "failures": 0,
+      "min": 0.899741,
+      "max": 2.3293589999999997,
+      "mean": 1.15678066,
+      "median": 1.0922835000000002,
+      "p90": 1.4613064,
+      "p95": 1.5896579,
+      "p99": 2.086613970000001,
+      "stddev": 0.23344861778935852,
+      "ci95_low": 1.1110247309132857,
+      "ci95_high": 1.2025365890867141
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_init_to_exec",
+      "n": 100,
+      "failures": 0,
+      "min": 2.483282,
+      "max": 3.786016,
+      "mean": 2.9565404700000006,
+      "median": 2.8789285,
+      "p90": 3.4003878000000003,
+      "p95": 3.5715915999999996,
+      "p99": 3.7563259,
+      "stddev": 0.3038008420031241,
+      "ci95_low": 2.8969955049673883,
+      "ci95_high": 3.016085435032613
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_network_host",
+      "n": 100,
+      "failures": 0,
+      "min": 1.95116,
+      "max": 3.9667310000000002,
+      "mean": 2.5964634500000003,
+      "median": 2.529572,
+      "p90": 3.1229950000000004,
+      "p95": 3.29560605,
+      "p99": 3.799683350000001,
+      "stddev": 0.3950816424801789,
+      "ci95_low": 2.5190274480738855,
+      "ci95_high": 2.6738994519261152
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_prepare",
+      "n": 100,
+      "failures": 0,
+      "min": 1.136832,
+      "max": 3.0182399999999996,
+      "mean": 1.5776234799999995,
+      "median": 1.4920715000000002,
+      "p90": 2.0769444000000004,
+      "p95": 2.2768262499999996,
+      "p99": 2.8909428300000006,
+      "stddev": 0.3717368635091845,
+      "ci95_low": 1.5047630547521993,
+      "ci95_high": 1.6504839052477998
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_record",
+      "n": 100,
+      "failures": 0,
+      "min": 0.111963,
+      "max": 0.321612,
+      "mean": 0.17650117999999992,
+      "median": 0.16512900000000003,
+      "p90": 0.22833450000000002,
+      "p95": 0.2506883,
+      "p99": 0.2931346500000001,
+      "stddev": 0.040400578261533114,
+      "ci95_low": 0.16858266666073943,
+      "ci95_high": 0.18441969333926042
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_save",
+      "n": 100,
+      "failures": 0,
+      "min": 0.130939,
+      "max": 0.42203199999999996,
+      "mean": 0.19994297000000003,
+      "median": 0.19140449999999998,
+      "p90": 0.26102430000000004,
+      "p95": 0.26798954999999997,
+      "p99": 0.34164994000000043,
+      "stddev": 0.04548853930908134,
+      "ci95_low": 0.19102721629542008,
+      "ci95_high": 0.20885872370457997
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_spawn_total",
+      "n": 100,
+      "failures": 0,
+      "min": 6.217165,
+      "max": 9.920483,
+      "mean": 7.433603820000002,
+      "median": 7.3606095,
+      "p90": 8.3065694,
+      "p95": 8.7696385,
+      "p99": 9.496748150000002,
+      "stddev": 0.7199300568218995,
+      "ci95_low": 7.29249752886291,
+      "ci95_high": 7.574710111137094
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "daemon_total",
+      "n": 100,
+      "failures": 0,
+      "min": 7.856171000000001,
+      "max": 12.158066000000002,
+      "mean": 9.424745309999999,
+      "median": 9.307717,
+      "p90": 10.5391496,
+      "p95": 11.5063059,
+      "p99": 11.98863245,
+      "stddev": 0.9075800069157794,
+      "ci95_low": 9.246859628644506,
+      "ci95_high": 9.602630991355491
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "probes",
+      "n": 100,
+      "failures": 0,
+      "min": 1,
+      "max": 3,
+      "mean": 1.82,
+      "median": 2,
+      "p90": 2,
+      "p95": 2,
+      "p99": 2.010000000000005,
+      "stddev": 0.41145221993923975,
+      "ci95_low": 1.7393553648919091,
+      "ci95_high": 1.900644635108091
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "readiness_wait",
+      "n": 100,
+      "failures": 0,
+      "min": 5.4465,
+      "max": 16.2942,
+      "mean": 9.115631,
+      "median": 8.3827,
+      "p90": 12.542150000000003,
+      "p95": 14.536365,
+      "p99": 15.206487000000005,
+      "stddev": 2.353478075070463,
+      "ci95_low": 8.65434929728619,
+      "ci95_high": 9.57691270271381
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "start_call",
+      "n": 100,
+      "failures": 0,
+      "min": 7.9697,
+      "max": 15.4916,
+      "mean": 10.432547999999999,
+      "median": 10.1494,
+      "p90": 11.510340000000003,
+      "p95": 12.776959999999997,
+      "p99": 13.62842000000001,
+      "stddev": 1.136148511017318,
+      "ci95_low": 10.209862891840604,
+      "ci95_high": 10.655233108159393
+    },
+    {
+      "engine": "station",
+      "scenario": "fresh-start",
+      "metric": "stop",
+      "n": 100,
+      "failures": 0,
+      "min": 1.705,
+      "max": 12.3911,
+      "mean": 5.643833000000001,
+      "median": 5.4773499999999995,
+      "p90": 7.936930000000001,
+      "p95": 9.04347,
+      "p99": 10.19072600000001,
+      "stddev": 1.884859949680639,
+      "ci95_low": 5.274400449862595,
+      "ci95_high": 6.013265550137406
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "total",
+      "n": 100,
+      "failures": 0,
+      "min": 334.5997,
+      "max": 446.6345,
+      "mean": 406.85308899999995,
+      "median": 418.95975,
+      "p90": 430.19392,
+      "p95": 434.62109,
+      "p99": 446.500751,
+      "stddev": 30.210531898376225,
+      "ci95_low": 400.9318247479182,
+      "ci95_high": 412.7743532520817
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "cli_run",
+      "n": 100,
+      "failures": 0,
+      "min": 331.3398,
+      "max": 443.4988,
+      "mean": 403.73802100000006,
+      "median": 415.8957,
+      "p90": 426.99772,
+      "p95": 431.46545,
+      "p99": 443.385841,
+      "stddev": 30.25971996182281,
+      "ci95_low": 397.8071158874828,
+      "ci95_high": 409.66892611251734
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "probes",
+      "n": 100,
+      "failures": 0,
+      "min": 1,
+      "max": 1,
+      "mean": 1,
+      "median": 1,
+      "p90": 1,
+      "p95": 1,
+      "p99": 1,
+      "stddev": 0,
+      "ci95_low": 1,
+      "ci95_high": 1
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "readiness_wait",
+      "n": 100,
+      "failures": 0,
+      "min": 2.0124,
+      "max": 3.3574,
+      "mean": 2.4793400000000005,
+      "median": 2.4888,
+      "p90": 2.8634900000000005,
+      "p95": 3.0721049999999996,
+      "p99": 3.2883970000000002,
+      "stddev": 0.3190055035781222,
+      "ci95_low": 2.4168149212986885,
+      "ci95_high": 2.5418650787013126
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "start_call",
+      "n": 100,
+      "failures": 0,
+      "min": 331.846,
+      "max": 444.0285,
+      "mean": 404.373749,
+      "median": 416.4126,
+      "p90": 427.77899,
+      "p95": 432.013015,
+      "p99": 443.893959,
+      "stddev": 30.245933721229182,
+      "ci95_low": 398.44554599063906,
+      "ci95_high": 410.3019520093609
+    },
+    {
+      "engine": "docker",
+      "scenario": "fresh-start",
+      "metric": "stop",
+      "n": 100,
+      "failures": 0,
+      "min": 353.2581,
+      "max": 487.347,
+      "mean": 435.66772199999986,
+      "median": 442.44865,
+      "p90": 472.66145,
+      "p95": 476.432015,
+      "p99": 486.294135,
+      "stddev": 34.98558143734367,
+      "ci95_low": 428.8105480382805,
+      "ci95_high": 442.5248959617192
+    }
+  ]
+}

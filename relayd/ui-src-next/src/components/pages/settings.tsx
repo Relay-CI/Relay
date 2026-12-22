@@ -72,7 +72,7 @@ const ENGINE_OPTIONS = [
     value: "station",
     title: "Station",
     summary:
-      "Experimental runtime. Keep this for local/WSL workflows until Station is stable.",
+      "Preview engine for Linux and WSL. Check workload compatibility before switching.",
   },
 ];
 
@@ -833,6 +833,15 @@ export function SettingsPage({
               ))}
             </SegmentCard>
           </div>
+          {draftEngine === "station" && (
+            <aside aria-label="Station compatibility" className="rounded-lg border border-amber-300/25 bg-amber-300/5 p-3 space-y-1 text-xs leading-relaxed text-white/80">
+              <h3 className="font-medium text-amber-200">Before deploying with Station</h3>
+              <p>Changing engines does not copy Docker data. Test the new lane and verify a backup before switching traffic.</p>
+              {!!config.volumes?.length && <p>Review {config.volumes.length} configured mount(s) for host permissions, ownership and persistence.</p>}
+              {config.traffic_mode === "canary" && <p>Verify weighted routing support before using a canary rollout.</p>}
+              <p>Configured limits · CPU {config.cpu_limit || "default"} · Memory {config.mem_limit || "default"}</p>
+            </aside>
+          )}
           <SegmentCard
             label="Edge Access"
             description={

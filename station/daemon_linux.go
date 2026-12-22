@@ -19,7 +19,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"golang.org/x/sys/unix"
 	"io"
 	"net"
 	"net/http"
@@ -28,6 +30,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -60,6 +63,8 @@ type daemonPruneReq struct {
 // ─── container run / stop ─────────────────────────────────────────────────────
 
 type daemonRunContainerReq struct {
+	AppArmor   string   `json:"apparmor,omitempty"`
+	UserNS     string   `json:"userns,omitempty"`
 	App        string   `json:"app"`
 	Image      string   `json:"image"`
 	Command    []string `json:"command,omitempty"`
@@ -69,13 +74,31 @@ type daemonRunContainerReq struct {
 	NetMode    string   `json:"net_mode,omitempty"`
 	Restart    string   `json:"restart,omitempty"`
 	Port       int      `json:"port,omitempty"`
+
+	Network      string   `json:"network,omitempty"`
+	CPUs         string   `json:"cpus,omitempty"`        // Docker --cpus, e.g. "0.5"
+	Memory       string   `json:"memory,omitempty"`      // Docker --memory, e.g. "512m"
+	MemorySwap   string   `json:"memory_swap,omitempty"` // Docker --memory-swap
+	PidsLimit    int      `json:"pids_limit,omitempty"`
+	CPUWeight    int      `json:"cpu_weight,omitempty"`
+	User         string   `json:"user,omitempty"`
+	ReadOnly     bool     `json:"read_only,omitempty"`
+	Tmpfs        []string `json:"tmpfs,omitempty"`
+	CapDrop      []string `json:"cap_drop,omitempty"`
+	CapAdd       []string `json:"cap_add,omitempty"`
+	AllowPrivEsc bool     `json:"allow_privilege_escalation,omitempty"`
+	StopGraceMS  int      `json:"stop_grace_ms,omitempty"`
+	PortForward  bool     `json:"port_forward,omitempty"` // also expose on 127.0.0.1:port (needs iptables)
+	Publish      bool     `json:"publish,omitempty"`      // relay a pre-forwarded loopback port to the container
 }
 
 type daemonRunContainerResp struct {
-	ID   string `json:"id"`
-	PID  int    `json:"pid"`
-	Port int    `json:"port"`
-	IP   string `json:"ip,omitempty"`
+	ID       string             `json:"id"`
+	PID      int                `json:"pid"`
+	Port     int                `json:"port"`
+	IP       string             `json:"ip,omitempty"`
+	HostPort int                `json:"host_port,omitempty"` // published loopback port
+	PhasesUS map[string]float64 `json:"phases_us,omitempty"`
 }
 
 type daemonStopAppReq struct {
@@ -85,20 +108,25 @@ type daemonStopAppReq struct {
 // ─── proxy ────────────────────────────────────────────────────────────────────
 
 type daemonProxyReq struct {
-	App             string `json:"app"`
-	Port            int    `json:"port,omitempty"`
-	ActiveUpstream  string `json:"active_upstream"`
-	StandbyUpstream string `json:"standby_upstream,omitempty"`
-	ActiveSlot      string `json:"active_slot,omitempty"`
-	StandbySlot     string `json:"standby_slot,omitempty"`
-	TrafficMode     string `json:"traffic_mode,omitempty"`
-	CookieName      string `json:"cookie_name,omitempty"`
-	PublicHost      string `json:"public_host,omitempty"`
-	AuthURL         string `json:"auth_url,omitempty"`
-	SessionURL      string `json:"session_url,omitempty"`
-	SessionToken    string `json:"session_token,omitempty"`
-	ClearStandby    bool   `json:"clear_standby,omitempty"`
-	ClearPublicHost bool   `json:"clear_public_host,omitempty"`
+	StandbyWeight      *int     `json:"standby_weight,omitempty"`
+	ExpectedGeneration *uint64  `json:"expected_generation,omitempty"`
+	App                string   `json:"app"`
+	Port               int      `json:"port,omitempty"`
+	Transport          string   `json:"transport,omitempty"`
+	ActiveUpstreams    []string `json:"active_upstreams,omitempty"`
+	StandbyUpstreams   []string `json:"standby_upstreams,omitempty"`
+	ActiveUpstream     string   `json:"active_upstream"`
+	StandbyUpstream    string   `json:"standby_upstream,omitempty"`
+	ActiveSlot         string   `json:"active_slot,omitempty"`
+	StandbySlot        string   `json:"standby_slot,omitempty"`
+	TrafficMode        string   `json:"traffic_mode,omitempty"`
+	CookieName         string   `json:"cookie_name,omitempty"`
+	PublicHost         string   `json:"public_host,omitempty"`
+	AuthURL            string   `json:"auth_url,omitempty"`
+	SessionURL         string   `json:"session_url,omitempty"`
+	SessionToken       string   `json:"session_token,omitempty"`
+	ClearStandby       bool     `json:"clear_standby,omitempty"`
+	ClearPublicHost    bool     `json:"clear_public_host,omitempty"`
 }
 
 type daemonProxyStartResp struct {
@@ -115,19 +143,17 @@ func cmdDaemon(portFile string) {
 	if portFile == "" {
 		portFile = "/tmp/relay-station-agent.port"
 	}
-
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err := os.MkdirAll(stateBaseDir(), 0700); err != nil {
+		die("daemon state: %v", err)
+	}
+	owner, err := os.OpenFile(filepath.Join(stateBaseDir(), "daemon.lock"), os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "[station-daemon] listen:", err)
-		os.Exit(1)
+		die("daemon lock: %v", err)
 	}
-	port := l.Addr().(*net.TCPAddr).Port
-
-	_ = os.MkdirAll(filepath.Dir(portFile), 0755)
-	if writeErr := os.WriteFile(portFile, []byte(strconv.Itoa(port)), 0644); writeErr != nil {
-		fmt.Fprintf(os.Stderr, "[station-daemon] write port file: %v\n", writeErr)
+	defer owner.Close()
+	if err = unix.Flock(int(owner.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		die("state already in use: %v", err)
 	}
-	fmt.Printf("[station-daemon] pid=%d port=%d\n", os.Getpid(), port)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", daemonHealth)
@@ -137,12 +163,109 @@ func cmdDaemon(portFile string) {
 	mux.HandleFunc("/snapshots", daemonListSnapshots)
 	mux.HandleFunc("/snapshots/prune", daemonPruneSnapshots)
 	mux.HandleFunc("/container/run", daemonContainerRun)
+	mux.HandleFunc("HEAD /container/running", daemonContainerRunning)
+	mux.HandleFunc("POST /container/wait-ready", daemonContainerWaitReady)
+	mux.HandleFunc("GET /container/stats", daemonContainerStats)
+	mux.HandleFunc("GET /container/logs", daemonContainerLogs)
+	mux.HandleFunc("GET /stats", daemonStats)
 	mux.HandleFunc("/container/stop", daemonContainerStop)
 	mux.HandleFunc("/proxy/start", daemonProxyStart)
+	mux.HandleFunc("HEAD /proxy/running", func(w http.ResponseWriter, r *http.Request) {
+		app := r.URL.Query().Get("app")
+		if app == "" || app == "." || app == ".." || filepath.Base(app) != app {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		rec := loadSlotRecord(app)
+		if rec == nil || !isProxyProcess(rec) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("X-Station-Generation", strconv.FormatUint(rec.Generation, 10))
+		w.Header().Set("X-Station-Port", strconv.Itoa(rec.ProxyPort))
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("/proxy/swap", daemonProxySwap)
 	mux.HandleFunc("/proxy/stop", daemonProxyStop)
+	handler := http.MaxBytesHandler(requireAuth(mux), 8<<20)
 
-	if err := http.Serve(l, mux); err != nil {
+	// Pre-forwarded publish ports matter only to a Windows host, which
+	// reaches the daemon over TCP.
+	poolSize := publishPoolSize()
+	if os.Getenv("STATION_TCP") == "0" {
+		poolSize = 0
+	}
+	initPublishPool(poolSize)
+	if os.Getuid() == 0 {
+		reconcileOnStart()
+	}
+
+	// Primary endpoint: a Unix socket readable by root (or STATION_SOCKET_GROUP).
+	sockPath := strings.TrimSpace(os.Getenv("STATION_SOCKET"))
+	if sockPath == "" && os.Getuid() == 0 {
+		sockPath = "/run/station/station.sock"
+	}
+	errc := make(chan error, 2)
+	if sockPath != "" && sockPath != "off" {
+		_ = os.MkdirAll(filepath.Dir(sockPath), 0755)
+		if st, err := os.Lstat(sockPath); err == nil {
+			if st.Mode()&os.ModeSocket == 0 {
+				die("refusing to replace a non-socket at %s", sockPath)
+			}
+			if c, e := net.DialTimeout("unix", sockPath, time.Second); e == nil {
+				c.Close()
+				die("socket already in use: %s", sockPath)
+			} else if !errors.Is(e, unix.ECONNREFUSED) {
+				die("socket check: %v", e)
+			}
+			if err = os.Remove(sockPath); err != nil {
+				die("remove stale socket: %v", err)
+			}
+		}
+		old := unixUmask(0o177)
+		ul, err := net.Listen("unix", sockPath)
+		unixUmask(old)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "[station-daemon] unix listen:", err)
+			os.Exit(1)
+		}
+		applySocketGroup(sockPath)
+		fmt.Printf("[station-daemon] pid=%d socket=%s\n", os.Getpid(), sockPath)
+		go func() {
+			errc <- (&http.Server{ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 90 * time.Second, Handler: handler}).Serve(ul)
+		}()
+	}
+
+	// TCP endpoint for the Windows host (WSL forwards 127.0.0.1). Every request
+	// except /health needs the bearer token from the token file.
+	if os.Getenv("STATION_TCP") != "0" {
+		tokenPath := strings.TrimSpace(os.Getenv("STATION_TOKEN_FILE"))
+		if tokenPath == "" {
+			tokenPath = filepath.Join(filepath.Dir(portFile), "relay-station-agent.token")
+		}
+		tok, err := loadOrCreateToken(tokenPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "[station-daemon] token:", err)
+			os.Exit(1)
+		}
+		daemonToken = tok
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "[station-daemon] listen:", err)
+			os.Exit(1)
+		}
+		port := l.Addr().(*net.TCPAddr).Port
+		_ = os.MkdirAll(filepath.Dir(portFile), 0755)
+		if writeErr := atomicWriteFile(portFile, []byte(strconv.Itoa(port)), 0644); writeErr != nil {
+			fmt.Fprintf(os.Stderr, "[station-daemon] write port file: %v\n", writeErr)
+		}
+		fmt.Printf("[station-daemon] pid=%d port=%d token-file=%s\n", os.Getpid(), port, tokenPath)
+		srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 90 * time.Second, Handler: handler, ConnContext: func(ctx context.Context, _ net.Conn) context.Context {
+			return context.WithValue(ctx, ctxTCP, true)
+		}}
+		go func() { errc <- srv.Serve(l) }()
+	}
+	if err := <-errc; err != nil {
 		fmt.Fprintln(os.Stderr, "[station-daemon] serve:", err)
 	}
 }
@@ -151,7 +274,7 @@ func cmdDaemon(portFile string) {
 
 func daemonHealth(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set(hdrContentType, mimeJSON)
-	_, _ = io.WriteString(w, `{"ok":true}`)
+	_, _ = io.WriteString(w, `{"ok":true,"features":["wait-ready","publish","limits","stats","logs","route-pools-v1"]}`)
 }
 
 // daemonBuild handles POST /build-dockerfile.
@@ -167,7 +290,7 @@ func daemonBuild(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msgBadRequest+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if req.Dockerfile == "" || req.ContextDir == "" || req.SnapshotName == "" {
+	if req.Dockerfile == "" || req.ContextDir == "" || !validSnapshotName(req.SnapshotName) {
 		http.Error(w, "dockerfile, context_dir and snapshot_name required", http.StatusBadRequest)
 		return
 	}
@@ -209,13 +332,9 @@ func daemonBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Atomically replace any prior snapshot with the new rootfs.
-	_ = os.RemoveAll(snapshotPath(req.SnapshotName))
-	if err := os.MkdirAll(snapshotStore(), 0755); err != nil {
-		daemonErr(w, "snapshot store: "+err.Error())
-		return
-	}
-	if err := hardlinkCopy(outDir, snapshotPath(req.SnapshotName)); err != nil {
+	// Build output and snapshots share the same store. Publish once, without
+	// traversing the rootfs or exposing a partially copied image.
+	if err := publishBuild(outDir, snapshotStore(), req.SnapshotName); err != nil {
 		daemonErr(w, "snapshot save: "+err.Error())
 		return
 	}
@@ -235,12 +354,11 @@ func daemonSnapshotSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	_ = os.RemoveAll(snapshotPath(req.Name))
-	if err := os.MkdirAll(snapshotStore(), 0755); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if !validSnapshotName(req.Name) {
+		http.Error(w, "invalid snapshot name", 400)
 		return
 	}
-	if err := hardlinkCopy(req.SrcDir, snapshotPath(req.Name)); err != nil {
+	if err := saveSnapshot(req.Name, req.SrcDir); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -254,9 +372,23 @@ func daemonSnapshotSave(w http.ResponseWriter, r *http.Request) {
 //	DELETE /snapshot/<name>            — remove snapshot
 func daemonSnapshotByName(w http.ResponseWriter, r *http.Request) {
 	tail := strings.TrimPrefix(r.URL.Path, "/snapshot/")
+	if !validSnapshotName(strings.TrimSuffix(tail, "/manifest")) {
+		http.Error(w, "invalid snapshot name", 400)
+		return
+	}
 
 	if name, ok := strings.CutSuffix(tail, "/manifest"); ok {
-		data, err := os.ReadFile(filepath.Join(snapshotPath(name), "station-manifest.json"))
+		dir, err := snapshotDirectory(name)
+		if err != nil || r.Method != http.MethodGet {
+			http.Error(w, "manifest not found", 404)
+			return
+		}
+		manifest := filepath.Join(dir, "station-manifest.json")
+		if info, err := os.Lstat(manifest); err != nil || !info.Mode().IsRegular() {
+			http.Error(w, "invalid manifest", 404)
+			return
+		}
+		data, err := os.ReadFile(manifest)
 		if err != nil {
 			http.Error(w, "manifest not found", http.StatusNotFound)
 			return
@@ -274,10 +406,13 @@ func daemonSnapshotByName(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodDelete:
-		_ = os.RemoveAll(snapshotPath(name))
+		if err := os.RemoveAll(snapshotPath(name)); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	case http.MethodGet:
-		if _, err := os.Stat(snapshotPath(name)); err != nil {
+		if _, err := snapshotDirectory(name); err != nil {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
@@ -291,7 +426,7 @@ func daemonListSnapshots(w http.ResponseWriter, _ *http.Request) {
 	entries, _ := os.ReadDir(snapshotStore())
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() && validSnapshotName(e.Name()) {
 			names = append(names, e.Name())
 		}
 	}
@@ -309,6 +444,10 @@ func daemonPruneSnapshots(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	if !validSnapshotName(req.Prefix) {
+		http.Error(w, "invalid prefix", 400)
+		return
+	}
 	keepSet := make(map[string]struct{}, len(req.Keep))
 	for _, k := range req.Keep {
 		if k = strings.TrimSpace(k); k != "" {
@@ -321,13 +460,16 @@ func daemonPruneSnapshots(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		name := e.Name()
-		if !strings.HasPrefix(name, req.Prefix) {
+		if !validSnapshotName(name) || !strings.HasPrefix(name, req.Prefix) {
 			continue
 		}
 		if _, ok := keepSet[name]; ok {
 			continue
 		}
-		_ = os.RemoveAll(snapshotPath(name))
+		if err := os.RemoveAll(snapshotPath(name)); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -431,62 +573,130 @@ func daemonContainerRun(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-// runContainerForDaemon is the error-returning equivalent of cmdRun, used by
-// the daemon HTTP handler so errors become HTTP responses rather than os.Exit.
+// runContainerForDaemon starts a container and supervises it in-process.
 func runContainerForDaemon(req daemonRunContainerReq) (*daemonRunContainerResp, error) {
+	t0 := time.Now()
 	id := randID()
-	rec, err := buildContainerRecord(id, req)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := prepareNetworkEnv(rec); err != nil {
-		releaseImageRootfs(rec)
-		return nil, fmt.Errorf("network: %w", err)
-	}
-	if err := os.MkdirAll(containerDir(id), 0755); err != nil {
-		releaseImageRootfs(rec)
-		return nil, fmt.Errorf("create state dir: %w", err)
-	}
-	lf, createErr := os.Create(logPath(id))
-	if createErr != nil {
-		releaseImageRootfs(rec)
-		return nil, fmt.Errorf("create log: %w", createErr)
-	}
-
-	pid, spawnErr := doSpawn(rec, false, lf)
-	_ = lf.Close()
-	if spawnErr != nil {
-		_ = os.RemoveAll(containerDir(id))
-		releaseImageRootfs(rec)
-		return nil, fmt.Errorf("spawn: %w", spawnErr)
-	}
-
-	rec.PID = pid
-	if err := saveRecord(rec); err != nil {
+	// Record the intent before creating anything. If the daemon dies before it
+	// answers, the next one removes everything that belongs to this ID.
+	if err := saveRecord(&ContainerRecord{ID: id, App: req.App, Starting: true}); err != nil {
+		removeUnacknowledged(id)
 		return nil, fmt.Errorf("save state: %w", err)
 	}
-	if req.Restart == "always" {
-		rec.SupervisorPID = supervise(rec)
-		if rec.SupervisorPID > 0 {
-			_ = saveRecord(rec)
+	rec, err := buildContainerRecord(id, req)
+	if err != nil {
+		removeUnacknowledged(id)
+		return nil, err
+	}
+	tRecord := time.Since(t0)
+	cleanup := func() {
+		forgetContainerNetwork(rec)
+		if req.Port == 0 {
+			releasePort(req.App)
+		}
+		_ = os.RemoveAll(filepath.Join(runBaseDir(), "etc", id))
+		releaseImageRootfs(rec)
+		_ = os.RemoveAll(containerDir(id))
+	}
+	if err := prepareNetworkEnv(rec); err != nil {
+		cleanup()
+		return nil, fmt.Errorf("network: %w", err)
+	}
+	if err := os.MkdirAll(containerDir(id), 0700); err != nil {
+		cleanup()
+		return nil, fmt.Errorf("create state dir: %w", err)
+	}
+	lf, createErr := os.OpenFile(logPath(id), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if createErr != nil {
+		cleanup()
+		return nil, fmt.Errorf("create log: %w", createErr)
+	}
+	tPrep := time.Since(t0)
+	res, spawnErr := spawnContainer(rec, nil, lf, lf)
+	_ = lf.Close()
+	if spawnErr != nil {
+		cleanup()
+		return nil, fmt.Errorf("spawn: %w", spawnErr)
+	}
+	rec.PID = res.PID
+	rec.Started = time.Now()
+	// A failure before adoption still owns the child and pidfd.
+	abort := func() {
+		if res.PidFD >= 0 {
+			defer unix.Close(res.PidFD)
+		}
+		_ = res.Cmd.Process.Kill()
+		_ = res.Cmd.Wait()
+		if rec.Cgroup {
+			_ = cgroupKill(rec.ID, 2*time.Second)
+		}
+		if rec.PublishedPort > 0 {
+			publisher.release(rec.PublishedPort)
+		}
+		cleanup()
+	}
+	if req.PortForward && rec.IP != "" {
+		if err := addPortForward(rec.Port, rec.IP); err == nil {
+			rec.PortForward = true
+		} else {
+			abort()
+			return nil, fmt.Errorf("port-forward: %w", err)
 		}
 	}
-	return &daemonRunContainerResp{ID: id, PID: pid, Port: rec.Port, IP: rec.IP}, nil
+	if req.Publish && rec.IP != "" && rec.Port > 0 {
+		hp, err := publisher.acquire(net.JoinHostPort(rec.IP, strconv.Itoa(rec.Port)), 0)
+		if err != nil {
+			abort()
+			return nil, err
+		}
+		rec.PublishedPort = hp
+	}
+	tSave := time.Now()
+	if err := saveRecord(rec); err != nil {
+		abort()
+		return nil, fmt.Errorf("save state: %w", err)
+	}
+	cmd := res.Cmd
+	adopt(rec, res.PidFD, func() (int, error) { return waitCmd(cmd) })
+	phases := map[string]float64{
+		"record":  us(tRecord),
+		"prepare": us(tPrep - tRecord),
+		"save":    us(time.Since(tSave)),
+		"total":   us(time.Since(t0)),
+	}
+	for k, v := range res.Phases {
+		phases[k] = us(v)
+	}
+	return &daemonRunContainerResp{ID: id, PID: res.PID, Port: rec.Port, IP: rec.IP, HostPort: rec.PublishedPort, PhasesUS: phases}, nil
 }
+
+func us(d time.Duration) float64 { return float64(d.Nanoseconds()) / 1e3 }
 
 // buildContainerRecord prepares a ContainerRecord from a run request without
 // spawning the process — allocates port, loads manifest, builds env map.
 func buildContainerRecord(id string, req daemonRunContainerReq) (*ContainerRecord, error) {
-	extraEnv, cmdArgs, workDir, err := resolveImageMeta(req)
+	tr := newTracer("record " + id)
+	if req.UserNS != "" && req.UserNS != "host" {
+		return nil, fmt.Errorf("requested user namespace mode %q is unavailable on the privileged daemon", req.UserNS)
+	}
+	if profile := os.Getenv("STATION_APPARMOR_PROFILE"); profile != "" {
+		if req.AppArmor != "" && profile != req.AppArmor {
+			return nil, fmt.Errorf("AppArmor profile conflicts with daemon policy")
+		}
+		req.AppArmor = profile
+	}
+	extraEnv, cmdArgs, workDir, err := resolveImageMeta(&req)
 	if err != nil {
 		return nil, err
 	}
+	tr.mark("image-meta")
 
 	dir, isOverlay, err := prepareImageRootfs(req.Image, id)
 	if err != nil {
 		return nil, fmt.Errorf("image rootfs: %w", err)
 	}
+	tr.mark("rootfs-dirs")
+	defer tr.mark("ports+volumes")
 
 	cleanupRootfs := func() {
 		releaseImageRootfs(&ContainerRecord{WorkDir: imageWorkPath(id, isOverlay), OverlayActive: isOverlay})
@@ -505,14 +715,28 @@ func buildContainerRecord(id string, req daemonRunContainerReq) (*ContainerRecor
 		}
 	}
 
-	resolvedVolumes, err := resolveVolumeSpecs(req.Volumes)
+	resolvedVolumes, err := resolveVolumeSpecsForUser(req.Volumes, req.User)
 	if err != nil {
 		cleanupRootfs()
 		return nil, fmt.Errorf("volumes: %w", err)
 	}
+	limits, err := requestLimits(req)
+	if err != nil {
+		cleanupRootfs()
+		return nil, err
+	}
 
 	env := buildContainerEnv(id, req.App, port, workDir, resolvedVolumes, req.ExtraHosts, extraEnv)
 	return &ContainerRecord{
+		Network: strings.TrimSpace(req.Network),
+		Limits:  limits,
+		User:    strings.TrimSpace(req.User), AppArmor: req.AppArmor,
+		ReadOnly:      req.ReadOnly,
+		Tmpfs:         req.Tmpfs,
+		CapDrop:       req.CapDrop,
+		CapAdd:        req.CapAdd,
+		AllowPrivEsc:  req.AllowPrivEsc,
+		StopGraceMS:   req.StopGraceMS,
 		ID:            id,
 		App:           req.App,
 		Dir:           dir,
@@ -533,8 +757,37 @@ func buildContainerRecord(id string, req daemonRunContainerReq) (*ContainerRecor
 	}, nil
 }
 
+// requestLimits converts Docker-style limit strings.
+func requestLimits(req daemonRunContainerReq) (ResourceLimits, error) {
+	var lim ResourceLimits
+	var err error
+	if lim.CPUs, err = parseCPUs(req.CPUs); err != nil {
+		return lim, err
+	}
+	if lim.MemoryBytes, err = parseMemory(req.Memory); err != nil {
+		return lim, err
+	}
+	if lim.MemoryBytes < 0 {
+		lim.MemoryBytes = 0
+	}
+	if req.MemorySwap != "" {
+		if lim.MemorySwapBytes, err = parseMemory(req.MemorySwap); err != nil {
+			return lim, err
+		}
+	}
+	if req.PidsLimit < -1 || req.CPUWeight < 0 || req.CPUWeight > 10000 {
+		return lim, fmt.Errorf("invalid pids limit or CPU weight")
+	}
+	if lim.MemorySwapBytes > 0 && (lim.MemoryBytes == 0 || lim.MemorySwapBytes < lim.MemoryBytes) {
+		return lim, fmt.Errorf("memory plus swap must include the memory limit")
+	}
+	lim.PidsLimit = req.PidsLimit
+	lim.CPUWeight = req.CPUWeight
+	return lim, nil
+}
+
 // resolveImageMeta loads the image manifest and merges req.Env on top.
-func resolveImageMeta(req daemonRunContainerReq) (extraEnv map[string]string, cmdArgs []string, workDir string, err error) {
+func resolveImageMeta(req *daemonRunContainerReq) (extraEnv map[string]string, cmdArgs []string, workDir string, err error) {
 	manifest, loadErr := loadImageManifest(req.Image)
 	if loadErr != nil {
 		return nil, nil, "", fmt.Errorf("image manifest: %w", loadErr)
@@ -542,6 +795,9 @@ func resolveImageMeta(req daemonRunContainerReq) (extraEnv map[string]string, cm
 	extraEnv = make(map[string]string, len(manifest.Env))
 	for k, v := range manifest.Env {
 		extraEnv[k] = v
+	}
+	if strings.TrimSpace(req.User) == "" {
+		req.User = manifest.User
 	}
 	workDir = strings.TrimSpace(manifest.WorkDir)
 	cmdArgs = append([]string(nil), req.Command...)
@@ -598,31 +854,25 @@ func daemonContainerStop(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Stop the edge proxy for this app if running.
-	if rec := loadSlotRecord(req.App); rec != nil {
-		if rec.PID > 0 && pidAlive(rec.PID) {
-			_ = killProcess(rec.PID)
-		}
-		_ = os.RemoveAll(proxyDir(req.App))
+	if err := stopProxyListener(req.App); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 
-	// Stop all containers belonging to this app.
+	// Stop all containers belonging to this app, concurrently.
+	var wg sync.WaitGroup
 	for _, rec := range allRecords() {
-		if rec.App != req.App {
+		if rec.App != req.App || rec.Starting { // its launch request owns it
 			continue
 		}
-		if rec.SupervisorPID > 0 && pidAlive(rec.SupervisorPID) {
-			_ = killProcess(rec.SupervisorPID)
-		}
-		if rec.PID > 0 && pidAlive(rec.PID) {
-			_ = killProcess(rec.PID)
-		}
-		if rec.App != "" {
-			releasePort(rec.App)
-		}
-		_ = os.RemoveAll(containerDir(rec.ID))
-		teardownContainerNetwork(rec)
-		releaseImageRootfs(rec)
+		wg.Add(1)
+		go func(rec *ContainerRecord) {
+			defer wg.Done()
+			stopContainerRecord(rec)
+		}(rec)
 	}
+	wg.Wait()
+	releasePort(req.App)
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -638,15 +888,35 @@ func daemonProxyStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msgBadRequest+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if req.App == "" {
+	if !validProxyApp(req.App) {
 		http.Error(w, msgAppRequired, http.StatusBadRequest)
 		return
 	}
+	unlock, lockErr := lockProxy(req.App)
+	if lockErr != nil {
+		http.Error(w, lockErr.Error(), 500)
+		return
+	}
+	defer unlock()
 	if strings.TrimSpace(req.ActiveUpstream) == "" {
 		http.Error(w, "active_upstream is required", http.StatusBadRequest)
 		return
 	}
 
+	if old := loadProxyIdentity(req.App); old != nil && isProxyProcess(old) {
+		if loadSlotRecord(req.App) != nil {
+			http.Error(w, "proxy already running", 409)
+			return
+		}
+		// Its journal is unreadable, so it can never switch again. This request
+		// carries a complete route: replace the listener.
+		daemonLog("proxy %s: replacing listener with unreadable route journal", req.App)
+		_ = killProcess(old.PID)
+	}
+	if req.Transport != "" && req.Transport != "tcp" && req.Transport != "http" {
+		http.Error(w, "unsupported proxy transport", 400)
+		return
+	}
 	port := req.Port
 	if port == 0 {
 		var err error
@@ -658,39 +928,38 @@ func daemonProxyStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rec := normalizeSlotRecord(&SlotRecord{
-		App:             req.App,
-		ProxyPort:       port,
-		ActiveUpstream:  strings.TrimSpace(req.ActiveUpstream),
-		StandbyUpstream: strings.TrimSpace(req.StandbyUpstream),
-		ActiveSlot:      firstProxyValue(normalizeProxySlot(req.ActiveSlot), "blue"),
-		StandbySlot:     normalizeProxySlot(req.StandbySlot),
-		TrafficMode:     firstProxyValue(normalizeProxyTrafficMode(req.TrafficMode), "edge"),
-		CookieName:      firstProxyValue(strings.TrimSpace(req.CookieName), "station_slot"),
-		PublicHost:      strings.TrimSpace(req.PublicHost),
-		AuthURL:         strings.TrimSpace(req.AuthURL),
-		SessionURL:      strings.TrimSpace(req.SessionURL),
-		SessionToken:    strings.TrimSpace(req.SessionToken),
+		App:              req.App,
+		ProxyPort:        port,
+		Transport:        req.Transport,
+		ActiveUpstreams:  req.ActiveUpstreams,
+		StandbyUpstreams: req.StandbyUpstreams,
+		ActiveUpstream:   strings.TrimSpace(req.ActiveUpstream),
+		StandbyUpstream:  strings.TrimSpace(req.StandbyUpstream),
+		ActiveSlot:       firstProxyValue(normalizeProxySlot(req.ActiveSlot), "blue"),
+		StandbySlot:      normalizeProxySlot(req.StandbySlot),
+		TrafficMode:      firstProxyValue(normalizeProxyTrafficMode(req.TrafficMode), "edge"),
+		CookieName:       firstProxyValue(strings.TrimSpace(req.CookieName), "station_slot"),
+		PublicHost:       strings.TrimSpace(req.PublicHost),
+		AuthURL:          strings.TrimSpace(req.AuthURL),
+		SessionURL:       strings.TrimSpace(req.SessionURL),
+		SessionToken:     strings.TrimSpace(req.SessionToken),
 	})
-	if err := saveSlotRecord(rec); err != nil {
-		http.Error(w, "save proxy config: "+err.Error(), http.StatusInternalServerError)
+	if req.StandbyWeight != nil {
+		rec.StandbyWeight = *req.StandbyWeight
+	}
+	if err := validateRoute(rec); err != nil {
+		http.Error(w, err.Error(), 400)
 		return
 	}
-
-	self, err := os.Executable()
-	if err != nil {
-		http.Error(w, "resolve executable: "+err.Error(), http.StatusInternalServerError)
+	if err := launchProxy(rec); err != nil {
+		// Unacknowledged, so a later daemon start must not bring it up.
+		_ = os.RemoveAll(proxyDir(req.App))
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	pid, err := startDetachedProcess(self, []string{proxyMagic, req.App})
-	if err != nil {
-		http.Error(w, "start proxy daemon: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	rec.PID = pid
-	_ = saveSlotRecord(rec)
 
 	w.Header().Set(hdrContentType, mimeJSON)
-	_ = json.NewEncoder(w).Encode(daemonProxyStartResp{Port: port, PID: pid})
+	_ = json.NewEncoder(w).Encode(daemonProxyStartResp{Port: port, PID: rec.PID})
 }
 
 func daemonProxySwap(w http.ResponseWriter, r *http.Request) {
@@ -703,26 +972,61 @@ func daemonProxySwap(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msgBadRequest+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if req.App == "" {
+	if !validProxyApp(req.App) {
 		http.Error(w, msgAppRequired, http.StatusBadRequest)
 		return
 	}
+	unlock, lockErr := lockProxy(req.App)
+	if lockErr != nil {
+		http.Error(w, lockErr.Error(), 500)
+		return
+	}
+	defer unlock()
 	rec := loadSlotRecord(req.App)
 	if rec == nil {
 		http.Error(w, "no proxy for app "+req.App, http.StatusNotFound)
 		return
 	}
-	applyProxySwap(rec, req)
-	if err := saveSlotRecord(rec); err != nil {
-		http.Error(w, "save proxy config: "+err.Error(), http.StatusInternalServerError)
+	if req.ExpectedGeneration != nil && *req.ExpectedGeneration != rec.Generation {
+		http.Error(w, "stale route generation", 409)
 		return
 	}
+	prev := *rec
+	applyProxySwap(rec, req)
+	if req.StandbyWeight != nil {
+		rec.StandbyWeight = *req.StandbyWeight
+	}
+	if err := validateRoute(normalizeSlotRecord(rec)); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	if rec.Journal == "" {
+		// Listeners of older releases cannot confirm a generation. The client
+		// replaces them through /proxy/start.
+		w.Header().Set("X-Station-Proxy", "legacy")
+		http.Error(w, "restart legacy proxy before switching", 409)
+		return
+	}
+	timing, err := commitRoute(&prev, rec)
+	w.Header().Set("X-Station-Generation", strconv.FormatUint(rec.Generation, 10))
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, errRouteRestored) || timing.Persist == 0 {
+			status = http.StatusBadGateway
+		}
+		daemonLog("proxy %s: switch failed: %v", req.App, err)
+		http.Error(w, err.Error(), status)
+		return
+	}
+	w.Header().Set("Server-Timing", fmt.Sprintf("persist;dur=%.3f, control;dur=%.3f", us(timing.Persist)/1000, us(timing.Control)/1000))
+	w.Header().Set("X-Station-Swap", "applied")
 	w.WriteHeader(http.StatusOK)
 }
 
 // applyProxySwap mutates rec in-place according to the swap request fields.
 func applyProxySwap(rec *SlotRecord, req daemonProxyReq) {
 	if s := strings.TrimSpace(req.ActiveUpstream); s != "" {
+		rec.ActiveUpstreams = req.ActiveUpstreams
 		rec.ActiveUpstream = s
 	}
 	applyProxyStandby(rec, req)
@@ -752,11 +1056,14 @@ func applyProxySwap(rec *SlotRecord, req daemonProxyReq) {
 
 func applyProxyStandby(rec *SlotRecord, req daemonProxyReq) {
 	if req.ClearStandby {
+		rec.StandbyWeight = 0
+		rec.StandbyUpstreams = nil
 		rec.StandbyUpstream = ""
 		rec.StandbySlot = ""
 		return
 	}
 	if s := strings.TrimSpace(req.StandbyUpstream); s != "" {
+		rec.StandbyUpstreams = req.StandbyUpstreams
 		rec.StandbyUpstream = s
 		rec.StandbySlot = firstProxyValue(normalizeProxySlot(req.StandbySlot), rec.StandbySlot, nextProxySlot(rec.ActiveSlot))
 	}
@@ -780,15 +1087,100 @@ func daemonProxyStop(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msgBadRequest+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if req.App == "" {
+	if !validProxyApp(req.App) {
 		http.Error(w, msgAppRequired, http.StatusBadRequest)
 		return
 	}
-
-	rec := loadSlotRecord(req.App)
-	if rec != nil && rec.PID > 0 && pidAlive(rec.PID) {
-		_ = killProcess(rec.PID)
+	if err := stopProxyListener(req.App); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	_ = os.RemoveAll(proxyDir(req.App))
 	w.WriteHeader(http.StatusOK)
+}
+
+// Only report liveness. Container records contain environment secrets.
+func daemonContainerRunning(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" || len(id) > 20 || strings.Trim(id, "0123456789abcdef") != "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	rec, err := loadRecord(id)
+	if err != nil || rec == nil || rec.ID != id || rec.PID <= 0 || !pidAlive(rec.PID) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if r.URL.Query().Get("probe") == "http" {
+		path := r.URL.Query().Get("path")
+		strict := path != ""
+		if !strict {
+			path = "/"
+		}
+		if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.ContainsAny(path, "?#") {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		host := rec.IP
+		if host == "" {
+			host = "127.0.0.1"
+		}
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, "http://"+net.JoinHostPort(host, strconv.Itoa(rec.Port))+path, nil)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		req.Header.Set("User-Agent", "Relay-Readiness/1")
+		client := http.Client{Timeout: 1500 * time.Millisecond, Transport: &http.Transport{DisableKeepAlives: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := client.Do(req)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		resp.Body.Close()
+		if strict && resp.StatusCode/100 != 2 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func daemonContainerWaitReady(w http.ResponseWriter, r *http.Request) {
+	var req waitReadyReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, msgBadRequest+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.ID == "" || len(req.ID) > 20 || strings.Trim(req.ID, "0123456789abcdef") != "" {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, waitReady(r.Context(), req))
+}
+
+func daemonContainerStats(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, collectStats(r.URL.Query().Get("app")))
+}
+
+func daemonStats(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{"daemon": selfStats(), "containers": collectStats("")})
+}
+
+// daemonContainerLogs returns the tail of a container's log.
+func daemonContainerLogs(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" || len(id) > 20 || strings.Trim(id, "0123456789abcdef") != "" {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	n, _ := strconv.Atoi(r.URL.Query().Get("tail"))
+	if n <= 0 || n > 10000 {
+		n = 200
+	}
+	w.Header().Set(hdrContentType, "text/plain; charset=utf-8")
+	if r.URL.Query().Get("follow") == "1" {
+		followContainerLog(w, r, id, n)
+		return
+	}
+	_, _ = io.WriteString(w, tailFile(logPath(id), n))
 }

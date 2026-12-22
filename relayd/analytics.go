@@ -357,20 +357,22 @@ type adminOpsDeployDelta struct {
 }
 
 type adminOpsContainerUsage struct {
-	ID            string  `json:"id"`
-	Label         string  `json:"label"`
-	Kind          string  `json:"kind"`
-	Container     string  `json:"container"`
-	Running       bool    `json:"running"`
-	CPUPercent    float64 `json:"cpu_percent"`
-	MemUsageBytes int64   `json:"mem_usage_bytes"`
-	MemLimitBytes int64   `json:"mem_limit_bytes"`
-	MemPercent    float64 `json:"mem_percent"`
-	StorageBytes  int64   `json:"storage_bytes"`
-	NetRxBytes    int64   `json:"net_rx_bytes"`
-	NetTxBytes    int64   `json:"net_tx_bytes"`
-	BlockRead     int64   `json:"block_read_bytes"`
-	BlockWrite    int64   `json:"block_write_bytes"`
+	Station       *stationDetail `json:"station,omitempty"`
+	Measured      bool           `json:"measured"`
+	ID            string         `json:"id"`
+	Label         string         `json:"label"`
+	Kind          string         `json:"kind"`
+	Container     string         `json:"container"`
+	Running       bool           `json:"running"`
+	CPUPercent    float64        `json:"cpu_percent"`
+	MemUsageBytes int64          `json:"mem_usage_bytes"`
+	MemLimitBytes int64          `json:"mem_limit_bytes"`
+	MemPercent    float64        `json:"mem_percent"`
+	StorageBytes  int64          `json:"storage_bytes"`
+	NetRxBytes    int64          `json:"net_rx_bytes"`
+	NetTxBytes    int64          `json:"net_tx_bytes"`
+	BlockRead     int64          `json:"block_read_bytes"`
+	BlockWrite    int64          `json:"block_write_bytes"`
 }
 
 type adminOpsLaneUsage struct {
@@ -438,10 +440,11 @@ type adminOpsSummary struct {
 }
 
 type adminOpsResponse struct {
-	GeneratedAt int64           `json:"generated_at"`
-	Summary     adminOpsSummary `json:"summary"`
-	Apps        []adminOpsApp   `json:"apps"`
-	Daemon      adminOpsDaemon  `json:"daemon"`
+	Station     *stationOverview `json:"station,omitempty"`
+	GeneratedAt int64            `json:"generated_at"`
+	Summary     adminOpsSummary  `json:"summary"`
+	Apps        []adminOpsApp    `json:"apps"`
+	Daemon      adminOpsDaemon   `json:"daemon"`
 }
 
 func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
@@ -1035,12 +1038,15 @@ func (s *Server) buildAdminOpsResponse() adminOpsResponse {
 	bundles := map[string]laneBundle{}
 	containerNames := []string{}
 	runningNames := []string{}
+	stationNames := []string{}
+	hasStation := false
 	seenContainers := map[string]struct{}{}
 	for _, ref := range laneRefs {
 		st, err := s.getAppState(ref.App, ref.Env, ref.Branch)
 		if err != nil || st == nil {
 			continue
 		}
+		hasStation = hasStation || firstNonEmptyEngine(st.Engine) == EngineStation
 		targets, laneData, _ := s.runtimeLogTargets(ref.App, ref.Env, ref.Branch)
 		services, _ := s.getProjectServices(ref.App, string(ref.Env), ref.Branch)
 		key := ref.App + "__" + string(ref.Env) + "__" + ref.Branch
@@ -1053,6 +1059,12 @@ func (s *Server) buildAdminOpsResponse() adminOpsResponse {
 				continue
 			}
 			seenContainers[target.Container] = struct{}{}
+			if target.Engine == EngineStation {
+				if target.Running {
+					stationNames = append(stationNames, target.Container)
+				}
+				continue
+			}
 			containerNames = append(containerNames, target.Container)
 			if target.Running {
 				runningNames = append(runningNames, target.Container)
@@ -1062,8 +1074,12 @@ func (s *Server) buildAdminOpsResponse() adminOpsResponse {
 
 	// Only existing containers are passed to docker; asking `docker stats`
 	// about a removed one makes it fail for the whole batch.
+	stationStats := make(chan stationObservation, 1)
+	go func() { stationStats <- observeStation(hasStation, stationNames) }()
 	statsByContainer := collectDockerStats(runningNames)
 	storageByContainer := collectDockerStorage(containerNames)
+	stationObs := <-stationStats
+	resp.Station = stationObs.daemon
 
 	apps := map[string]*adminOpsApp{}
 	adb := s.analyticsStore()
@@ -1085,12 +1101,21 @@ func (s *Server) buildAdminOpsResponse() adminOpsResponse {
 
 		laneUsage := adminOpsLaneUsage{Targets: []adminOpsContainerUsage{}}
 		if firstNonEmptyEngine(bundle.state.Engine) != EngineDocker {
-			laneUsage.Note = "Live resource sampling currently supports Docker lanes."
+			if stationObs.details != nil {
+				laneUsage.Note = "Station samples container cgroups. Storage and network are excluded."
+			} else {
+				laneUsage.Note = "Station cgroup metrics unavailable. Linux process samples exclude children, storage and network."
+			}
 		}
 		for _, target := range bundle.targets {
-			stat := statsByContainer[target.Container]
+			stat, measured := statsByContainer[target.Container]
 			size := storageByContainer[target.Container]
+			if target.Engine == EngineStation {
+				stat, measured = stationObs.rows[target.Container]
+				size = dockerStorageRow{}
+			}
 			targetUsage := adminOpsContainerUsage{
+				Measured:      measured,
 				ID:            target.ID,
 				Label:         target.Label,
 				Kind:          target.Kind,
@@ -1106,6 +1131,9 @@ func (s *Server) buildAdminOpsResponse() adminOpsResponse {
 				BlockRead:     stat.BlockRead,
 				BlockWrite:    stat.BlockWrite,
 			}
+			if target.Engine == EngineStation {
+				targetUsage.Station = stationObs.details[target.Container]
+			}
 			laneUsage.Targets = append(laneUsage.Targets, targetUsage)
 			laneUsage.ContainerCount++
 			if target.Running {
@@ -1119,7 +1147,7 @@ func (s *Server) buildAdminOpsResponse() adminOpsResponse {
 			laneUsage.NetTxBytes += targetUsage.NetTxBytes
 			laneUsage.BlockReadBytes += targetUsage.BlockRead
 			laneUsage.BlockWriteBytes += targetUsage.BlockWrite
-			if target.Running && (targetUsage.CPUPercent > 0 || targetUsage.MemUsageBytes > 0 || targetUsage.StorageBytes > 0) {
+			if target.Running && measured {
 				laneUsage.Measured = true
 			}
 		}

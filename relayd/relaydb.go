@@ -188,66 +188,76 @@ func (m *relayDBManager) Ensure(runtime ContainerRuntime, target relayDBTarget, 
 		Profile:      profile,
 	}
 
-	if !force && runtime.IsRunning(target.PrimaryName) && runtime.IsRunning(poolerName) {
+	reusePrimary := !force && runtime.IsRunning(target.PrimaryName)
+	if reusePrimary {
 		_ = runtime.NetworkConnect(target.PrimaryName, target.Network)
-		_ = runtime.NetworkConnect(poolerName, target.Network)
-		if err := waitForRelayDBReady(runtime, poolerName, 5432, 10*time.Second); err == nil {
-			return connection, nil
+		if err := waitForRelayDBReady(runtime, target.PrimaryName, 5432, 10*time.Second); err != nil {
+			return relayDBConnection{}, fmt.Errorf("existing RelayDB primary readiness: %w", err)
+		}
+		if runtime.IsRunning(poolerName) {
+			_ = runtime.NetworkConnect(poolerName, target.Network)
+			if err := waitForRelayDBReady(runtime, poolerName, 5432, 10*time.Second); err == nil {
+				return connection, nil
+			}
+		}
+		if log != nil {
+			log("repairing RelayDB pooler while keeping the primary online")
 		}
 	}
-
 	runtime.Remove(poolerName)
-	runtime.Remove(target.PrimaryName)
-
-	primaryEnv := []string{
-		"POSTGRES_USER=" + username,
-		"POSTGRES_PASSWORD=" + password,
-		"POSTGRES_DB=" + databaseName,
-		"POSTGRES_INITDB_ARGS=--data-checksums --encoding=UTF8",
-	}
-	for key, value := range svc.Env {
-		if isRelayDBManagedEnv(key) {
-			continue
-		}
-		primaryEnv = append(primaryEnv, key+"="+value)
-	}
-	volumes := append([]string(nil), target.CustomVolumes...)
-	if len(volumes) == 0 {
-		volumes = []string{target.VolumeName + ":/var/lib/postgresql/data"}
-	}
-	command := relayDBPostgresCommand(profile)
-	if strings.TrimSpace(svc.Command) != "" {
-		command = strings.Fields(svc.Command)
-	}
-	health := svc.Health
-	if health == nil || strings.TrimSpace(health.Test) == "" {
-		health = relayDBDefaultHealth()
-	}
-	primarySpec := ContainerSpec{
-		Name:          target.PrimaryName,
-		Image:         primaryImage,
-		Network:       target.Network,
-		RestartPolicy: "unless-stopped",
-		Env:           primaryEnv,
-		Volumes:       volumes,
-		HealthArgs:    healthArgs(health),
-		Command:       command,
-		CPULimit:      profile.CPUs,
-		MemLimit:      strconv.Itoa(profile.MemoryMB) + "m",
-		NoNewPrivileges: true,
-		PIDsLimit:      512,
-	}
-	if log != nil {
-		log("starting RelayDB primary (profile=%s memory=%dMB image=%s)", profile.Name, profile.MemoryMB, primaryImage)
-	}
-	if err := runtime.RunDetached(primarySpec); err != nil {
-		return relayDBConnection{}, fmt.Errorf("start RelayDB primary: %w", err)
-	}
-	if err := waitForRelayDBReady(runtime, target.PrimaryName, 5432, 60*time.Second); err != nil {
+	if !reusePrimary {
 		runtime.Remove(target.PrimaryName)
-		return relayDBConnection{}, fmt.Errorf("RelayDB primary readiness: %w", err)
-	}
 
+		primaryEnv := []string{
+			"POSTGRES_USER=" + username,
+			"POSTGRES_PASSWORD=" + password,
+			"POSTGRES_DB=" + databaseName,
+			"POSTGRES_INITDB_ARGS=--data-checksums --encoding=UTF8",
+		}
+		for key, value := range svc.Env {
+			if isRelayDBManagedEnv(key) {
+				continue
+			}
+			primaryEnv = append(primaryEnv, key+"="+value)
+		}
+		volumes := append([]string(nil), target.CustomVolumes...)
+		if len(volumes) == 0 {
+			volumes = []string{target.VolumeName + ":/var/lib/postgresql/data"}
+		}
+		command := relayDBPostgresCommand(profile)
+		if strings.TrimSpace(svc.Command) != "" {
+			command = strings.Fields(svc.Command)
+		}
+		health := svc.Health
+		if health == nil || strings.TrimSpace(health.Test) == "" {
+			health = relayDBDefaultHealth()
+		}
+		primarySpec := ContainerSpec{
+			Name:            target.PrimaryName,
+			Image:           primaryImage,
+			Network:         target.Network,
+			RestartPolicy:   "unless-stopped",
+			Env:             primaryEnv,
+			Volumes:         volumes,
+			HealthArgs:      healthArgs(health),
+			Command:         command,
+			CPULimit:        profile.CPUs,
+			MemLimit:        strconv.Itoa(profile.MemoryMB) + "m",
+			NoNewPrivileges: true,
+			PIDsLimit:       512,
+		}
+		if log != nil {
+			log("starting RelayDB primary (profile=%s memory=%dMB image=%s)", profile.Name, profile.MemoryMB, primaryImage)
+		}
+		if err := runtime.RunDetached(primarySpec); err != nil {
+			return relayDBConnection{}, fmt.Errorf("start RelayDB primary: %w", err)
+		}
+		if err := waitForRelayDBReady(runtime, target.PrimaryName, 5432, 60*time.Second); err != nil {
+			runtime.Remove(target.PrimaryName)
+			return relayDBConnection{}, fmt.Errorf("RelayDB primary readiness: %w", err)
+		}
+
+	}
 	poolerEnv := []string{
 		"DATABASE_URL=" + backendURL,
 		"POOL_MODE=transaction",
@@ -260,16 +270,16 @@ func (m *relayDBManager) Ensure(runtime ContainerRuntime, target relayDBTarget, 
 		"IGNORE_STARTUP_PARAMETERS=extra_float_digits",
 	}
 	poolerSpec := ContainerSpec{
-		Name:          poolerName,
-		Image:         poolerImage,
-		Network:       target.Network,
-		RestartPolicy: "unless-stopped",
-		Env:           poolerEnv,
-		HealthArgs:    healthArgs(relayDBPoolHealth()),
-		CPULimit:      "0.5",
-		MemLimit:      "128m",
+		Name:            poolerName,
+		Image:           poolerImage,
+		Network:         target.Network,
+		RestartPolicy:   "unless-stopped",
+		Env:             poolerEnv,
+		HealthArgs:      healthArgs(relayDBPoolHealth()),
+		CPULimit:        "0.5",
+		MemLimit:        "128m",
 		NoNewPrivileges: true,
-		PIDsLimit:      256,
+		PIDsLimit:       256,
 	}
 	if target.HostPort > 0 {
 		poolerSpec.PortBindings = []string{fmt.Sprintf("%d:5432", target.HostPort)}
@@ -278,12 +288,10 @@ func (m *relayDBManager) Ensure(runtime ContainerRuntime, target relayDBTarget, 
 		log("starting RelayDB pooler (mode=transaction max_clients=%d image=%s)", profile.MaxClientConnections, poolerImage)
 	}
 	if err := runtime.RunDetached(poolerSpec); err != nil {
-		runtime.Remove(target.PrimaryName)
 		return relayDBConnection{}, fmt.Errorf("start RelayDB pooler: %w", err)
 	}
 	if err := waitForRelayDBReady(runtime, poolerName, 5432, 30*time.Second); err != nil {
 		runtime.Remove(poolerName)
-		runtime.Remove(target.PrimaryName)
 		return relayDBConnection{}, fmt.Errorf("RelayDB pooler readiness: %w", err)
 	}
 	return connection, nil

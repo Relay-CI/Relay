@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -16,15 +17,31 @@ func resolveImageRootfs(image string) (rootfs string, manifest *BuildManifest, e
 		return "", nil, fmt.Errorf("image name required")
 	}
 
-	snapshot := snapshotPath(image)
-	if _, statErr := os.Stat(snapshot); statErr == nil {
-		manifest, err = loadManifest(snapshot)
-		if err != nil {
-			manifest = emptyBuildManifest()
-		}
-		return snapshot, manifest, nil
+	if strings.ContainsAny(image, "\\\x00") || strings.HasPrefix(image, "/") {
+		return "", nil, fmt.Errorf("invalid image name")
 	}
-
+	for _, part := range strings.Split(image, "/") {
+		if part == "." || part == ".." || part == "" {
+			return "", nil, fmt.Errorf("invalid image path")
+		}
+	}
+	if validSnapshotName(image) {
+		snapshot, statErr := snapshotDirectory(image)
+		if statErr == nil {
+			info, err := os.Lstat(filepath.Join(snapshot, "station-manifest.json"))
+			if os.IsNotExist(err) {
+				return snapshot, emptyBuildManifest(), nil
+			}
+			if err != nil || !info.Mode().IsRegular() {
+				return "", nil, fmt.Errorf("invalid snapshot manifest")
+			}
+			manifest, err = loadManifest(snapshot)
+			return snapshot, manifest, err
+		}
+		if !os.IsNotExist(statErr) {
+			return "", nil, statErr
+		}
+	}
 	rootfs, manifest, err = PullImage(image, func(string, ...any) {})
 	if err != nil {
 		return "", nil, err

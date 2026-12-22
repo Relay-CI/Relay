@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 )
 
 func safeStateName(name string) string {
@@ -86,7 +88,48 @@ func managedVolumePath(name string) string {
 	return filepath.Join(managedVolumeBaseDir(), safeStateName(name))
 }
 
-func resolveVolumeSpec(spec string) (string, error) {
+var volumeCreateMu sync.Mutex
+
+// Only new volumes get an owner. Never recursively chown a bind or existing
+// volume. Numeric identities avoid trusting passwd symlinks in the image.
+func createNamedVolume(name, user string) error {
+	volumeCreateMu.Lock()
+	defer volumeCreateMu.Unlock()
+	base := managedVolumeBaseDir()
+	if err := os.MkdirAll(base, 0700); err != nil {
+		return err
+	}
+	path := managedVolumePath(name)
+	if err := os.Mkdir(path, 0755); err != nil {
+		if !os.IsExist(err) {
+			return err
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("named volume %q is not a directory", name)
+		}
+		return nil
+	}
+	uidText, gidText, hasGroup := strings.Cut(strings.TrimSpace(user), ":")
+	if !hasGroup {
+		gidText = uidText
+	}
+	uid, e1 := strconv.ParseUint(uidText, 10, 31)
+	gid, e2 := strconv.ParseUint(gidText, 10, 31)
+	if e1 == nil && e2 == nil && (uid != 0 || gid != 0) {
+		if err := os.Chown(path, int(uid), int(gid)); err != nil {
+			_ = os.Remove(path)
+			return err
+		}
+	}
+	return nil
+}
+
+func resolveVolumeSpec(spec string) (string, error) { return resolveVolumeForUser(spec, "") }
+func resolveVolumeForUser(spec, user string) (string, error) {
 	source, target, options, ok := parseVolumeSpec(spec)
 	if !ok {
 		return "", fmt.Errorf("invalid volume spec %q", spec)
@@ -94,7 +137,7 @@ func resolveVolumeSpec(spec string) (string, error) {
 	resolvedSource := source
 	if isNamedVolumeSource(source) {
 		resolvedSource = managedVolumePath(source)
-		if err := os.MkdirAll(resolvedSource, 0755); err != nil {
+		if err := createNamedVolume(source, user); err != nil {
 			return "", err
 		}
 	}
@@ -102,12 +145,15 @@ func resolveVolumeSpec(spec string) (string, error) {
 }
 
 func resolveVolumeSpecs(specs []string) ([]string, error) {
+	return resolveVolumeSpecsForUser(specs, "")
+}
+func resolveVolumeSpecsForUser(specs []string, user string) ([]string, error) {
 	if len(specs) == 0 {
 		return nil, nil
 	}
 	out := make([]string, 0, len(specs))
 	for _, spec := range specs {
-		resolved, err := resolveVolumeSpec(spec)
+		resolved, err := resolveVolumeForUser(spec, user)
 		if err != nil {
 			return nil, err
 		}

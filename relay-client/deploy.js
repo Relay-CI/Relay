@@ -93,10 +93,12 @@ function modeSwitchReason(options, previous) {
   return "";
 }
 
-async function deploymentHost(args, interactive, ask) {
+async function deploymentHost(args, interactive, ask, previousLane) {
   let raw = args.hostname ?? args["public-host"];
-  if (raw === undefined && interactive && !args["no-prompt"] && !args.yes && args.mode !== "port")
-    raw = await ask("Public hostname (Enter keeps the current or automatic route)");
+  const firstDeploy = !previousLane || (previousLane.has_deployed === false &&
+    !previousLane.public_host && !previousLane.public_hosts?.length);
+  if (raw === undefined && firstDeploy && interactive && !args["no-prompt"] && !args.yes && args.mode !== "port")
+    raw = await ask("Public hostname (Enter uses the automatic route)");
   if (raw == null || raw === "") return {};
   const host = String(raw).trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/$/, "");
   if (host === "true" || host.length > 253 || !host.includes(".") ||

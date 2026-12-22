@@ -1,0 +1,7 @@
+{
+  "project": "smoke",
+  "services": {
+    "web": { "root": "static-basic", "engine": "station", "depends_on": ["api"] },
+    "api": { "root": "node-basic", "engine": "docker" }
+  }
+}

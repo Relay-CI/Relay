@@ -3,7 +3,9 @@ package main
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -283,20 +285,22 @@ type stationManifest struct {
 }
 
 type stationContainerRecord struct {
-	ID      string    `json:"id"`
-	App     string    `json:"app"`
-	PID     int       `json:"pid"`
-	Port    int       `json:"port"`
-	NetMode string    `json:"net_mode,omitempty"`
-	IP      string    `json:"ip,omitempty"`
-	Image   string    `json:"image,omitempty"`
-	Started time.Time `json:"started"`
+	DaemonManaged bool      `json:"daemon_managed,omitempty"`
+	ID            string    `json:"id"`
+	App           string    `json:"app"`
+	PID           int       `json:"pid"`
+	Port          int       `json:"port"`
+	NetMode       string    `json:"net_mode,omitempty"`
+	IP            string    `json:"ip,omitempty"`
+	Image         string    `json:"image,omitempty"`
+	Started       time.Time `json:"started"`
 }
 
 type stationProxyRecord struct {
-	App       string `json:"app"`
-	ProxyPort int    `json:"proxy_port"`
-	PID       int    `json:"pid,omitempty"`
+	DaemonManaged bool   `json:"-"`
+	App           string `json:"app"`
+	ProxyPort     int    `json:"proxy_port"`
+	PID           int    `json:"pid,omitempty"`
 }
 
 type StationRuntime struct {
@@ -317,7 +321,12 @@ func stationBinaryCandidates() []string {
 	return []string{"station", "vessel"}
 }
 
+// stationStateBaseDir must match the daemon's: STATION_STATE_DIR when set
+// (production installs use /var/lib/station), else $TMPDIR/relay-native.
 func stationStateBaseDir() string {
+	if d := strings.TrimSpace(os.Getenv("STATION_STATE_DIR")); d != "" {
+		return d
+	}
 	return filepath.Join(os.TempDir(), "relay-native")
 }
 
@@ -559,6 +568,9 @@ func mergestationEnv(manifestEnv, extraEnv map[string]string) []string {
 }
 
 func stationContainerRunning(rec *stationContainerRecord) bool {
+	if rec != nil && rec.DaemonManaged {
+		return daemonContainerRunning(rec.ID, false, "")
+	}
 	return rec != nil && rec.PID > 0 && pidAlive(rec.PID)
 }
 
@@ -614,6 +626,11 @@ func loadstationContainerByID(id string) (*stationContainerRecord, error) {
 }
 
 func loadstationProxyRecord(app string) *stationProxyRecord {
+	if runtime.GOOS == "windows" && strings.HasPrefix(app, "relay__") {
+		if port := daemonProxyPort(app); port > 0 {
+			return &stationProxyRecord{App: app, ProxyPort: port, DaemonManaged: true}
+		}
+	}
 	data, err := os.ReadFile(stationProxyConfigPath(app))
 	if err != nil {
 		return nil
@@ -804,59 +821,69 @@ func vesselWSLDistro() string {
 	return stationWSLDistro()
 }
 
-func (r *StationRuntime) probeBridgeAddress(ip string, port int) bool {
-	ip = strings.TrimSpace(ip)
-	if ip == "" {
+// Use the candidate's actual endpoint. A log message or elapsed time
+// cannot show whether a request reaches the application.
+func stationEndpointReady(rec *stationContainerRecord, port int, path string) bool {
+	if rec == nil {
 		return false
 	}
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip, strconv.Itoa(port)), 2*time.Second)
-	if err == nil {
-		_ = conn.Close()
-		return true
+	if rec.DaemonManaged {
+		return daemonContainerRunning(rec.ID, true, path)
 	}
-	return false
+	if !stationContainerRunning(rec) {
+		return false
+	}
+	if ip := strings.TrimSpace(rec.IP); ip != "" {
+		return runtimeHTTPReadyOnPath(net.JoinHostPort(ip, strconv.Itoa(port)), path)
+	}
+	return rec.Port > 0 && runtimeHTTPReadyOnPath(net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port)), path)
 }
 
-func (r *StationRuntime) bridgeReadyStable(name string, min time.Duration) bool {
+// stationWaitReadyViaDaemon delegates the readiness wait to the Station
+// daemon, which probes next to the container every 0.25–20 ms and returns the
+// moment it answers or exits. It reports done=false when no capable daemon is
+// available, and the caller falls back to polling.
+func stationWaitReadyViaDaemon(log func(string, ...any), name string, port int, timeout time.Duration, readinessPath string) (bool, error) {
+	agent, err := getStationAgent()
+	if err != nil || agent == nil || timeout <= 0 {
+		return false, nil
+	}
 	rec, err := latestStationContainerByApp(name)
-	if err != nil || rec == nil {
-		return false
+	if err != nil || rec == nil || rec.ID == "" {
+		return false, nil
 	}
-	if strings.TrimSpace(rec.IP) == "" || !stationContainerRunning(rec) {
-		return false
+	path := strings.TrimSpace(readinessPath)
+	strict := path != ""
+	if path == "" {
+		path = "/"
 	}
-	return time.Since(rec.Started) >= min
+	res, err := agent.WaitReady(rec.ID, path, strict, timeout)
+	if err != nil {
+		return false, nil
+	}
+	if res.Ready {
+		if log != nil {
+			log("%s ready after %.1f ms (%d probes, HTTP %d)", name, res.ElapsedUS/1000, res.Probes, res.Status)
+		}
+		return true, nil
+	}
+	if res.LogTail != "" && log != nil {
+		for _, line := range strings.Split(res.LogTail, "\n") {
+			log("  %s", line)
+		}
+	}
+	if strings.Contains(res.Error, "exited") || strings.Contains(res.Error, "not running") {
+		code := ""
+		if res.ExitCode != nil {
+			code = fmt.Sprintf(" (exit code %d)", *res.ExitCode)
+		}
+		return true, fmt.Errorf("container %s exited before becoming ready on port %d%s", name, firstNonZero(port, 3000), code)
+	}
+	return true, fmt.Errorf("%s did not become ready on port %d: %s", name, firstNonZero(port, 3000), res.Error)
 }
 
-func (r *StationRuntime) readyByLog(name string) bool {
-	path := stationRuntimeLogPath(name)
-	if strings.TrimSpace(path) == "" {
-		return false
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || len(data) == 0 {
-		return false
-	}
-	if len(data) > 64*1024 {
-		data = data[len(data)-64*1024:]
-	}
-	text := strings.ToLower(string(data))
-	readyPos := -1
-	for _, marker := range []string{"ready in", "listening on", "server started", "started server", "http://localhost:"} {
-		if idx := strings.LastIndex(text, marker); idx > readyPos {
-			readyPos = idx
-		}
-	}
-	if readyPos < 0 {
-		return false
-	}
-	fatalPos := -1
-	for _, marker := range []string{"error: spawn:", "cannot find module", "module_not_found", "enoent:", "panic:"} {
-		if idx := strings.LastIndex(text, marker); idx > fatalPos {
-			fatalPos = idx
-		}
-	}
-	return readyPos > fatalPos
+func stationProbeDelay(attempt int) time.Duration {
+	return min(500*time.Millisecond, 20*time.Millisecond<<min(attempt, 5))
 }
 
 func waitForPort(log func(string, ...any), port int, timeout time.Duration, label string) error {
@@ -870,7 +897,7 @@ func waitForPort(log func(string, ...any), port int, timeout time.Duration, labe
 		if log != nil && attempts > 0 && attempts%10 == 0 {
 			log("waiting for %s on port %d", label, port)
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(stationProbeDelay(attempts))
 	}
 	return fmt.Errorf("%s did not become ready on port %d within %s", label, port, timeout)
 }
@@ -948,11 +975,12 @@ func runDetachedViaAgent(spec ContainerSpec) (bool, error) {
 	if err != nil || agent == nil {
 		return false, nil
 	}
-	netMode := ""
-	if len(spec.PortBindings) > 0 {
-		netMode = "host" // published ports must bind in the WSL host namespace
-	}
+	netMode, network, publish := stationAgentNetMode(spec)
 	port, envs, portErr := stationResolvedRunPort(spec)
+	if publish {
+		port = stationSpecPort(spec)
+		envs = stationEnvWithResolvedPort(spec.Env, port)
+	}
 	if portErr != nil {
 		return true, fmt.Errorf("resolve station port for %s: %w", spec.Name, portErr)
 	}
@@ -964,28 +992,47 @@ func runDetachedViaAgent(spec ContainerSpec) (bool, error) {
 		Volumes:    spec.Volumes,
 		ExtraHosts: spec.ExtraHosts,
 		NetMode:    netMode,
+		Network:    network,
 		Restart:    spec.RestartPolicy,
 		Port:       port,
+		CPUs:       strings.TrimSpace(spec.CPULimit),
+		Memory:     strings.TrimSpace(spec.MemLimit),
+		PidsLimit:  spec.PIDsLimit,
+		User:       strings.TrimSpace(spec.User),
+		ReadOnly:   spec.ReadOnlyRootFS,
+		Tmpfs:      spec.Tmpfs,
+		CapDrop:    spec.DropCapabilities,
+		Publish:    publish,
 	}
 	resp, runErr := agent.RunContainer(req)
+	if runErr == nil && publish && resp != nil && resp.HostPort == 0 {
+		agent.StopApp(spec.Name)
+		return true, fmt.Errorf("Station daemon lacks isolated port publishing, upgrade required")
+	}
 	if runErr != nil {
 		resetStationAgent()
-		return false, nil
+		return true, runErr
 	}
-	// Save a minimal Windows-side container record so IsRunning / PublishedPort /
-	// waitForRuntimeContainerReady can find the daemon-managed container.
-	// The daemon response carries the real Windows PID (WSL2 processes are visible
-	// as Windows processes), which lets pidAlive() check liveness normally.
-	if resp != nil {
+	// On Linux the daemon's own record is visible on this filesystem. On
+	// Windows, save a minimal record so IsRunning / PublishedPort / readiness
+	// can find the daemon-managed container; the daemon owns the PID.
+	if resp != nil && runtime.GOOS == "windows" {
+		// A published bridge container looks like a host-network one from
+		// Windows: reachable on 127.0.0.1:HostPort.
+		recPort, recIP, recNet := firstNonZero(resp.Port, port), resp.IP, netMode
+		if resp.HostPort > 0 {
+			recPort, recIP, recNet = resp.HostPort, "", "host"
+		}
 		rec := stationContainerRecord{
-			ID:      resp.ID,
-			App:     spec.Name,
-			PID:     resp.PID,
-			Port:    firstNonZero(resp.Port, port),
-			NetMode: netMode,
-			IP:      resp.IP,
-			Image:   spec.Image,
-			Started: time.Now(),
+			DaemonManaged: true,
+			ID:            resp.ID,
+			App:           spec.Name,
+			PID:           resp.PID,
+			Port:          recPort,
+			NetMode:       recNet,
+			IP:            recIP,
+			Image:         spec.Image,
+			Started:       time.Now(),
 		}
 		recPath := stationContainerConfigPath(rec.ID)
 		if mkErr := os.MkdirAll(filepath.Dir(recPath), 0755); mkErr == nil {
@@ -997,62 +1044,40 @@ func runDetachedViaAgent(spec ContainerSpec) (bool, error) {
 	return true, nil
 }
 
+// stationAgentNetMode picks the network for a daemon-run container. Every
+// container gets its own network namespace on a bridge for its Relay network
+// (one per app lane, isolated from other lanes). On Windows, a container
+// with published ports is also given one of the daemon's pre-forwarded
+// loopback ports, so Windows reaches it without waiting for WSL to notice a
+// new listener.
+func stationAgentNetMode(spec ContainerSpec) (netMode, network string, publish bool) {
+	publish = runtime.GOOS == "windows" && len(spec.PortBindings) > 0
+	return "bridge", spec.Network, publish
+}
+
 func (r *StationRuntime) RunDetached(spec ContainerSpec) error {
 	// ── Windows fast path: delegate to the long-lived WSL2 daemon ────────────
 	if ok, err := runDetachedViaAgent(spec); ok {
 		return err
 	}
 
-	// ── Legacy path (non-Windows or daemon unavailable) ───────────────────────
-	args := []string{"run", "--app", spec.Name}
-	if spec.RestartPolicy != "" {
-		args = append(args, "--restart", spec.RestartPolicy)
-	}
-	if spec.Network != "" && runtime.GOOS != "windows" {
-		// On Windows, app containers run via WSL2 while the edge proxy runs on
-		// the host process. Using bridge mode yields WSL-only 10.88.x.x upstreams
-		// that the host proxy cannot dial reliably, causing 502 responses.
-		// Keep Linux bridge mode on non-Windows platforms.
-		args = append(args, "--net", "bridge")
-	} else if runtime.GOOS == "windows" && len(spec.PortBindings) > 0 {
-		// Published ports must bind in the WSL host namespace so Windows can
-		// reach them via localhost forwarding. The Linux-side auto-bridge mode
-		// keeps the listener inside an internal namespace that Windows cannot dial.
-		args = append(args, "--net", "host")
-	}
-	port, envs, err := stationResolvedRunPort(spec)
-	if err != nil {
-		return fmt.Errorf("resolve station port for %s: %w", spec.Name, err)
-	}
-	if port > 0 {
-		args = append(args, "--port", strconv.Itoa(port))
-	}
-	for _, envPair := range envs {
-		args = append(args, "--env", envPair)
-	}
-	for _, volume := range spec.Volumes {
-		args = append(args, "--volume", volume)
-	}
-	for _, host := range spec.ExtraHosts {
-		args = append(args, "--add-host", host)
-	}
-	if spec.Image != "" {
-		args = append(args, "--image", spec.Image)
-	}
-	args = append(args, spec.Command...)
-
-	out, err := r.runWithTimeout(2*time.Minute, args...)
-	if err != nil {
-		return fmt.Errorf("station run %s: %v (%s)", spec.Name, err, strings.TrimSpace(string(out)))
-	}
-	return nil
+	return fmt.Errorf("Station daemon unavailable, cannot enforce lane isolation and limits")
 }
 
 func (r *StationRuntime) Remove(name string) {
 	// Agent fast path: single HTTP call instead of multiple wsl.exe spawns.
 	// getStationAgent() returns (nil, nil) on non-Windows.
 	if agent, err := getStationAgent(); err == nil && agent != nil {
-		agent.StopApp(name)
+		records, _ := loadstationContainersByApp(name)
+		if agent.StopApp(name) {
+			for _, rec := range records {
+				// The daemon owns the filesystem. Delete only this host's status stub.
+				if rec.DaemonManaged && len(rec.ID) == 8 && strings.Trim(rec.ID, "0123456789abcdef") == "" {
+					_ = os.Remove(stationContainerConfigPath(rec.ID))
+					_ = os.Remove(filepath.Dir(stationContainerConfigPath(rec.ID)))
+				}
+			}
+		}
 		return
 	}
 	// Legacy path.
@@ -1082,7 +1107,7 @@ func (r *StationRuntime) IsRunning(name string) bool {
 	if rec, err := latestStationContainerByApp(name); err == nil && stationContainerRunning(rec) {
 		return true
 	}
-	if proxy := loadstationProxyRecord(name); proxy != nil && proxy.PID > 0 && pidAlive(proxy.PID) {
+	if proxy := loadstationProxyRecord(name); proxy != nil && (proxy.DaemonManaged || proxy.PID > 0 && pidAlive(proxy.PID)) {
 		return true
 	}
 	return false
@@ -1122,7 +1147,7 @@ func (r *StationRuntime) Exec(container string, cmd []string) ([]byte, error) {
 		target = rec.ID
 	} else if rec, err := latestStationContainerByApp(target); err == nil && rec != nil && stationContainerRunning(rec) {
 		target = rec.ID
-	} else if proxy := loadstationProxyRecord(target); proxy != nil && proxy.PID > 0 && pidAlive(proxy.PID) {
+	} else if proxy := loadstationProxyRecord(target); proxy != nil && (proxy.DaemonManaged || proxy.PID > 0 && pidAlive(proxy.PID)) {
 		return nil, fmt.Errorf("station exec does not support proxy process %s", container)
 	} else {
 		return nil, fmt.Errorf("no running station container for %s", container)
@@ -1181,12 +1206,12 @@ func (r *StationRuntime) Pull(image string) error {
 	if strings.TrimSpace(image) == "" {
 		return nil
 	}
-	// Station containers also use Docker images, so ensure the image is available
-	return exec.Command("docker", "pull", image).Run()
+	_, err := r.run("image", "pull", image)
+	return err
 }
 
 func (r *StationRuntime) RemoveImage(ref string) {
-	if strings.TrimSpace(ref) == "" {
+	if strings.TrimSpace(ref) == "" || ref == "." || ref == ".." || filepath.Base(ref) != ref || strings.ContainsAny(ref, "/:\\") {
 		return
 	}
 	_ = os.RemoveAll(stationSnapshotDir(ref))
@@ -1310,6 +1335,16 @@ func (r *StationRuntime) LogStream(ctx context.Context, name string, tail int, s
 }
 
 func (s *Server) buildStationSnapshot(ctx context.Context, repoDir, dockerfilePath, snapshotName string, logw io.Writer) (*stationManifest, error) {
+	if snapshotName == "" || snapshotName == "." || snapshotName == ".." || filepath.Base(snapshotName) != snapshotName {
+		return nil, fmt.Errorf("invalid snapshot name")
+	}
+	if runtime.GOOS == "linux" {
+		if _, err := os.Lstat(stationSnapshotDir(snapshotName)); err == nil {
+			return nil, fmt.Errorf("immutable Station snapshot %q already exists, use a new deployment ID", snapshotName)
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
+	}
 	// ── Fast path: delegate entirely to the long-lived WSL2 daemon ───────────
 	// The daemon builds and saves the snapshot in WSL2-native ext4 storage in
 	// one round-trip, returning the manifest over HTTP.  No Windows-side rootfs
@@ -1360,6 +1395,20 @@ func (s *Server) buildStationSnapshot(ctx context.Context, repoDir, dockerfilePa
 	}
 	fmt.Fprintf(logw, "[build] station build-dockerfile done\n")
 
+	// Deployment IDs give each build a fresh snapshot name. On Linux,
+	// publishing the complete directory avoids a second process and tree walk.
+	if runtime.GOOS == "linux" {
+		if _, err := os.Stat(filepath.Join(buildDir, "station-manifest.json")); err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(stationSnapshotStoreDir(), 0755); err != nil {
+			return nil, err
+		}
+		if err := os.Rename(buildDir, stationSnapshotDir(snapshotName)); err != nil {
+			return nil, fmt.Errorf("publish Station snapshot: %w", err)
+		}
+		return loadStationManifest(snapshotName)
+	}
 	// Windows WSL2 fast-save: if the build wrote output to a WSL2-internal
 	// directory, save the snapshot there via hardlinks (ext4 → ext4, instant).
 	if runtime.GOOS == "windows" {
@@ -1405,11 +1454,17 @@ func (s *Server) buildStationSnapshot(ctx context.Context, repoDir, dockerfilePa
 }
 
 func (s *Server) stopStationLane(app string, env DeployEnv, branch string) error {
-	runtime := s.runtimeForEngine(EngineStation)
+	runtime := s.stationRuntime
+	if runtime == nil {
+		return fmt.Errorf("Station runtime unavailable")
+	}
+	for _, slot := range []string{"blue", "green"} {
+		for _, name := range s.slotReplicaNames(app, env, branch, slot) {
+			runtime.Remove(name)
+		}
+	}
 	for _, name := range []string{
 		appBaseContainerName(app, env, branch),
-		appSlotContainerName(app, env, branch, "blue"),
-		appSlotContainerName(app, env, branch, "green"),
 		stationAppName(app, env, branch),
 		stationProxyName(app, env, branch),
 	} {
@@ -1421,29 +1476,37 @@ func (s *Server) stopStationLane(app string, env DeployEnv, branch string) error
 // stationProxyParams bundles the arguments shared by all proxy-related helpers,
 // keeping individual function signatures under the 7-parameter limit.
 type stationProxyParams struct {
-	app          string
-	env          DeployEnv
-	branch       string
-	activeSlot   string
-	standbySlot  string
-	servicePort  int
-	hostPort     int
-	mode         string
-	trafficMode  string
-	publicHost   string
-	authURL      string
-	sessionURL   string
-	sessionToken string
-	recreate     bool
+	activePool, standbyPool []string
+	transport               string
+	app                     string
+	env                     DeployEnv
+	branch                  string
+	activeSlot              string
+	standbySlot             string
+	servicePort             int
+	hostPort                int
+	mode                    string
+	trafficMode             string
+	publicHost              string
+	authURL                 string
+	sessionURL              string
+	sessionToken            string
+	recreate                bool
 }
 
-// ensurestationEdgeProxyViaAgent attempts to start or swap the edge proxy
-// through the long-lived WSL2 daemon.  Returns (true, err) when the agent
-// handled the request, or (false, nil) to fall through to the legacy path.
-func (s *Server) ensurestationEdgeProxyViaAgent(log func(string, ...any), vrt ContainerRuntime, p stationProxyParams) (bool, error) {
+func (s *Server) ensurestationEdgeProxyViaAgent(log func(string, ...any), vrt ContainerRuntime, p stationProxyParams) error {
 	agent, agentErr := getStationAgent()
 	if agentErr != nil || agent == nil {
-		return false, nil
+		return fmt.Errorf("Station daemon unavailable")
+	}
+	if p.mode == "tcp" {
+		p.transport = "tcp"
+		p.authURL = ""
+	}
+	p.activePool = s.stationPool(vrt, p, p.activeSlot)
+	p.standbyPool = s.stationPool(vrt, p, p.standbySlot)
+	if (p.transport != "" || len(p.activePool) > 0 || len(p.standbyPool) > 0) && !agent.routePoolsSupported() {
+		return fmt.Errorf("Station daemon upgrade required for TCP and replica routing")
 	}
 	proxyName := appBaseContainerName(p.app, p.env, p.branch)
 	targetPort := firstNonZero(p.hostPort, defaultHostPort(p.env))
@@ -1454,20 +1517,25 @@ func (s *Server) ensurestationEdgeProxyViaAgent(log func(string, ...any), vrt Co
 		proxyOpErr = agentProxyStart(agent, vrt, proxyName, activeUpstream, targetPort, p)
 	} else {
 		proxyOpErr = agentProxySwap(agent, vrt, proxyName, activeUpstream, p)
+		if errors.Is(proxyOpErr, errAgentLegacyProxy) {
+			// Started by an older Station release, which cannot confirm switches.
+			log("replacing the edge proxy started by an older Station release")
+			proxyOpErr = agentProxyStart(agent, vrt, proxyName, activeUpstream, targetPort, p)
+		}
 	}
 	if proxyOpErr != nil {
 		resetStationAgent()
-		return false, nil
+		return proxyOpErr
 	}
 	if p.recreate {
-		return true, s.waitForRuntimeContainerReady(vrt, log, proxyName, targetPort, 10*time.Second)
+		return waitForPort(log, targetPort, 10*time.Second, proxyName)
 	}
-	return true, nil
+	return nil
 }
 
 func agentProxyStart(agent *stationAgent, vrt ContainerRuntime, proxyName, activeUpstream string, targetPort int, p stationProxyParams) error {
 	vrt.Remove(proxyName)
-	req := agentProxyReq{
+	req := agentProxyReq{Transport: p.transport, ActiveUpstreams: p.activePool, StandbyUpstreams: p.standbyPool,
 		App:            proxyName,
 		Port:           targetPort,
 		ActiveUpstream: activeUpstream,
@@ -1490,7 +1558,7 @@ func agentProxyStart(agent *stationAgent, vrt ContainerRuntime, proxyName, activ
 }
 
 func agentProxySwap(agent *stationAgent, vrt ContainerRuntime, proxyName, activeUpstream string, p stationProxyParams) error {
-	req := agentProxyReq{
+	req := agentProxyReq{Transport: p.transport, ActiveUpstreams: p.activePool, StandbyUpstreams: p.standbyPool,
 		App:            proxyName,
 		ActiveUpstream: activeUpstream,
 		ActiveSlot:     p.activeSlot,
@@ -1538,7 +1606,7 @@ func (s *Server) ensurestationEdgeProxy(log func(string, ...any), app string, en
 	}
 
 	// ── Agent fast path ───────────────────────────────────────────────────────
-	if done, err := s.ensurestationEdgeProxyViaAgent(log, runtime, stationProxyParams{
+	return s.ensurestationEdgeProxyViaAgent(log, runtime, stationProxyParams{
 		app: app, env: env, branch: branch,
 		activeSlot: activeSlot, standbySlot: standbySlot,
 		servicePort: servicePort, hostPort: hostPort,
@@ -1546,64 +1614,11 @@ func (s *Server) ensurestationEdgeProxy(log func(string, ...any), app string, en
 		authURL:    edgeAuthProxyURL(listenAddrPort(s.httpAddr), app, env, branch, "127.0.0.1"),
 		sessionURL: sessionURL, sessionToken: sessionToken,
 		recreate: recreate,
-	}); done {
-		return err
-	}
-
-	bin, err := ensurestationBinary()
-	if err != nil {
-		return err
-	}
-
-	proxyName := appBaseContainerName(app, env, branch)
-	activeUpstream := stationSlotUpstream(runtime, appSlotContainerName(app, env, branch, activeSlot), servicePort)
-	args := []string{"proxy"}
-	if recreate || !runtime.IsRunning(proxyName) {
-		runtime.Remove(proxyName)
-		args = append(args, "start", "--app", proxyName, "--port", strconv.Itoa(firstNonZero(hostPort, defaultHostPort(env))))
-	} else {
-		args = append(args, "swap", "--app", proxyName)
-	}
-	args = append(args,
-		"--active-upstream", activeUpstream,
-		"--active-slot", activeSlot,
-		"--traffic-mode", firstNonEmpty(normalizeTrafficMode(trafficMode), "edge"),
-		"--cookie-name", edgeCookieName(app, env, branch),
-		"--auth-url", edgeAuthProxyURL(listenAddrPort(s.httpAddr), app, env, branch, "127.0.0.1"),
-	)
-	if sessionURL != "" {
-		args = append(args, "--session-url", sessionURL, "--session-token", sessionToken)
-	}
-	if standbySlot != "" {
-		args = append(args,
-			"--standby-upstream", stationSlotUpstream(runtime, appSlotContainerName(app, env, branch, standbySlot), servicePort),
-			"--standby-slot", standbySlot,
-		)
-	} else {
-		args = append(args, "--clear-standby")
-	}
-	if strings.ToLower(strings.TrimSpace(mode)) == "traefik" && strings.TrimSpace(publicHost) != "" {
-		args = append(args, "--public-host", strings.TrimSpace(publicHost))
-	} else if !recreate {
-		args = append(args, "--clear-public-host")
-	}
-
-	if out, err := stationExec(bin, args...); err != nil {
-		return fmt.Errorf("station proxy update failed: %w", err)
-	} else if log != nil && strings.TrimSpace(out) != "" {
-		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-			log(line)
-		}
-	}
-	if recreate {
-		return s.waitForRuntimeContainerReady(runtime, log, proxyName, firstNonZero(hostPort, defaultHostPort(env)), 10*time.Second)
-	}
-	return nil
+	})
 }
 
 func (s *Server) cleanupstationStandbySlotAfter(app string, env DeployEnv, branch string, activeSlot string, oldSlot string, servicePort int, hostPort int, mode string, trafficMode string, publicHost string, wait time.Duration) {
 	runtime := s.runtimeForEngine(EngineStation)
-	name := appSlotContainerName(app, env, branch, oldSlot)
 	cleanup := func() {
 		lock := s.edgeProxyLock(app, env, branch)
 		lock.Lock()
@@ -1619,7 +1634,7 @@ func (s *Server) cleanupstationStandbySlotAfter(app string, env DeployEnv, branc
 		}
 		// The Station proxy reloads its slot record asynchronously.
 		time.Sleep(time.Second)
-		runtime.Remove(name)
+		s.removeSlotContainers(runtime, app, env, branch, oldSlot)
 		st.StandbySlot = ""
 		st.DrainUntil = 0
 		if err := s.saveAppState(st); err == nil {
@@ -1637,7 +1652,27 @@ func (s *Server) cleanupstationStandbySlotAfter(app string, env DeployEnv, branc
 }
 
 func (s *Server) runStationApp(log func(string, ...any), req DeployRequest, snapshotName string, extraEnv map[string]string) error {
-	runtime := s.runtimeForEngine(EngineStation)
+	runtime := s.stationRuntime
+	if runtime == nil {
+		return fmt.Errorf("Station runtime unavailable")
+	}
+	services := req.stationServices
+	if services == nil {
+		var resolveErr error
+		services, resolveErr = s.resolveCompanionSpecs(req.App, req.Env, req.Branch, s.workspaceRepoDir(req.App, req.Env, req.Branch))
+		if resolveErr != nil {
+			return resolveErr
+		}
+	}
+	companions, err := s.stationCompanions(req.App, req.Env, req.Branch, services, false)
+	if err != nil {
+		return err
+	}
+	// Existing lane secrets take precedence over generated connection URLs.
+	for k, v := range extraEnv {
+		companions.Environment[k] = v
+	}
+	extraEnv = companions.Environment
 	servicePort := firstNonZero(req.ServicePort, 3000)
 	hostPort := firstNonZero(req.HostPort, defaultHostPort(req.Env))
 	mode := firstNonEmpty(strings.ToLower(strings.TrimSpace(req.Mode)), "port")
@@ -1647,7 +1682,29 @@ func (s *Server) runStationApp(log func(string, ...any), req DeployRequest, snap
 		return fmt.Errorf("ensure station network: %w", err)
 	}
 
-	state, _ := s.getAppState(req.App, req.Env, req.Branch)
+	state, stateErr := s.getAppState(req.App, req.Env, req.Branch)
+	if stateErr != nil && stateErr != sql.ErrNoRows {
+		return fmt.Errorf("load Station lane: %w", stateErr)
+	}
+	if len(req.stationVolumes) == 0 && state != nil {
+		req.stationVolumes = state.Volumes
+	}
+	mounts, err := stationLaneVolumes(req.App, req.Env, req.Branch, req.stationVolumes)
+	if err != nil {
+		return err
+	}
+	req.stationVolumes = mounts
+	if directMode(mode) {
+		if err := validateDirect(req, EngineStation, state); err != nil {
+			return err
+		}
+		if mode == "worker" {
+			return s.runStationWorker(req, snapshotName, extraEnv, networkName, state)
+		}
+		if state != nil && state.Mode == "tcp" && !state.Stopped && state.HostPort != hostPort {
+			return fmt.Errorf("stop the lane before changing Station TCP ports")
+		}
+	}
 	if trafficMode != "session" && state != nil {
 		split := normalizeTrafficSplitPercent(state.TrafficSplitPercent)
 		if split < 100 {
@@ -1667,7 +1724,7 @@ func (s *Server) runStationApp(log func(string, ...any), req DeployRequest, snap
 		if err := s.ensurestationEdgeProxy(log, req.App, req.Env, req.Branch, normalizeActiveSlot(state.ActiveSlot), "", servicePort, hostPort, mode, trafficMode, req.PublicHost, false); err != nil {
 			return fmt.Errorf("force-drain edge update: %w", err)
 		}
-		runtime.Remove(candidateName)
+		s.removeSlotContainers(runtime, req.App, req.Env, req.Branch, nextSlot)
 		if st, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && st != nil {
 			if normalizeActiveSlot(st.StandbySlot) == nextSlot {
 				st.StandbySlot = ""
@@ -1679,17 +1736,29 @@ func (s *Server) runStationApp(log func(string, ...any), req DeployRequest, snap
 		}
 	}
 
-	if err := s.runSlotContainerWithRuntime(runtime, log, req.App, req.Env, req.Branch, nextSlot, snapshotName, servicePort, networkName, extraEnv); err != nil {
+	if err := s.runSlotContainerWithRuntime(runtime, log, req.App, req.Env, req.Branch, nextSlot, snapshotName, servicePort, networkName, extraEnv, req.stationVolumes...); err != nil {
 		return err
 	}
-	if err := s.waitForRuntimeContainerReady(runtime, log, candidateName, servicePort, s.rolloutReadyTimeoutDuration()); err != nil {
-		runtime.Remove(candidateName)
+	var readyErr error
+	if mode == "tcp" {
+		readyErr = s.stationTCPReady(candidateName)
+	} else {
+		readyErr = s.waitForSlotReplicasReady(runtime, log, req.App, req.Env, req.Branch, nextSlot, servicePort, s.rolloutReadyTimeoutDuration(), req.ReadinessPath)
+	}
+	if err := readyErr; err != nil {
+		s.removeSlotContainers(runtime, req.App, req.Env, req.Branch, nextSlot)
 		return err
 	}
 
 	// The readiness wait can be long. Plan the transition from the current
 	// row so lane settings saved meanwhile are not overwritten.
 	if fresh, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && fresh != nil {
+		if mode == "tcp" {
+			if err := validateDirect(req, EngineStation, fresh); err != nil {
+				s.removeSlotContainers(runtime, req.App, req.Env, req.Branch, nextSlot)
+				return err
+			}
+		}
 		state = fresh
 	}
 
@@ -1714,7 +1783,8 @@ func (s *Server) runStationApp(log func(string, ...any), req DeployRequest, snap
 		copyState := *state
 		planned = &copyState
 		planned.ActiveSlot, planned.TrafficMode = nextSlot, trafficMode
-		if activeSlot != "" && activeSlot != nextSlot {
+		planned.Mode, planned.Engine = mode, EngineStation
+		if mode != "tcp" && activeSlot != "" && activeSlot != nextSlot {
 			planned.StandbySlot, planned.DrainUntil = activeSlot, drainUntil
 			if trafficMode == "session" {
 				planned.RolloutStatus = "draining"
@@ -1734,14 +1804,16 @@ func (s *Server) runStationApp(log func(string, ...any), req DeployRequest, snap
 	}
 	if routeErr != nil {
 		if !strings.Contains(routeErr.Error(), "pending reconciliation") {
-			runtime.Remove(candidateName)
+			s.removeSlotContainers(runtime, req.App, req.Env, req.Branch, nextSlot)
 		}
 		return routeErr
 	}
 	state = planned
 	if activeSlot != "" && activeSlot != nextSlot {
 		s.broadcastSnapshot()
-		if trafficMode == "session" {
+		if mode == "tcp" {
+			s.retireStationTCP(req, activeSlot)
+		} else if trafficMode == "session" {
 			s.startSessionDrain(req.App, req.Env, req.Branch, nextSlot, activeSlot)
 		} else {
 			s.cleanupstationStandbySlotAfter(req.App, req.Env, req.Branch, nextSlot, activeSlot, servicePort, hostPort, mode, trafficMode, req.PublicHost, s.rolloutDrainDuration())

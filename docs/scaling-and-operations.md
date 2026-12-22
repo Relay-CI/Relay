@@ -29,7 +29,7 @@ Merge into `relay.config.json`, using a real health endpoint in your app:
 }
 ```
 
-Every replacement replica must return HTTP 2xx from the configured path before its slot takes traffic. The path must be absolute, without a query or fragment. Custom readiness paths require Docker.
+Every replacement replica must return HTTP 2xx from the configured path before its slot takes traffic. The path must be absolute, without a query or fragment. Docker and Station both support custom readiness paths. Update the Station daemon alongside relayd on WSL.
 
 ## CPU and memory
 

@@ -70,3 +70,6 @@ exec nsenter --target "$pid" --mount --uts --ipc --pid%s --root="/proc/$pid/root
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
+
+func isExecFinish() bool { return false }
+func runExecFinish()     {}

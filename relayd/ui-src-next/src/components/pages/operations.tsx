@@ -79,7 +79,50 @@ function deltaTone(value: number, betterWhenLower = false): string {
 function barWidth(percent: number, fallbackValue: number, cap = 100): string {
   if (percent > 0) return `${Math.max(4, Math.min(cap, percent))}%`;
   if (fallbackValue > 0) return `${Math.max(8, Math.min(cap, fallbackValue))}%`;
-  return "4%";
+  return "0%";
+}
+
+type Sample = { at: number; cpu: number; memory: number };
+
+function alerts(lane: AdminOpsLane) {
+  if (lane.stopped) return [];
+  const warnings: string[] = [];
+  if (lane.current_image && !lane.usage.targets.some(t => t.running && t.id === "live"))
+    warnings.push("Live process missing");
+  else if (lane.usage.running_containers && !lane.usage.measured)
+    warnings.push("Metrics unavailable");
+  for (const t of lane.usage.targets) {
+    if (t.station?.oom_kills)
+      warnings.push(t.label + " · out-of-memory kills " + t.station.oom_kills);
+    if (t.running && t.mem_limit_bytes > 0 && t.mem_percent >= 85)
+      warnings.push(t.label + " at " + formatRate(t.mem_percent) + " memory");
+  }
+  if (lane.live?.requests && lane.live.server_error_rate >= 1)
+    warnings.push(formatRate(lane.live.server_error_rate) + " server errors");
+  return warnings;
+}
+
+function ResourceTrace({ samples, metric }: { samples: Sample[]; metric: "cpu" | "memory" }) {
+  const values = samples.map(s => s[metric]);
+  const peak = Math.max(0,...values);
+  const cpu = metric === "cpu";
+  const format = cpu ? formatRate : formatBytes;
+  const label = cpu ? "CPU" : "Memory";
+  const points = values.map((v,i) => [i * 600 / Math.max(1,values.length-1), 66 - v * 60 / (peak || 1)]);
+  return (
+    <figure className="min-w-0 px-5 py-4">
+      <figcaption className="flex justify-between gap-2 text-xs text-white/65">
+        <span>{label} · last {samples.length} samples</span>
+        <span className="font-mono tabular-nums">{samples.length ? "Peak " + format(peak) : "No data"}</span>
+      </figcaption>
+      {values.length < 2 ? <p className="pt-6 h-20 text-xs text-white/50">Waiting for measurements…</p> :
+        <svg role="img" aria-label={label + " trend, newest at right"} viewBox="0 0 600 72" preserveAspectRatio="none" className={cn("mt-2 h-20 w-full", cpu ? "text-emerald-300" : "text-sky-300")}>
+          <path d="M0 6H600 M0 36H600 M0 66H600" stroke="currentColor" opacity=".14" strokeDasharray="3 5" />
+          <polyline fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" points={points.join(" ")} />
+          {points.map(([x,y],i) => <circle key={samples[i].at} cx={x} cy={y} r="3" fill="currentColor"><title>{new Date(samples[i].at).toLocaleTimeString() + " · " + format(values[i])}</title></circle>)}
+        </svg>}
+    </figure>
+  );
 }
 
 const REFRESH_MS = 10_000;
@@ -88,6 +131,9 @@ export function OperationsPage() {
   const [data, setData] = useState<AdminOpsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [samples,setSamples] = useState<Sample[]>([]);
+  const [query,setQuery] = useState("");
+  const [issuesOnly,setIssuesOnly] = useState(false);
   const [paused, setPaused] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -107,6 +153,14 @@ export function OperationsPage() {
         .then((result) => {
           if (cancelled) return;
           setData(result);
+          if (result.apps.some(app => app.usage.measured)) {
+            const sample = { at: result.generated_at, cpu: result.summary.cpu_percent, memory: result.summary.mem_usage_bytes };
+            setSamples(old => {
+              const last = old.at(-1);
+              if (last && sample.at === last.at) return old;
+              return last && sample.at - last.at > 3 * REFRESH_MS ? [sample] : [...old.slice(-29), sample];
+            });
+          } else setSamples([]);
           setError("");
         })
         .catch((err) => {
@@ -132,12 +186,16 @@ export function OperationsPage() {
   }, []);
   const updatedAgo = data ? Math.max(0, Math.round((now - data.generated_at) / 1000)) : 0;
 
-  const hottestApps = useMemo(() => {
-    return (data?.apps ?? [])
-      .slice()
-      .sort((a, b) => b.usage.cpu_percent - a.usage.cpu_percent)
-      .slice(0, 3);
-  }, [data]);
+  const issues = data?.apps.flatMap(app => app.lanes).filter(lane => alerts(lane).length).length ?? 0;
+  const visible = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return (data?.apps ?? []).map(app => ({
+      ...app,
+      lanes: app.lanes.filter(lane => (!issuesOnly || alerts(lane).length > 0) &&
+        [app.app,lane.env,lane.branch,lane.public_host,lane.engine].join(" ").toLowerCase().includes(search))
+    })).filter(app => app.lanes.length)
+      .sort((a,b) => b.usage.cpu_percent - a.usage.cpu_percent);
+  }, [data, issuesOnly, query]);
 
   return (
     <div className="space-y-5">
@@ -146,12 +204,12 @@ export function OperationsPage() {
           <div className="eyebrow mb-0.5">Administration</div>
           <h1 className="text-xl font-semibold text-white">Operations</h1>
           <p className="text-sm text-white/40 mt-1">
-            Live lane resource usage plus deploy-to-deploy deltas for build time, traffic, and server error rate.
+            Track CPU and memory, then compare traffic and errors before and after each deploy.
           </p>
         </div>
         {data && (
           <div className="flex items-center gap-2 text-xs text-white/45">
-            <span className={cn("w-1.5 h-1.5 rounded-full", paused ? "bg-white/30" : "bg-emerald-400 animate-pulse")} />
+            <span className={cn("w-1.5 h-1.5 rounded-full", error ? "bg-amber-400" : paused ? "bg-white/30" : "bg-emerald-400 motion-safe:animate-pulse")} />
             <span>{paused ? "Paused" : `Updated ${updatedAgo}s ago`}</span>
             <button
               type="button"
@@ -173,48 +231,47 @@ export function OperationsPage() {
 
       {!loading && data && (
         <>
-          <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
-            <SummaryCard label="Apps" value={String(data.summary.app_count)} meta={`${data.summary.lane_count} lanes`} />
-            <SummaryCard label="Live CPU" value={formatRate(data.summary.cpu_percent)} meta="sum of running containers" />
-            <SummaryCard label="Live Memory" value={formatBytes(data.summary.mem_usage_bytes)} meta={data.summary.mem_limit_bytes > 0 ? `${formatRate(data.summary.mem_percent)} of limits` : "no hard memory cap"} />
-            <SummaryCard label="Runtime Storage" value={formatBytes(data.summary.storage_bytes)} meta="container rootfs + writable layers" />
-            <SummaryCard label="Online Lanes" value={String(data.summary.online_lanes)} meta={`${data.summary.lane_count - data.summary.online_lanes} offline`} />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <SummaryCard label="Live CPU" value={samples.length ? formatRate(data.summary.cpu_percent) : "—"} meta="sum of measured workloads" />
+            <SummaryCard label="Live Memory" value={samples.length ? formatBytes(data.summary.mem_usage_bytes) : "—"} meta="measured processes" />
+            <SummaryCard label="Runtime Storage" value={formatBytes(data.summary.storage_bytes)} meta="Docker filesystem layers" />
+            <SummaryCard label="Online Lanes" value={String(data.summary.online_lanes)} meta={`${data.summary.lane_count - data.summary.online_lanes} offline · ${data.summary.app_count} ${data.summary.app_count === 1 ? "app" : "apps"}`} />
           </div>
 
-          {!!hottestApps.length && (
-            <div className="rounded-2xl border border-white/[0.08] bg-[linear-gradient(135deg,rgba(255,255,255,0.05),rgba(0,188,212,0.06),rgba(255,255,255,0.02))] p-5">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div>
-                  <div className="eyebrow mb-0.5">Heat map</div>
-                  <div className="text-base font-semibold text-white">Hottest apps right now</div>
+          <div className="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/10 border border-white/10 rounded-xl">
+            <ResourceTrace samples={samples} metric="cpu" />
+            <ResourceTrace samples={samples} metric="memory" />
+          </div>
+          {data.station && (
+            <section aria-label="Station daemon" className="rounded-xl border border-white/10 p-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-white">Station daemon</h2>
+                <span className={data.station.online ? "text-xs text-emerald-300" : "text-xs text-amber-300"}>
+                  {data.station.online ? "Responding" : "Stats unavailable"}
+                </span>
+                <span className="text-xs text-white/65 break-all">{data.station.version}</span>
+              </div>
+              {data.station.online ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <MiniMetric label="Supervised" value={String(data.station.supervised)} sub="all Station workloads" />
+                  <MiniMetric label="Resident memory" value={data.station.rss_bytes ? formatBytes(data.station.rss_bytes) : "—"} sub="daemon process only" />
+                  <MiniMetric label="Uptime" value={formatDuration(data.station.uptime_seconds * 1000)} sub="since daemon start" />
                 </div>
-                <div className="text-xs text-white/35">Live · refreshes every {REFRESH_MS / 1000}s</div>
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                {hottestApps.map((app) => (
-                  <div key={app.app} className="rounded-xl border border-white/[0.08] bg-black/25 p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-semibold text-white">{app.app}</div>
-                        <div className="text-xs text-white/40">{app.online_lanes}/{app.lane_count} lanes online</div>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-lg font-semibold text-white">{formatRate(app.usage.cpu_percent)}</div>
-                        <div className="text-[10px] text-white/35">CPU now</div>
-                      </div>
-                    </div>
-                    <UsageStrip label="Memory" value={formatBytes(app.usage.mem_usage_bytes)} percent={app.usage.mem_percent} />
-                    <UsageStrip label="Storage" value={formatBytes(app.usage.storage_bytes)} percent={0} />
-                  </div>
-                ))}
-              </div>
-            </div>
+              ) : <p className="text-xs text-white/70">Check the Station socket or WSL connection and daemon version. Workloads can continue running while stats are unavailable.</p>}
+            </section>
           )}
-
           {data.daemon && <DaemonPanel daemon={data.daemon} />}
-
+          <div className="flex flex-wrap gap-3 items-center">
+            <input type="search" aria-label="Filter apps and lanes" placeholder="Find app, branch, host or engine" value={query} onChange={e => setQuery(e.target.value)}
+              className="flex-1 min-w-0 basis-64 rounded-lg border border-white/15 bg-transparent px-3 py-2 text-sm text-white focus-visible:outline-sky-300" />
+            <button type="button" aria-pressed={issuesOnly} onClick={() => setIssuesOnly(v => !v)}
+              className={cn("rounded-lg border px-3 py-2 text-sm focus-visible:outline-sky-300",issuesOnly ? "border-amber-300 bg-amber-300/10 text-amber-200" : "border-white/15 text-white/75")}>
+              Needs attention · {issues}
+            </button>
+          </div>
           <div className="space-y-4">
-            {data.apps.map((app) => (
+            {!visible.length && <p className="text-sm text-white/60">No lanes match these filters.</p>}
+            {visible.map((app) => (
               <AppSection key={app.app} app={app} />
             ))}
           </div>
@@ -289,31 +346,6 @@ function DaemonPanel({ daemon }: { daemon: AdminOpsDaemon }) {
   );
 }
 
-function UsageStrip({
-  label,
-  value,
-  percent,
-}: {
-  label: string;
-  value: string;
-  percent: number;
-}) {
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3 text-xs text-white/50 mb-1">
-        <span>{label}</span>
-        <span>{value}</span>
-      </div>
-      <div className="h-2 rounded-full bg-white/[0.05] overflow-hidden">
-        <div
-          className="h-full rounded-full bg-[linear-gradient(90deg,rgba(0,188,212,0.45),rgba(255,255,255,0.75))]"
-          style={{ width: barWidth(percent, percent) }}
-        />
-      </div>
-    </div>
-  );
-}
-
 function AppSection({ app }: { app: AdminOpsApp }) {
   return (
     <section className="rounded-2xl border border-white/[0.06] bg-white/[0.02] overflow-hidden">
@@ -326,9 +358,9 @@ function AppSection({ app }: { app: AdminOpsApp }) {
             </div>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
-            <Badge label={`CPU ${formatRate(app.usage.cpu_percent)}`} />
-            <Badge label={`MEM ${formatBytes(app.usage.mem_usage_bytes)}`} />
-            <Badge label={`STORAGE ${formatBytes(app.usage.storage_bytes)}`} />
+            <Badge label={`CPU ${app.usage.measured ? formatRate(app.usage.cpu_percent) : "—"}`} />
+            <Badge label={`MEM ${app.usage.measured ? formatBytes(app.usage.mem_usage_bytes) : "—"}`} />
+            <Badge label={`STORAGE ${app.lanes.every(l => l.engine === "station") ? "—" : formatBytes(app.usage.storage_bytes)}`} />
           </div>
         </div>
       </div>
@@ -374,15 +406,16 @@ function LaneCard({ lane }: { lane: AdminOpsLane }) {
           </div>
         </div>
         <div className="text-right">
-          <div className="text-lg font-semibold text-white">{formatRate(lane.usage.cpu_percent)}</div>
+          <div className="text-lg font-semibold text-white">{lane.usage.measured ? formatRate(lane.usage.cpu_percent) : "—"}</div>
           <div className="text-[10px] text-white/35">CPU now</div>
         </div>
       </div>
 
+      {alerts(lane).map(message => <p key={message} className="text-xs text-amber-300">{message}</p>)}
       <div className="grid grid-cols-3 gap-2">
-        <MiniMetric label="Memory" value={formatBytes(lane.usage.mem_usage_bytes)} sub={lane.usage.mem_limit_bytes > 0 ? formatRate(lane.usage.mem_percent) : "no cap"} />
-        <MiniMetric label="Storage" value={formatBytes(lane.usage.storage_bytes)} sub={`${lane.usage.container_count} containers`} />
-        <MiniMetric label="Network" value={formatBytes(lane.usage.net_rx_bytes + lane.usage.net_tx_bytes)} sub="rx + tx" />
+        <MiniMetric label="Memory" value={lane.usage.measured ? formatBytes(lane.usage.mem_usage_bytes) : "—"} sub={lane.usage.mem_limit_bytes > 0 ? formatRate(lane.usage.mem_percent) : lane.engine === "station" ? "limit unavailable" : "no cap"} />
+        <MiniMetric label="Storage" value={lane.engine === "station" ? "—" : formatBytes(lane.usage.storage_bytes)} sub={`${lane.usage.container_count} containers`} />
+        <MiniMetric label="Network" value={lane.engine === "station" ? "—" : formatBytes(lane.usage.net_rx_bytes + lane.usage.net_tx_bytes)} sub="rx + tx" />
       </div>
 
       {lane.live && (
@@ -395,22 +428,29 @@ function LaneCard({ lane }: { lane: AdminOpsLane }) {
           <MiniMetric
             label="5xx (15m)"
             value={lane.live.requests ? formatRate(lane.live.server_error_rate) : "—"}
-            sub={lane.live.server_error_rate >= 1 ? "investigate" : "healthy"}
+            sub={!lane.live.requests ? "no requests" : lane.live.server_error_rate >= 1 ? "investigate" : "healthy"}
           />
           <MiniMetric label="p95 latency" value={lane.live.p95_ms ? `${lane.live.p95_ms} ms` : "—"} sub="pages + API" />
         </div>
       )}
 
+      {lane.engine === "station" && (
+        <div className="text-xs text-white/70 break-all space-y-1">
+          <p>Current image · {lane.current_image || "None recorded"}</p>
+          <p>Previous image · {lane.previous_image || "None recorded"}</p>
+          {lane.usage.targets.some(t => t.id === "standby" && t.running) && <p>Standby process running</p>}
+        </div>
+      )}
       {lane.latest && <DeployDeltaPanel delta={lane.latest} />}
 
       <div className="space-y-2">
         <div className="eyebrow">Container breakdown</div>
-        {lane.usage.note && !lane.usage.measured && (
+        {lane.usage.note && (
           <div className="text-xs text-white/35">{lane.usage.note}</div>
         )}
         <div className="space-y-2">
           {lane.usage.targets.map((target) => (
-            <ContainerRow key={target.id} target={target} />
+            <ContainerRow key={target.id} target={target} station={lane.engine === "station"} measured={target.measured ?? lane.usage.measured} />
           ))}
         </div>
       </div>
@@ -513,7 +553,7 @@ function TrafficBox({
   );
 }
 
-function ContainerRow({ target }: { target: AdminOpsContainerUsage }) {
+function ContainerRow({ target, station, measured }: { target: AdminOpsContainerUsage; station: boolean; measured: boolean }) {
   return (
     <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-3">
       <div className="flex items-start justify-between gap-3">
@@ -532,10 +572,22 @@ function ContainerRow({ target }: { target: AdminOpsContainerUsage }) {
           {target.running ? "running" : "idle"}
         </span>
       </div>
+      {target.station && (
+        <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/70 tabular-nums">
+          {[
+            ["Restarts", target.station.restarts],
+            ["Tasks", target.station.pids],
+            ["OOM kills", target.station.oom_kills],
+            ["CPU limit", target.station.cpus || "Unlimited"],
+            ["Memory limit", target.mem_limit_bytes ? formatBytes(target.mem_limit_bytes) : "Unlimited"],
+            ["Peak", target.station.peak_bytes ? formatBytes(target.station.peak_bytes) : "—"],
+          ].map(([label, value]) => <div key={label} className="flex gap-1"><dt>{label}</dt><dd className="text-white">{value}</dd></div>)}
+        </dl>
+      )}
       <div className="grid grid-cols-3 gap-3 mt-3">
-        <TinyBar label="CPU" value={formatRate(target.cpu_percent)} percent={target.cpu_percent} accent="bg-emerald-400/75" />
-        <TinyBar label="MEM" value={formatBytes(target.mem_usage_bytes)} percent={target.mem_percent} accent="bg-sky-400/75" />
-        <TinyBar label="STORAGE" value={formatBytes(target.storage_bytes)} percent={0} accent="bg-amber-300/75" fallback={36} />
+        <TinyBar label="CPU" value={target.running && measured ? formatRate(target.cpu_percent) : "—"} percent={target.cpu_percent} accent="bg-emerald-400/75" />
+        <TinyBar label="MEM" value={target.running && measured ? formatBytes(target.mem_usage_bytes) : "—"} percent={target.mem_percent} accent="bg-sky-400/75" />
+        <TinyBar label="STORAGE" value={station ? "—" : formatBytes(target.storage_bytes)} percent={0} accent="bg-amber-300/75" fallback={0} />
       </div>
     </div>
   );
@@ -546,7 +598,7 @@ function TinyBar({
   value,
   percent,
   accent,
-  fallback = 18,
+  fallback = 0,
 }: {
   label: string;
   value: string;

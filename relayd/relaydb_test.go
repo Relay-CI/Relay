@@ -107,6 +107,11 @@ func TestRelayDBEnsureBuildsPooledStableEncryptedDatabase(t *testing.T) {
 	if len(runtime.specs) != 2 {
 		t.Fatalf("healthy RelayDB was recreated")
 	}
+	runtime.Remove(first.PoolerName)
+	recovered, err := manager.Ensure(runtime, target, svc, false, nil)
+	if err != nil || recovered.URL != first.URL || len(runtime.specs) != 3 || runtime.specs[2].Name != first.PoolerName {
+		t.Fatalf("expected only pooler repair, starts=%d err=%v", len(runtime.specs), err)
+	}
 }
 
 func TestRelayDBCredentialCannotBeReadWithWrongKey(t *testing.T) {

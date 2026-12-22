@@ -564,7 +564,7 @@ func (s *Server) sessionDrainTick(app string, env DeployEnv, branch, active, old
 		if err := s.ensurestationEdgeProxy(nil, app, env, branch, active, "", st.ServicePort, st.HostPort, st.Mode, st.TrafficMode, st.PublicHost, false); err != nil {
 			return false
 		}
-		s.runtimeForEngine(st.Engine).Remove(appSlotContainerName(app, env, branch, old))
+		s.removeSlotContainers(s.runtimeForEngine(st.Engine), app, env, branch, old)
 		st.StandbySlot = ""
 		st.DrainUntil = 0
 		st.RolloutStatus = "drained"
