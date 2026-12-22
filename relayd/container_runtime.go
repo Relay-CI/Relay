@@ -120,6 +120,9 @@ func (r *DockerRuntime) RunDetached(spec ContainerSpec) error {
 			r.Remove(spec.Name) // Docker keeps the container it could not start
 			return r.RunDetached(retry)
 		}
+		if builtByRelay(spec.Image) && strings.Contains(strings.ToLower(string(out)), "no such image") {
+			return fmt.Errorf("image %s is no longer on this server; deploy the lane again to rebuild it", spec.Image)
+		}
 		return fmt.Errorf("docker run %s: %v — %s", spec.Name, err, strings.TrimSpace(string(out)))
 	}
 	return nil
@@ -139,8 +142,17 @@ func withoutViteTemp(spec ContainerSpec, output string) (ContainerSpec, bool) {
 	return spec, true
 }
 
+// builtByRelay reports whether the image exists only on this server. Its name
+// must never be looked up in a registry, where it could belong to someone else.
+func builtByRelay(image string) bool {
+	return strings.HasPrefix(strings.TrimSpace(image), "relay/")
+}
+
 func dockerRunArgs(spec ContainerSpec) []string {
 	args := []string{"run", "-d", "--name", spec.Name}
+	if builtByRelay(spec.Image) {
+		args = append(args, "--pull=never")
+	}
 	if spec.RestartPolicy != "" {
 		args = append(args, "--restart="+spec.RestartPolicy)
 	}
