@@ -1,6 +1,6 @@
 # Station progress and handover
 
-Updated 22 December 2026. Docker is still the default engine and Station is opt-in. Items 1 to 9 are in commit `42294d4`. Items 10 to 17 are in `5992bd9`. Items 18 to 25 are in the next release.
+Updated 22 December 2026. Docker is still the default engine and Station is opt-in. Items 1 to 9 are in commit `42294d4`. Items 10 to 17 are in `5992bd9`. Items 18 to 25 are in `35a050a`, released as v0.1.143. Item 26 is in `d7a94b7`, released as v0.1.144.
 
 ## Where things are
 
@@ -66,9 +66,47 @@ Updated 22 December 2026. Docker is still the default engine and Station is opt-
 24. The dashboard asks before an engine switch and says that no data moves. The only remaining design findings in the source are the optional Inter and Geist fonts in Appearance. They are intentional and unchanged, like the violet status label and the tab underline.
 25. `tests/native`: validation and soak test, and a workflow that runs both on a disposable native Linux VM.
 
+26. relayd never looks up images it built itself on Docker Hub. A lane whose image is gone asks for a new deploy.
+
 Relay has no per-lane request rate limits in its edge proxies, so there were none to preserve. The webhook and login limits are in relayd.
 
 More new tests: `station/lifecycle_leak_linux_test.go`, `relayd/station_release_linux_test.go`, and a drop-policy case in `station/network_egress_linux_test.go`.
+
+## Releases
+
+| Version | Source commit | GitHub | npm |
+|---|---|---|---|
+| 0.1.143 | `35a050a` | [release](https://github.com/Relay-CI/Relay/releases/tag/v0.1.143) | [relay](https://www.npmjs.com/package/@relay-org/relay/v/0.1.143), [relay-mcp](https://www.npmjs.com/package/@relay-org/relay-mcp/v/0.1.143) |
+| 0.1.144 | `d7a94b7` | [release](https://github.com/Relay-CI/Relay/releases/tag/v0.1.144) | [relay](https://www.npmjs.com/package/@relay-org/relay/v/0.1.144), [relay-mcp](https://www.npmjs.com/package/@relay-org/relay-mcp/v/0.1.144) |
+
+CI and the release workflow passed for both.
+
+## Native Linux run on a GitHub runner, 22 December: not usable
+
+[This run](https://github.com/Relay-CI/Relay/actions/runs/51031122848) of commit `35a050a` finished with an error. At least one of its three test steps failed, and it is not known which one. The workflow did not publish the results: `sudo` dropped a variable, and the upload could not read files owned by root. A corrected workflow is ready but not pushed. **So there is still no valid native Linux result.**
+
+## tests/native in a local container, 22 December
+
+relayd, Docker 29 and Station in one privileged container on Docker Desktop's Linux VM, limited to 8 CPUs and 5 GB. Every check passed. The Station cancellation check first failed because of an error in the test and passed when repeated.
+
+| | Docker | Station |
+|---|---:|---:|
+| 45 s of traffic with a deploy and a rollback | 80,804 requests, 0 failed | 106,044 requests, 0 failed |
+| relayd killed for 8 s, public edge lane | 18,624 requests, 0 failed | 20,599 requests, 0 failed |
+| relayd killed for 8 s, session lane | 7,806 requests, 0 failed | 17,135 requests, 0 failed |
+| Open WebSockets and streams broken by that (edge lane) | 0 of 8 | 0 of 8 |
+| Crashed proxy serves again | 2.8 s | 0.1 s |
+| Removed proxy serves again | 4 to 6 s | not applicable |
+| Frozen proxy serves again | 17 s | not tested |
+| Edge throughput, 16 clients | 5,886 requests/s | 2,786 requests/s |
+| Edge latency, median / P95 / P99 | 1.9 / 4.7 / 27.5 ms | 4.3 / 15.1 / 33.4 ms |
+| Edge CPU / engine memory | 4.5 cores / 254 MB | 5.7 cores / 32 MB |
+| Start to HTTP ready, median / P95 / P99 (30 runs) | 247 / 257 / 264 ms | 13.7 / 24.3 / 24.6 ms |
+| 100 containers ready / removed (one run) | 8,842 / 9,692 ms | 698 / 111 ms |
+
+Station starts much faster, but its proxy carries about half the traffic of nginx on the Docker side and uses more CPU.
+
+A 12-minute soak, including one hard kill and resume, ran 14 cycles and 115,951 requests with none failed, and no growth in processes, network devices, mounts or open files. That does not replace the 72-hour test. A launch of 50 containers was not measured.
 
 ## Results, 22 December, final build (`bin\final`)
 
@@ -146,7 +184,7 @@ Also passing on this code: the relayd suite on Windows, the Station suite in WSL
 
 Station stays experimental and Docker stays the default until these are resolved:
 
-1. No run on native Linux, on bare metal or a cloud VM, including next to a real Docker daemon.
+1. No valid run on native Linux, on bare metal or a cloud VM. The run on a GitHub runner failed, see above.
 2. No 72-hour soak test.
 3. User namespaces are off by default, and no decision on that is documented.
 4. No tool to move data from Docker to Station, and the unavailable features above.
