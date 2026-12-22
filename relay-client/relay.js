@@ -1641,7 +1641,7 @@ ${c.bold}COMMANDS${c.reset}
     --engine <docker|station>    Runtime engine (default: docker)
   ${c.cyan}deploy${c.reset}                       Sync workspace and build + roll out
     --app   --env  --branch  --dir
-    --engine <docker|station>
+    --engine <docker|station>    Override the lane engine for this deploy
     --protocol <tcp|udp|tcp+udp|turn|worker>  Docker service without HTTP routing
     --host-port <port>       Public port on the Docker host
     --service-port <port>    Container listener (also passed as PORT)
@@ -3151,14 +3151,16 @@ async function main() {
     process.exit(1);
   }
 
+  // Setup can populate args.engine from saved config. Only a flag overrides a lane.
+  const engineOverride = args.engine;
   const { transport, resolved } = await resolveOrSetup(args, {
     needDeploy: true,
   });
 
-  return deployLane(args, {transport, resolved});
+  return deployLane(args, {transport, resolved, engineOverride});
 }
 
-async function deployLane(args, {transport, resolved}) {
+async function deployLane(args, {transport, resolved, engineOverride}) {
   const {app, env, branch, dir = "."} = resolved;
   let previousLane;
   let projectsKnown = false;
@@ -3166,13 +3168,13 @@ async function deployLane(args, {transport, resolved}) {
   // If the project exists on the server but its repo_url doesn't match the
   // current git remote, only owners/admins may proceed.  Members/deployers are
   // blocked unless --force is set.
-  if (!args.force) {
+  if (!args.force || !engineOverride) {
     try {
       const projects = await apiJSON(transport, "GET", "/api/projects");
       projectsKnown = Array.isArray(projects);
       const serverProject = projectsKnown ? projects.find((p) => p.name === app) : null;
-      if (serverProject) {
-        previousLane = serverProject.envs?.find(e => e.env === env && e.branch === branch);
+      previousLane = serverProject?.envs?.find(e => e.env === env && e.branch === branch);
+      if (serverProject && !args.force) {
         let localRepoURL = "";
         try {
           localRepoURL = String(
@@ -3248,7 +3250,10 @@ async function deployLane(args, {transport, resolved}) {
     args["build-cmd"] || localDefaults?.build_cmd || cfg?.build_cmd || "";
   const startCmd =
     args["start-cmd"] || localDefaults?.start_cmd || cfg?.start_cmd || "";
-  const engine = args.engine || localDefaults?.engine || cfg?.engine || "";
+  // Omit the engine so relayd uses current lane state, even if the lookup failed.
+  const defaultEngine = args.engine || localDefaults?.engine || cfg?.engine;
+  const engine = args.stack ? defaultEngine : engineOverride ||
+    (projectsKnown && !previousLane ? defaultEngine : undefined);
 
   const via =
     transport.kind === "socket"

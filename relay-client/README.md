@@ -228,7 +228,7 @@ relay doctor
 | `--env`          |      yes | `preview`, `dev`, `staging`, or `prod` | Determines the lane policy used by the agent            |
 | `--branch`       |      yes | `main`                                 | Included in workspace key                               |
 | `--dir`          |      yes | `.`                                    | Local folder to deploy                                  |
-| `--engine`       |       no | `docker`                               | Runtime engine: `docker` (default) or `station`         |
+| `--engine`       |       no | `station`                              | Overrides the dashboard engine. Plain `relay deploy` uses local engine settings only for new lanes. |
 | `--mode`         |       no | `port`                                 | HTTP routing: `port` or `traefik`                       |
 | `--protocol`     |       no | `tcp`                                  | Non-HTTP service: `tcp`, `udp`, `tcp+udp`, `turn`, `worker` |
 | `--switch-mode`  |       no |                                        | Stop the lane and clear HTTP hostnames to change mode   |
