@@ -47,6 +47,7 @@ test("stack CLI waits for each rollout and keeps the stack transport", async t =
     api:{root:"api",engine:"docker"},
   });
   const dir = path.dirname(first.dir);
+  fs.writeFileSync(path.join(dir, "web", ".relay.json"), JSON.stringify({engine:"docker"}));
   const socket = process.platform === "win32" ? "\\\\.\\pipe\\relay-stack-"+process.pid : path.join(dir,"test.sock");
   const starts = [], finishes = [], events = [];
   const server = api.createServer(async (req,res) => {
@@ -54,7 +55,9 @@ test("stack CLI waits for each rollout and keeps the stack transport", async t =
     for await (const chunk of req) raw += chunk;
     const body = raw && JSON.parse(raw);
     const route = req.url;
-    if (route === "/api/projects") return res.end("[]");
+    if (route === "/api/projects") return res.end(JSON.stringify(["store-api","store-web"].map(name => ({
+      name, envs:[{env:"preview",branch:"main",engine:"station",stopped:true}]
+    }))));
     if (route === "/api/sync/start") {
       starts.push(body.app);
       events.push("start");
@@ -79,5 +82,7 @@ test("stack CLI waits for each rollout and keeps the stack transport", async t =
   assert.deepEqual(starts,["store-api","store-web"]);
   assert.deepEqual(events,["start","complete","start","complete"]);
   assert.equal(finishes[0].require_companions,true);
+  assert.equal(finishes[0].engine,"docker");
+  assert.equal(finishes[1].engine,undefined);
   assert.equal(finishes[1].public_host,"shop.example.com");
 });

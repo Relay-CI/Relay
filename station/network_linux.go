@@ -393,7 +393,7 @@ func peerMAC(bridge string, ip net.IP) net.HardwareAddr {
 // address and route (see configureContainerNet), so this is one netlink
 // round trip on the host side.
 func setupContainerNetwork(rec *ContainerRecord, pid int) (string, error) {
-	ni := netInfo{Bridge: firstNonEmptyStr(rec.Bridge, bridgeName)}
+	ni := netInfo{Name: rec.Network, Bridge: firstNonEmptyStr(rec.Bridge, bridgeName)}
 	if rec.Gateway != "" {
 		ni.GW = net.ParseIP(rec.Gateway).To4()
 		ni.Prefix = rec.PrefixLen

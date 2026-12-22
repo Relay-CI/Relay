@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -87,6 +88,19 @@ func runLoggedCommandWithTimeout(dir string, logw io.Writer, timeout time.Durati
 	return runLoggedCommandWithContext(context.Background(), dir, logw, timeout, label, bin, args...)
 }
 
+func configureStationBuild(cmd *exec.Cmd) {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	cmd.Env = cmd.Environ()
+	if os.Getenv("STATION_BUILD_NETWORK") == "" {
+		cmd.Env = append(cmd.Env, "STATION_BUILD_NETWORK=bridge")
+	}
+	if os.Getenv("STATION_BUILD_FORWARD") == "" {
+		cmd.Env = append(cmd.Env, "STATION_BUILD_FORWARD=auto")
+	}
+}
+
 func runLoggedCommandWithContext(ctx context.Context, dir string, logw io.Writer, timeout time.Duration, label, bin string, args ...string) error {
 	// cancelTail signals the tail goroutine to drain and stop.
 	tailCtx, cancelTail := context.WithCancel(context.Background())
@@ -116,6 +130,10 @@ func runLoggedCommandWithContext(ctx context.Context, dir string, logw io.Writer
 	// the entire tree (build containers, containerd, etc.), not just the leader.
 	setLongRunCmdAttrs(cmd)
 	cmd.Dir = dir
+	build := len(args) > 0 && args[0] == "build-dockerfile"
+	if build {
+		configureStationBuild(cmd)
+	}
 	cmd.Stdout = f
 	cmd.Stderr = f
 
@@ -159,6 +177,19 @@ func runLoggedCommandWithContext(ctx context.Context, dir string, logw io.Writer
 	defer timer.Stop()
 
 	var runErr error
+	stop := func() error {
+		if build && runtime.GOOS == "linux" {
+			// Give Station time to release its temporary bridge and firewall rules.
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			select {
+			case err := <-waitDone:
+				return err
+			case <-time.After(20 * time.Second):
+			}
+		}
+		killLongRunCmd(cmd)
+		return <-waitDone
+	}
 	timedOut := false
 	select {
 	case runErr = <-waitDone:
@@ -168,12 +199,10 @@ func runLoggedCommandWithContext(ctx context.Context, dir string, logw io.Writer
 		fmt.Fprintf(logw, "[build] %s timed out after %s, killing build\n", label, timeout)
 		// Kill the entire process group (Linux) or the process (Windows) so
 		// build containers and their children don't linger.
-		killLongRunCmd(cmd)
-		runErr = <-waitDone
+		runErr = stop()
 	case <-ctx.Done():
 		fmt.Fprintf(logw, "[build] %s cancelled\n", label)
-		killLongRunCmd(cmd)
-		runErr = <-waitDone
+		runErr = stop()
 	}
 
 	cancelTail() // signal the tail goroutine to drain and stop
@@ -1094,7 +1123,7 @@ func stationAgentNetMode(spec ContainerSpec) (netMode, network string, publish b
 }
 
 func (r *StationRuntime) RunDetached(spec ContainerSpec) error {
-	// ── Windows fast path: delegate to the long-lived WSL2 daemon ────────────
+	// Both native Linux and WSL use the daemon to enforce isolation and limits.
 	if ok, err := runDetachedViaAgent(spec); ok {
 		return err
 	}
@@ -1121,7 +1150,6 @@ func (r *StationRuntime) stop(name string) error {
 
 func (r *StationRuntime) stopOnce(name string) {
 	// Agent fast path: single HTTP call instead of multiple wsl.exe spawns.
-	// getStationAgent() returns (nil, nil) on non-Windows.
 	if agent, err := getStationAgent(); err == nil && agent != nil {
 		records, _ := loadstationContainersByApp(name)
 		if agent.StopApp(name) {
@@ -1265,6 +1293,7 @@ func (r *StationRuntime) Build(ctx context.Context, tag, contextDir, dockerfileP
 	defer os.RemoveAll(buildDir)
 	buildCmd := r.commandCtx(ctx, bin, "build-dockerfile", df, contextDir, buildDir)
 	buildCmd.Dir = contextDir
+	configureStationBuild(buildCmd)
 	buildCmd.Stdout = logw
 	buildCmd.Stderr = logw
 	if err := buildCmd.Run(); err != nil {

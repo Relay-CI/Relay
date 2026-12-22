@@ -31,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -513,24 +514,37 @@ func containerResolvConf(netMode string) string {
 	if err == nil && netMode == "host" {
 		return string(b)
 	}
+	return bridgeResolvers(string(b), func() string {
+		// systemd-resolved's host stub is not reachable inside the namespace.
+		upstream, _ := os.ReadFile("/run/systemd/resolve/resolv.conf")
+		return string(upstream)
+	})
+}
+
+func bridgeResolvers(primary string, upstream func() string) string {
 	var keep []string
-	for _, line := range strings.Split(string(b), "\n") {
-		f := strings.Fields(line)
-		if len(f) >= 2 && f[0] == "nameserver" {
-			ip := f[1]
-			if strings.HasPrefix(ip, "127.") || ip == "::1" || ip == "10.255.255.254" {
+	has := false
+	read := func(config string, includeOptions bool) {
+		for _, line := range strings.Split(config, "\n") {
+			f := strings.Fields(line)
+			if len(f) < 2 {
 				continue
 			}
-			keep = append(keep, "nameserver "+ip)
-		} else if len(f) >= 2 && (f[0] == "search" || f[0] == "options") {
-			keep = append(keep, strings.Join(f, " "))
+			if f[0] == "nameserver" {
+				ip := net.ParseIP(f[1])
+				if ip.To4() == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.String() == "10.255.255.254" {
+					continue
+				}
+				keep = append(keep, "nameserver "+ip.String())
+				has = true
+			} else if includeOptions && (f[0] == "search" || f[0] == "options") {
+				keep = append(keep, strings.Join(f, " "))
+			}
 		}
 	}
-	has := false
-	for _, l := range keep {
-		if strings.HasPrefix(l, "nameserver") {
-			has = true
-		}
+	read(primary, true)
+	if !has {
+		read(upstream(), false)
 	}
 	if !has {
 		keep = append(keep, "nameserver 1.1.1.1", "nameserver 8.8.8.8")

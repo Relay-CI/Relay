@@ -11,6 +11,7 @@ test("plain deploy keeps the stopped lane's dashboard engine", async t => {
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   fs.writeFileSync(path.join(cwd, ".relay.json"), JSON.stringify({ engine: "docker" }));
   let payload;
+  let cancelled;
   const server = http.createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
@@ -23,6 +24,7 @@ test("plain deploy keeps the stopped lane's dashboard engine", async t => {
       "/api/sync/finish/test": { id: "deploy" }
     };
     if (req.url === "/api/sync/finish/test") payload = JSON.parse(body);
+    if (req.url === "/api/deploys/cancel/deploy") cancelled = req.method;
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify(replies[req.url] || {}));
   });
@@ -45,4 +47,6 @@ test("plain deploy keeps the stopped lane's dashboard engine", async t => {
   fs.writeFileSync(path.join(cwd, ".relay.json"), "{}");
   fs.writeFileSync(path.join(cwd, "relay.config.json"), JSON.stringify({ engine: "docker" }));
   assert.equal(await deploy("main"), undefined);
+  await execFile(process.execPath, [path.join(__dirname, "relay.js"), "cancel", "deploy", "--socket", socket], { cwd });
+  assert.equal(cancelled, "POST");
 });

@@ -17,11 +17,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -468,7 +470,9 @@ func main() {
 		}
 		df, ctxDir, outDir := os.Args[2], os.Args[3], os.Args[4]
 		logf := func(f string, a ...any) { fmt.Printf(f+"\n", a...) }
-		m, err := BuildDockerfile(context.Background(), df, ctxDir, outDir, logf, os.Stdout)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		m, err := BuildDockerfile(ctx, df, ctxDir, outDir, logf, os.Stdout)
 		if err != nil {
 			die("build-dockerfile: %v", err)
 		}

@@ -42,7 +42,7 @@ function planStack(file) {
     if (engine === "station" && (options.direct || companions.length || (svc.replicas ?? cfg.replicas) > 1))
       throw Error(name + ": use Docker for direct services, companions or replicas");
     pending.delete(name);
-    planned.set(name,{ app:project+"-"+name, dir, flags, companions });
+    planned.set(name,{ app:project+"-"+name, dir, flags, companions, engineOverride:svc.engine });
   }
   for (const name of Object.keys(services)) visit(name);
   return [...planned.values()];

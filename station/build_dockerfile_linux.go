@@ -20,6 +20,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/moby/patternmatcher"
 	"github.com/moby/patternmatcher/ignorefile"
@@ -193,7 +194,9 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (*BuildManif
 			break
 		}
 	}
-	for _, ins := range stage.Instructions {
+	for step, ins := range stage.Instructions {
+		// RUN, ENV and ARG values may contain build secrets.
+		ctx.logf("[build] stage %d step %d/%d: %s", idx, step+1, len(stage.Instructions), ins.Kind)
 		var execErr error
 		workdir, execErr = execInstruction(ctx.ctx, ins, rootfs, workdir, m, ctx.stageDirs, ctx.contextDir, ctx.logw)
 		if execErr != nil {
@@ -421,6 +424,13 @@ func execRun(ctx context.Context, ins DFInstruction, stageDir, workdir string, m
 				result = fmt.Errorf("release build bridge: %w", cleanupErr)
 			}
 		}()
+		cleanup, err := allowBuildForwarding(rec, logw)
+		if err != nil {
+			return fmt.Errorf("configure build forwarding: %w", err)
+		}
+		if cleanup != nil {
+			defer func() { result = errors.Join(result, cleanup()) }()
+		}
 	default:
 		return fmt.Errorf("STATION_BUILD_NETWORK must be none or bridge")
 	}

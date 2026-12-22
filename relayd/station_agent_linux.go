@@ -5,8 +5,7 @@ package main
 // Linux agent: relayd talks to a local Station daemon over its Unix socket
 // (/run/station/station.sock, or STATION_SOCKET). One persistent connection
 // pool replaces spawning the station CLI for every run, stop, readiness
-// probe and proxy switch. When no daemon is reachable, getStationAgent
-// returns (nil, nil) and callers use the CLI exactly as before.
+// probe and proxy switch. Startup is handled separately by ensureStationReady.
 
 import (
 	"context"

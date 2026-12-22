@@ -460,7 +460,7 @@ export function LanesPage({
                             onClick={() => handleAction("start", ctx)}
                             className="text-[11px] text-emerald-400 hover:text-emerald-300 border border-emerald-500/20 px-2 py-1 rounded hover:bg-emerald-500/10 transition-colors disabled:opacity-40"
                           >
-                            {rowBusy === "start" ? "…" : "Start"}
+                            {rowBusy === "start" ? (ctx.engine === "station" ? "Starting Station…" : "Starting…") : "Start"}
                           </button>
                         ) : (
                           <button
@@ -478,7 +478,7 @@ export function LanesPage({
                           onClick={() => handleAction("restart", ctx)}
                           className="text-[11px] text-white/50 hover:text-white border border-white/[0.08] px-2 py-1 rounded hover:bg-white/[0.06] transition-colors disabled:opacity-40"
                         >
-                          {rowBusy === "restart" ? "…" : "Restart"}
+                          {rowBusy === "restart" ? "Restarting…" : "Restart"}
                         </button>
                         {ctx.expires_at && ctx.expires_at > 0 && (
                           <button

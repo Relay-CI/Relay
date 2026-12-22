@@ -155,9 +155,11 @@ func forwardDropPolicy() string {
 	return ""
 }
 
-// warnForwardDrop tells the operator how to admit a bridge. Station never
-// changes host rules itself.
+// Relay-managed builds handle Docker's default policy in allowBuildForwarding.
 func warnForwardDrop(ni netInfo) {
+	if strings.HasPrefix(ni.Name, "station-build-") && os.Getenv("STATION_BUILD_FORWARD") == "auto" {
+		return
+	}
 	chain := forwardDropPolicy()
 	if chain == "" {
 		return

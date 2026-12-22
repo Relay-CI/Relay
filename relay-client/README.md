@@ -67,6 +67,7 @@ relay deploy --stream
 ```
 relay init                         Interactive setup → writes .relay.json
 relay deploy [--stream]            Sync + build + rollout
+relay cancel <deploy-id>           Request cancellation of a running build
 relay status                       Latest deploy status
 relay logs <id>                    Stream build logs
 relay list [--limit n]             Recent deploys (default 20)

@@ -46,7 +46,7 @@ const readline = require("readline");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
-const { execSync, spawnSync } = require("child_process");
+const { execFileSync, execSync, spawnSync } = require("child_process");
 const { putBundleBatched } = require("./sync-bundle");
 const {
   serverUrl: parseServerUrl,
@@ -1672,6 +1672,8 @@ ${c.bold}COMMANDS${c.reset}
   ${c.cyan}logs${c.reset} <deploy-id>             Print or stream logs for a deploy
     --no-stream              Print logs without streaming (fetch & exit)
 
+  ${c.cyan}cancel${c.reset} <deploy-id>           Cancel an active server build
+
   ${c.cyan}list${c.reset}                         List recent deploys
     --app                    Filter by app name
     --limit  <n>             Max rows (default 20)
@@ -1782,12 +1784,15 @@ async function main() {
     );
     if (latest) {
       console.log(`  relayd (latest)     ${c.cyan}${latest}${c.reset}`);
+      if (isOlderVersion(CLI_VERSION, latest)) {
+        warn("Relay CLI is behind the latest release. Run npm install -g @relay-org/relay@latest");
+      }
       if (installed && isOlderVersion(installed, latest)) {
         console.log(
-          `  update status       ${c.yellow}outdated${c.reset}  ${c.dim}(run: relay agent update)${c.reset}`,
+          `  relayd status       ${c.yellow}outdated${c.reset}  ${c.dim}(run: relay agent update)${c.reset}`,
         );
       } else if (installed) {
-        console.log(`  update status       ${c.green}up to date${c.reset}`);
+        console.log(`  relayd status       ${c.green}up to date${c.reset}`);
       }
     }
 
@@ -2452,6 +2457,14 @@ async function main() {
   }
 
   // â”€â”€ start / stop / restart â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  if (cmd === "cancel") {
+    const id = args._[1];
+    if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) die("Usage: relay cancel <deploy-id>");
+    const { transport } = await resolveOrSetup(args);
+    await apiJSON(transport, "POST", "/api/deploys/cancel/" + id, {});
+    ok("Cancellation requested for build " + id);
+    return;
+  }
   if (cmd === "stop" || cmd === "start" || cmd === "restart") {
     const { transport, resolved } = await resolveOrSetup(args, {
       needDeploy: true,
@@ -2925,7 +2938,7 @@ async function main() {
             { stdio: "pipe" },
           );
         } else {
-          execSync(`tar xzf "${tmpFile}" -C "${installDir}"`, {
+          execFileSync("tar", ["--no-same-owner", "-xzf", tmpFile, "-C", installDir], {
             stdio: "pipe",
           });
         }
@@ -3141,9 +3154,9 @@ async function main() {
     }
     if (action === "plan") return;
     const {transport,resolved} = await resolveOrSetup({...args,dir:path.dirname(file),app:plan[0].app},{needDeploy:true});
-    return deployStack(plan, ({app,dir,flags}) => deployLane({
+    return deployStack(plan, ({app,dir,flags,engineOverride}) => deployLane({
       ...flags, "no-prompt":args["no-prompt"], yes:args.yes, stack:true
-    }, {transport,resolved:{...resolved,app,dir}}));
+    }, {transport,resolved:{...resolved,app,dir},engineOverride}));
   }
   if (cmd !== "deploy") {
     err(`Unknown command: ${c.bold}${cmd}${c.reset}`);
@@ -3252,7 +3265,7 @@ async function deployLane(args, {transport, resolved, engineOverride}) {
     args["start-cmd"] || localDefaults?.start_cmd || cfg?.start_cmd || "";
   // Omit the engine so relayd uses current lane state, even if the lookup failed.
   const defaultEngine = args.engine || localDefaults?.engine || cfg?.engine;
-  const engine = args.stack ? defaultEngine : engineOverride ||
+  const engine = engineOverride ||
     (projectsKnown && !previousLane ? defaultEngine : undefined);
 
   const via =
@@ -3459,7 +3472,7 @@ async function deployLane(args, {transport, resolved, engineOverride}) {
 
   const noStream = (args["no-stream"] === "true" || args["no-stream"] === true) && args["stream"] !== "true" && args["stream"] !== true;
   if (!noStream) {
-    info("streaming logs");
+    info(`streaming logs (cancel the server build with relay cancel ${deploy.id})`);
     const streamStartedAt = nowMs();
     let streamedStatus = null;
     try {

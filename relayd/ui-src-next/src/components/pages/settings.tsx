@@ -319,7 +319,9 @@ export function SettingsPage({
       await saveAppConfig(selectedEnv, payload);
       setNotice({
         tone: "ok",
-        text: "Saved. The next deploy picks up this config automatically. Use Restart to apply it to the running container now.",
+        text: engineChanged
+          ? `Saved. Deploy to build a new image for ${engineLabel(draftEngine)}, then start the lane.`
+          : "Saved. The next deploy picks up this config automatically. Use Restart to apply it to the running container now.",
       });
       await onUpdated();
     } catch (err) {
@@ -1101,7 +1103,8 @@ export function SettingsPage({
             <button
               type="button"
               onClick={handleSaveRestart}
-              disabled={busy || !canWrite}
+              disabled={busy || !canWrite || engineChanged}
+              title={engineChanged ? "Save the engine change and deploy before starting the lane." : undefined}
               className="primary-btn"
             >
               {busy ? "Working..." : "Apply & Restart"}
@@ -1134,10 +1137,15 @@ export function SettingsPage({
               onClick={() => {
                 if (!selectedEnv) return;
                 setBusy(true);
-                startApp(selectedEnv).finally(() => {
-                  setBusy(false);
-                  onUpdated();
-                });
+                setNotice({ tone: "ok", text: selectedEnv.engine === "station"
+                  ? "Starting Station and the app. The first startup may take a few minutes while Station prepares storage."
+                  : "Starting app…" });
+                startApp(selectedEnv).then(() => {
+                  setNotice({ tone: "ok", text: "App started." });
+                  return onUpdated();
+                }).catch((err) => {
+                  setNotice({ tone: "warn", text: err instanceof Error ? err.message : "App failed to start." });
+                }).finally(() => setBusy(false));
               }}
               disabled={busy || !canWrite}
               className="ghost-btn"

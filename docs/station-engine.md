@@ -4,6 +4,18 @@ Status on December 22, 2026: **Station is not ready to replace Docker as Relay's
 
 Every number on this page was measured locally on one machine unless marked otherwise. Raw samples, CSV files, charts and a generated summary are in [`station/bench/results/2026-12-21-wsl2/`](../station/bench/results/2026-12-21-wsl2/summary.md).
 
+## Linux setup for Relay
+
+On a Linux systemd host, install the matching `relayd` and `station` binaries together and run relayd as root for Station builds. Stop the lane, save Station in the dashboard, deploy, then start the lane. The first deployment may take longer while Station moves and verifies existing storage. The deploy log reports progress while Relay waits for daemon health.
+
+Relay reuses a healthy daemon or starts an existing `station.service`. If no unit exists, it launches a transient systemd service using the installed binary and a local Unix socket. On reboot, relayd requests the service again for active Station lanes. Docker-only installations do not start Station. A custom `STATION_SOCKET` requires an externally managed daemon. `RELAY_STATION_DAEMON=0` disables daemon access.
+
+Relay launches Linux Dockerfile builds with an isolated bridge per `RUN`. These builds can make outbound connections. Set `STATION_BUILD_NETWORK=none` on relayd for offline builds. Standalone Station builds remain offline by default. Bridge DNS uses reachable IPv4 nameservers from the host configuration, then systemd-resolved's upstream configuration, then the public fallback.
+
+On Docker hosts with the iptables `FORWARD` policy set to `DROP` and a `DOCKER-USER` jump, Relay-managed builds append temporary rules for the build address, bridge and default uplink. They allow UDP 53, TCP 53/80/443 and established or related replies. Earlier firewall decisions still apply. Station removes the rules when the step finishes or is cancelled. The rules do not apply to running apps. Set `STATION_BUILD_FORWARD=off` on relayd to manage forwarding yourself.
+
+The host must support bridge egress and IPv4 forwarding. Relay leaves the host forwarding policy, global sysctls, DNS files and operator-created firewall rules unchanged. Use `relay cancel <deploy-id>` or **Cancel build** to stop a build. Closing the log stream leaves it running.
+
 ## How a Station deploy runs
 
 ```

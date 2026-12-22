@@ -2587,6 +2587,16 @@ func main() {
 	_ = s.loadSessionsFromDB()
 	_ = s.loadDeploysFromDB()
 	_ = s.reconcileStaleDeploysOnStartup()
+	if runtime.GOOS == "linux" {
+		var active bool
+		if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM app_state WHERE engine IN ('station','vessel') AND stopped=0 AND current_image <> '')").Scan(&active); err == nil && active {
+			go func() {
+				if err := ensureStationReady(context.Background(), nil); err != nil {
+					fmt.Fprintf(os.Stderr, "restore Station: %v\n", err)
+				}
+			}()
+		}
+	}
 	_ = s.resumeRolloutWatches()
 	if err := s.renewEdgePresence(); err != nil {
 		fmt.Fprintf(os.Stderr, "renew sessions: %v\n", err)
@@ -5056,6 +5066,12 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 409, err.Error())
 		return
 	}
+	if engine == EngineStation {
+		if err := ensureStationReady(r.Context(), nil); err != nil {
+			httpError(w, 503, err.Error())
+			return
+		}
+	}
 
 	networkName := ""
 	extraEnv := map[string]string{}
@@ -5176,6 +5192,12 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 	if err := checkImageEngine(engine, st.CurrentImage); err != nil {
 		httpError(w, 409, err.Error())
 		return
+	}
+	if engine == EngineStation {
+		if err := ensureStationReady(r.Context(), nil); err != nil {
+			httpError(w, 503, err.Error())
+			return
+		}
 	}
 	controlReq := DeployRequest{
 		App:              st.App,
@@ -6277,6 +6299,13 @@ func (s *Server) runDeploy(job DeployJob) {
 			msg := fmt.Sprintf("this deploy uses %s but the lane is running an image built for the other engine; stop the lane, choose %s in settings, deploy, then start it (check \"engine\" in .relay.json)", engine, engine)
 			log("%s", msg)
 			failDeploy(s, d, err, msg)
+			return
+		}
+	}
+	if engine == EngineStation {
+		if err := ensureStationReady(buildCtx, log); err != nil {
+			log("[station] %v", err)
+			failDeploy(s, d, err, err.Error())
 			return
 		}
 	}
