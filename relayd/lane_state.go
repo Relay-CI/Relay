@@ -155,6 +155,11 @@ func buildRollbackLaneState(in rollbackLaneTransition) *AppState {
 		state.RepoURL = req.RepoURL
 	}
 	state.Engine = in.Engine
+	if state.CurrentImage != in.CurrentImage {
+		// The hash describes the build being left. Keeping it would make the
+		// next deploy of that source reuse this image instead of building.
+		state.RepoHash = ""
+	}
 	state.CurrentImage = in.CurrentImage
 	state.PreviousImage = in.PreviousImage
 	state.Mode = firstNonEmpty(req.Mode, firstNonEmpty(state.Mode, "port"))
@@ -742,9 +747,9 @@ func (s *Server) saveRolloutGraduation(st *AppState) error {
 // — same rationale, scoped to the columns a rollback actually changes.
 func (s *Server) saveRolloutRollback(st *AppState) error {
 	_, err := s.db.Exec(
-		`UPDATE app_state SET active_slot=?, standby_slot=?, drain_until=?, traffic_split_percent=?, rollout_started_at=?, rollout_status=?, current_image=?, updated_at=?
+		`UPDATE app_state SET active_slot=?, standby_slot=?, drain_until=?, traffic_split_percent=?, rollout_started_at=?, rollout_status=?, current_image=?, repo_hash=?, updated_at=?
 		 WHERE app=? AND env=? AND branch=?`,
-		normalizeActiveSlot(st.ActiveSlot), normalizeActiveSlot(st.StandbySlot), st.DrainUntil, st.TrafficSplitPercent, st.RolloutStartedAt, st.RolloutStatus, st.CurrentImage, time.Now().UnixMilli(),
+		normalizeActiveSlot(st.ActiveSlot), normalizeActiveSlot(st.StandbySlot), st.DrainUntil, st.TrafficSplitPercent, st.RolloutStartedAt, st.RolloutStatus, st.CurrentImage, st.RepoHash, time.Now().UnixMilli(),
 		st.App, string(st.Env), st.Branch,
 	)
 	return err

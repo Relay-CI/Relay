@@ -50,6 +50,7 @@ type laneVariant struct {
 	Description string  `json:"description,omitempty"`
 	Generation  int     `json:"generation"`
 	Replicas    int     `json:"replicas"`
+	Port        int     `json:"port,omitempty"` // port its containers were started on
 	CreatedAt   int64   `json:"created_at"`
 	UpdatedAt   int64   `json:"updated_at"`
 }
@@ -78,7 +79,7 @@ func (s *Server) listLaneVariants(app string, env DeployEnv, branch string) ([]l
 		return []laneVariant{}, nil
 	}
 	rows, err := s.db.Query(
-		`SELECT app, env, branch, name, image, weight, status, deploy_id, commit_sha, description, generation, replicas, created_at, updated_at
+		`SELECT app, env, branch, name, image, weight, status, deploy_id, commit_sha, description, generation, replicas, port, created_at, updated_at
 		   FROM lane_variants WHERE app=? AND env=? AND branch=? ORDER BY created_at, name`,
 		app, string(env), branch,
 	)
@@ -89,7 +90,7 @@ func (s *Server) listLaneVariants(app string, env DeployEnv, branch string) ([]l
 	out := []laneVariant{}
 	for rows.Next() {
 		var v laneVariant
-		if err := rows.Scan(&v.App, &v.Env, &v.Branch, &v.Name, &v.Image, &v.Weight, &v.Status, &v.DeployID, &v.CommitSHA, &v.Description, &v.Generation, &v.Replicas, &v.CreatedAt, &v.UpdatedAt); err != nil {
+		if err := rows.Scan(&v.App, &v.Env, &v.Branch, &v.Name, &v.Image, &v.Weight, &v.Status, &v.DeployID, &v.CommitSHA, &v.Description, &v.Generation, &v.Replicas, &v.Port, &v.CreatedAt, &v.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -117,14 +118,14 @@ func (s *Server) saveLaneVariant(v laneVariant) error {
 	}
 	v.UpdatedAt = now
 	_, err := s.db.Exec(
-		`INSERT INTO lane_variants (app, env, branch, name, image, weight, status, deploy_id, commit_sha, description, generation, replicas, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO lane_variants (app, env, branch, name, image, weight, status, deploy_id, commit_sha, description, generation, replicas, port, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(app, env, branch, name) DO UPDATE SET
 		   image=excluded.image, weight=excluded.weight, status=excluded.status,
 		   deploy_id=excluded.deploy_id, commit_sha=excluded.commit_sha,
 		   description=excluded.description, generation=excluded.generation,
-		   replicas=excluded.replicas, updated_at=excluded.updated_at`,
-		v.App, v.Env, v.Branch, v.Name, v.Image, v.Weight, v.Status, v.DeployID, v.CommitSHA, v.Description, v.Generation, max(v.Replicas, 1), v.CreatedAt, v.UpdatedAt,
+		   replicas=excluded.replicas, port=excluded.port, updated_at=excluded.updated_at`,
+		v.App, v.Env, v.Branch, v.Name, v.Image, v.Weight, v.Status, v.DeployID, v.CommitSHA, v.Description, v.Generation, max(v.Replicas, 1), v.Port, v.CreatedAt, v.UpdatedAt,
 	)
 	return err
 }
@@ -248,7 +249,7 @@ func buildEdgeVariantRouting(variants []laneVariant, seed int, servicePort int, 
 	b.WriteString("  }\n")
 	b.WriteString("  map $relay_variant $relay_final_upstream {\n    default $relay_upstream;\n")
 	for _, v := range live {
-		fmt.Fprintf(&b, "    %s %s:%d;\n", v.Name, aliasFor(v), port)
+		fmt.Fprintf(&b, "    %s %s:%d;\n", v.Name, aliasFor(v), firstNonZero(v.Port, port))
 	}
 	b.WriteString("  }\n")
 
@@ -364,7 +365,7 @@ func (s *Server) deployVariant(log func(string, ...any), req DeployRequest, imag
 	}
 
 	v.Image, v.Weight, v.Status = image, weight, "running"
-	v.Generation, v.Replicas = generation, replicas
+	v.Generation, v.Replicas, v.Port = generation, replicas, servicePort
 	v.CommitSHA = req.CommitSHA
 	if req.VariantDescription != "" {
 		v.Description = req.VariantDescription
@@ -461,9 +462,7 @@ func (s *Server) removeVariant(app string, env DeployEnv, branch string, name st
 // reshuffleVariants changes the cookie name and bucketing seed, so every
 // visitor is reassigned under the current weights.
 func (s *Server) reshuffleVariants(app string, env DeployEnv, branch string) error {
-	topo := s.getLaneTopology(app, env, branch)
-	topo.VariantSeed++
-	if err := s.saveLaneTopology(app, env, branch, topo); err != nil {
+	if err := s.updateLaneTopology(app, env, branch, `variant_seed=variant_seed+1`); err != nil {
 		return err
 	}
 	return s.reloadLaneEdge(app, env, branch)

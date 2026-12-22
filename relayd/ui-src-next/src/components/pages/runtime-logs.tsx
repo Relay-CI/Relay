@@ -108,7 +108,7 @@ export function RuntimeLogsPage({ selectedEnv }: RuntimeLogsPageProps) {
       </div>
 
       {/* Log terminal */}
-      <div className="flex-1 bg-black/60 border border-white/[0.06] rounded-xl flex flex-col overflow-hidden min-h-[400px]">
+      <div className="flex-1 bg-white/[0.02] border border-white/[0.06] rounded-xl flex flex-col overflow-hidden min-h-[400px]">
         <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.02]">
           <div className="flex items-center gap-2">
             <span className="text-[10px] text-white/30 font-mono">stdout/stderr</span>
@@ -149,11 +149,11 @@ export function RuntimeLogsPage({ selectedEnv }: RuntimeLogsPageProps) {
 
 function StatusBadge({ state }: { state: string }) {
   const configMap: Record<string, { dot: string; label: string }> = {
-    idle: { dot: "bg-white/20", label: "idle" },
+    idle: { dot: "bg-relay-muted", label: "idle" },
     connecting: { dot: "bg-amber-400 animate-pulse", label: "connecting" },
     live: { dot: "bg-emerald-500 animate-pulse", label: "live" },
-    complete: { dot: "bg-white/30", label: "complete" },
-    offline: { dot: "bg-white/20", label: "offline" },
+    complete: { dot: "bg-relay-muted", label: "complete" },
+    offline: { dot: "bg-relay-muted", label: "offline" },
     error: { dot: "bg-red-500", label: "error" },
   };
   const cfg = configMap[state] ?? configMap.idle;

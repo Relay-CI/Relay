@@ -17,7 +17,7 @@ package main
 //      directory is saved to the dep cache for future builds.
 //
 // Cache keys are SHA-256 hashes; the store lives at
-//   /tmp/relay-native/dep-cache/<first-2-hex>/<full-hash>/
+//   <state dir>/dep-cache/<first-2-hex>/<full-hash>/
 
 import (
 	"crypto/sha256"

@@ -138,7 +138,5 @@ func (s *Server) reconcileLaneRolloutIntent(intent *AppState, createdAt int64) {
 	}
 	clearIntent()
 	s.broadcastSnapshot()
-	if planned.StandbySlot != "" && planned.TrafficMode == "session" {
-		s.startSessionDrain(planned.App, planned.Env, planned.Branch, planned.ActiveSlot, planned.StandbySlot)
-	}
+	s.scheduleLaneDrain(planned)
 }

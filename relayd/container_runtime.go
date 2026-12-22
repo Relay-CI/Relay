@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Container runtime module: the shared interface and Docker adapter.
@@ -61,21 +63,22 @@ type ContainerSpec struct {
 	Name             string
 	Image            string
 	Network          string
-	RestartPolicy    string   // "always", "unless-stopped", or "" (no --restart flag)
-	Env              []string // "KEY=VALUE" pairs
-	Volumes          []string // "source:target[:options]" bindings
-	ExtraHosts       []string // "name:ip" aliases to inject via /etc/hosts
-	PortBindings     []string // "hostSpec:containerPort" e.g. "127.0.0.1::3000"
-	HealthArgs       []string // pre-computed --health-* flag pairs (from healthArgs())
-	Command          []string // optional command override
-	CPULimit         string   // docker --cpus value e.g. "0.5"
-	MemLimit         string   // docker --memory value e.g. "512m"
-	NoNewPrivileges  bool     // prevent setuid/file-capability privilege escalation
-	DropCapabilities []string // Linux capabilities removed from the container
-	ReadOnlyRootFS   bool     // mount the image root filesystem read-only
-	PIDsLimit        int      // maximum number of processes/threads (0 = Docker default)
-	User             string   // optional numeric/name UID:GID override
-	Tmpfs            []string // writable in-memory mounts, e.g. /tmp:rw,noexec,nosuid,size=64m
+	RestartPolicy    string        // "always", "unless-stopped", or "" (no --restart flag)
+	Env              []string      // "KEY=VALUE" pairs
+	Volumes          []string      // "source:target[:options]" bindings
+	ExtraHosts       []string      // "name:ip" aliases to inject via /etc/hosts
+	PortBindings     []string      // "hostSpec:containerPort" e.g. "127.0.0.1::3000"
+	HealthArgs       []string      // pre-computed --health-* flag pairs (from healthArgs())
+	Command          []string      // optional command override
+	CPULimit         string        // docker --cpus value e.g. "0.5"
+	MemLimit         string        // docker --memory value e.g. "512m"
+	NoNewPrivileges  bool          // prevent setuid/file-capability privilege escalation
+	DropCapabilities []string      // Linux capabilities removed from the container
+	StopGrace        time.Duration // Station: time to exit after SIGTERM, zero for its default
+	ReadOnlyRootFS   bool          // mount the image root filesystem read-only
+	PIDsLimit        int           // maximum number of processes/threads (0 = Docker default)
+	User             string        // optional numeric/name UID:GID override
+	Tmpfs            []string      // writable in-memory mounts, e.g. /tmp:rw,noexec,nosuid,size=64m
 	// NetworkAliases are extra DNS names on Network. Replicas of one slot share
 	// a pool alias so the edge proxy's resolver round-robins across them.
 	NetworkAliases []string
@@ -111,12 +114,29 @@ func (r *DockerRuntime) RunDetached(spec ContainerSpec) error {
 		// proxy logs one line per request, so a busy site fills the disk.
 		spec.LogMaxSize, spec.LogMaxFile = "10m", 3
 	}
-	args := dockerRunArgs(spec)
-	out, err := exec.Command("docker", args...).CombinedOutput()
+	out, err := exec.Command("docker", dockerRunArgs(spec)...).CombinedOutput()
 	if err != nil {
+		if retry, ok := withoutViteTemp(spec, string(out)); ok {
+			r.Remove(spec.Name) // Docker keeps the container it could not start
+			return r.RunDetached(retry)
+		}
 		return fmt.Errorf("docker run %s: %v — %s", spec.Name, err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// viteTempMount lets Vite write its config cache on a read-only root.
+const viteTempMount = "/app/node_modules/.vite-temp:rw,noexec,nosuid,size=32m"
+
+// withoutViteTemp drops that mount when Docker could not create it because the
+// image has a file at /app, as many images with a single binary do.
+func withoutViteTemp(spec ContainerSpec, output string) (ContainerSpec, bool) {
+	i := slices.Index(spec.Tmpfs, viteTempMount)
+	if i < 0 || !strings.Contains(output, "/.vite-temp") || !strings.Contains(output, "not a directory") {
+		return spec, false
+	}
+	spec.Tmpfs = slices.Delete(slices.Clone(spec.Tmpfs), i, i+1)
+	return spec, true
 }
 
 func dockerRunArgs(spec ContainerSpec) []string {
@@ -186,6 +206,16 @@ func dockerRunArgs(spec ContainerSpec) []string {
 
 func (r *DockerRuntime) Remove(name string) {
 	_ = exec.Command("docker", "rm", "-f", name).Run()
+}
+
+// removeServiceContainer stops a companion before removing it. "docker rm -f"
+// kills at once, and a database such as Redis then loses every write since its
+// last save even though its volume is kept.
+func removeServiceContainer(runtime ContainerRuntime, name string) {
+	if _, ok := runtime.(*DockerRuntime); ok && strings.TrimSpace(name) != "" {
+		_ = exec.Command("docker", "stop", "-t", "30", name).Run()
+	}
+	runtime.Remove(name)
 }
 
 func (r *DockerRuntime) ContainerExists(name string) bool {

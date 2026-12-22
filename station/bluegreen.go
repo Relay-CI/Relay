@@ -778,12 +778,41 @@ func cmdProxyList() {
 
 func proxyControlPath(app string) string { return filepath.Join(proxyDir(app), "control.sock") }
 
+// withControlSocket passes open a usable name for app's control socket. Unix
+// socket paths are limited to about 107 bytes, which a long lane name in the
+// default state directory exceeds. Linux then reaches the same file through an
+// open descriptor of its directory.
+func withControlSocket(app string, open func(path string) error) error {
+	path := proxyControlPath(app)
+	if len(path) <= 100 || runtime.GOOS != "linux" {
+		return open(path)
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return open(fmt.Sprintf("/proc/self/fd/%d/%s", dir.Fd(), filepath.Base(path)))
+}
+
+func dialProxyControl(app string, timeout time.Duration) (c net.Conn, err error) {
+	err = withControlSocket(app, func(path string) (err error) {
+		c, err = net.DialTimeout("unix", path, timeout)
+		return err
+	})
+	return c, err
+}
+
 // The private control socket carries a bounded record or a request to
 // reload from disk. Acknowledgement follows immutable route publication.
 func serveProxyControl(app string, reload func(uint64, *SlotRecord) bool) {
 	path := proxyControlPath(app)
 	_ = os.Remove(path)
-	l, err := net.Listen("unix", path)
+	var l net.Listener
+	err := withControlSocket(app, func(path string) (err error) {
+		l, err = net.Listen("unix", path)
+		return err
+	})
 	if err != nil {
 		log.Printf("[proxy:%s] control socket unavailable (%v); using file watch only", app, err)
 		return
@@ -844,7 +873,7 @@ func serveProxyControl(app string, reload func(uint64, *SlotRecord) bool) {
 // notifyProxy makes the listener load the stored route and confirms that this
 // exact generation is live. Repeating it is harmless.
 func notifyProxy(rec *SlotRecord, timeout time.Duration) error {
-	c, err := net.DialTimeout("unix", proxyControlPath(rec.App), timeout)
+	c, err := dialProxyControl(rec.App, timeout)
 	if err != nil {
 		return err
 	}
@@ -883,7 +912,7 @@ func commitRoute(prev, rec *SlotRecord) (routeTiming, error) {
 	var conn net.Conn
 	if rec.Journal != "" {
 		var err error
-		if conn, err = net.DialTimeout("unix", proxyControlPath(rec.App), time.Second); err != nil {
+		if conn, err = dialProxyControl(rec.App, time.Second); err != nil {
 			return timing, fmt.Errorf("control connection failed, route unchanged: %w", err)
 		}
 		defer conn.Close()

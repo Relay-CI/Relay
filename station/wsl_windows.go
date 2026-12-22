@@ -468,16 +468,13 @@ func openNUL() (syscall.Handle, error) {
 
 // ─── WSL spawn ────────────────────────────────────────────────────────────────
 
-// wslLinuxSnapshotBase is the snapshot store path inside WSL2's native filesystem.
-const wslLinuxSnapshotBase = "/tmp/relay-native/snapshots"
-
 // wslSnapshotExists returns true if the named snapshot has been synced into
-// WSL2's own snapshot store (/tmp/relay-native/snapshots/<name>).
+// WSL2's own snapshot store. Only root can read it.
 func wslSnapshotExists(distro, name string) bool {
 	if strings.TrimSpace(name) == "" {
 		return false
 	}
-	out, err := wslRun(distro, "test -d "+shq(wslLinuxSnapshotBase+"/"+name)+" && echo yes || echo no")
+	out, err := wslRunRoot(distro, "test -d \"$("+wslStationBin+" storage path)\"/snapshots/"+shq(name)+" && echo yes || echo no")
 	return err == nil && strings.TrimSpace(out) == "yes"
 }
 
@@ -888,10 +885,17 @@ const wslRunTimeout = 30 * time.Second
 
 // wslRun runs a shell command inside distro and returns stdout.
 // Times out after wslRunTimeout so a stuck 9P mount never hangs the caller.
-func wslRun(distro, cmd string) (string, error) {
+func wslRun(distro, cmd string) (string, error) { return wslRunAs(distro, cmd) }
+
+// wslRunRoot is wslRun as root, which owns Station's storage inside WSL2.
+func wslRunRoot(distro, cmd string) (string, error) { return wslRunAs(distro, cmd, "-u", "root") }
+
+func wslRunAs(distro, cmd string, options ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), wslRunTimeout)
 	defer cancel()
-	c := exec.CommandContext(ctx, "wsl.exe", "-d", distro, "--", "sh", "-c", cmd)
+	args := append([]string{"-d", distro}, options...)
+	// -e: with --, a login shell would expand $ before sh sees it.
+	c := exec.CommandContext(ctx, "wsl.exe", append(args, "-e", "sh", "-c", cmd)...)
 	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP | createNoWindow}
 	out, err := c.Output()
 	return stripNulls(out), err
@@ -927,8 +931,9 @@ func (n nullStripWriter) Write(p []byte) (int, error) {
 // wslRunStreaming runs a shell command inside distro, streaming combined
 // stdout+stderr directly to w in real-time as each line is produced.
 // No timeout — used for long-running operations (builds, package installs).
+// It runs as root, which owns Station's storage.
 func wslRunStreaming(distro, cmd string, w io.Writer) error {
-	c := exec.Command("wsl.exe", "-d", distro, "--", "sh", "-c", cmd)
+	c := exec.Command("wsl.exe", "-d", distro, "-u", "root", "-e", "sh", "-c", cmd)
 	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP | createNoWindow}
 	nsw := nullStripWriter{w: w}
 	c.Stdout = nsw

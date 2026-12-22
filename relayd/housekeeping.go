@@ -5,10 +5,12 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -462,9 +464,68 @@ func (s *Server) pruneDeployImages() {
 	// tagged images (e.g. old base images) past the configured age. Neither
 	// touches BuildKit cache mounts — that's pruneBuildCache's job.
 	if maxAgeDays := s.unusedImageMaxAgeDaysSetting(); maxAgeDays > 0 {
-		_ = exec.Command("docker", "image", "prune", "-a", "-f", "--filter", fmt.Sprintf("until=%dh", maxAgeDays*24)).Run()
-	} else {
-		_ = exec.Command("docker", "image", "prune", "-f").Run()
+		// Not "image prune -a": it ignores the protected set, and neither a
+		// rollback target nor a stopped lane's image has a container.
+		pruneAgedImages(protected, time.Now().AddDate(0, 0, -maxAgeDays))
+	}
+	_ = exec.Command("docker", "image", "prune", "-f").Run()
+}
+
+type dockerImageInfo struct {
+	ID       string
+	Created  time.Time
+	RepoTags []string
+}
+
+// selectAgedImages returns the tags of images created before cutoff that no
+// container uses and no lane needs.
+func selectAgedImages(images []dockerImageInfo, used, protected map[string]struct{}, cutoff time.Time) []string {
+	var tags []string
+	for _, image := range images {
+		if _, ok := used[image.ID]; ok || !image.Created.Before(cutoff) {
+			continue
+		}
+		if slices.ContainsFunc(image.RepoTags, func(tag string) bool { _, ok := protected[tag]; return ok }) {
+			continue
+		}
+		tags = append(tags, image.RepoTags...)
+	}
+	return tags
+}
+
+func pruneAgedImages(protected map[string]struct{}, cutoff time.Time) {
+	// Any failed listing aborts: a partial view could delete a needed image.
+	inspect := func(list, args []string) ([]byte, bool) {
+		out, err := exec.Command("docker", list...).Output()
+		ids := strings.Fields(string(out))
+		if err != nil {
+			return nil, false
+		}
+		if len(ids) == 0 {
+			return nil, true
+		}
+		slices.Sort(ids)
+		out, err = exec.Command("docker", append(args, slices.Compact(ids)...)...).Output()
+		return out, err == nil
+	}
+	containers, ok := inspect([]string{"ps", "-aq", "--no-trunc"}, []string{"container", "inspect", "--format", "{{.Image}}"})
+	if !ok {
+		return
+	}
+	used := map[string]struct{}{}
+	for _, id := range strings.Fields(string(containers)) {
+		used[id] = struct{}{}
+	}
+	raw, ok := inspect([]string{"image", "ls", "-q", "--no-trunc"}, []string{"image", "inspect"})
+	if !ok || len(raw) == 0 {
+		return
+	}
+	var images []dockerImageInfo
+	if json.Unmarshal(raw, &images) != nil {
+		return
+	}
+	for _, tag := range selectAgedImages(images, used, protected, cutoff) {
+		_ = exec.Command("docker", "rmi", tag).Run()
 	}
 }
 
@@ -484,7 +545,8 @@ func (s *Server) reconcileActiveSlots() {
 	rows, err := s.db.Query(
 		`SELECT app, env, branch, COALESCE(active_slot,'')
 		 FROM app_state
-		 WHERE COALESCE(stopped,0)=0 AND COALESCE(active_slot,'') != ''`,
+		 WHERE COALESCE(stopped,0)=0 AND COALESCE(active_slot,'') != ''
+		   AND COALESCE(engine,'') != 'station'`, // Station's daemon restarts its own containers
 	)
 	if err != nil {
 		return

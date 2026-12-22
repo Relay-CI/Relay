@@ -54,6 +54,10 @@ func (s *Server) stationDatabasePasswords(volume string) (string, string, error)
 	return raw[:48], raw[48:], nil
 }
 
+// A database flushes and closes its files after SIGTERM. Being killed instead
+// costs a crash recovery on the next start.
+const stationDatabaseStopGrace = 30 * time.Second
+
 func stationServiceID(app string, env DeployEnv, branch string, svc ServiceConfig) string {
 	id := sha256.Sum256([]byte(app + "\x00" + string(env) + "\x00" + branch + "\x00" + svc.Name))
 	return fmt.Sprintf("station-svc-%x", id[:16])
@@ -109,6 +113,7 @@ func (s *Server) stationServiceSpec(app string, env DeployEnv, branch string, sv
 	ps.Volume = name + "-" + svc.Type + "-data"
 	ps.Image = serviceImageName(svc)
 	spec.Image = ps.Image
+	spec.StopGrace = stationDatabaseStopGrace
 	spec.Tmpfs = []string{"/tmp:mode=1777,size=128m"}
 	spec.Volumes = []string{ps.Volume + ":" + target}
 	admin, password, err := s.stationDatabasePasswords(ps.Volume)
@@ -191,6 +196,15 @@ func (s *Server) ensureStationService(app string, env DeployEnv, branch string, 
 		id = ""
 	}
 	if id == "" {
+		if ps.Volume != "" {
+			initialized, err := s.stationDatabaseInitialized(ps.Volume)
+			if err != nil {
+				return "", "", err
+			}
+			if err := guardStationVolume(initialized, svc.Name, ps.Volume, func(name string) (bool, error) { return a.volume("GET", name) }); err != nil {
+				return "", "", err
+			}
+		}
 		if err := s.saveProjectService(&ps); err != nil {
 			return "", "", err
 		}
@@ -216,6 +230,9 @@ func (s *Server) ensureStationService(app string, env DeployEnv, branch string, 
 	}
 	if svc.Type != "custom" {
 		if err := verifyStationDatabase(a, spec, svc, ip, connection); err != nil {
+			return "", "", err
+		}
+		if _, err := s.db.Exec(`UPDATE station_database_credentials SET initialized=1 WHERE volume=?`, ps.Volume); err != nil {
 			return "", "", err
 		}
 	}

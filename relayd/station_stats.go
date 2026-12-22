@@ -108,6 +108,7 @@ type stationOverview struct {
 	RSS        int64   `json:"rss_bytes"`
 	Supervised int     `json:"supervised"`
 	Uptime     float64 `json:"uptime_seconds"`
+	Warning    string  `json:"storage_warning,omitempty"` // data still in a temporary directory
 }
 
 type stationDetail struct {
@@ -135,6 +136,9 @@ func observeStation(enabled bool, names []string) stationObservation {
 			start := time.Now()
 			d := first.Daemon
 			result.daemon = &stationOverview{Online: true, Version: d.Version, RSS: d.RSSBytes, Supervised: d.Supervised, Uptime: d.Uptime}
+			if warning := a.storageWarning.Load(); warning != nil {
+				result.daemon.Warning = *warning
+			}
 			if len(names) == 0 {
 				return result
 			}

@@ -40,7 +40,7 @@ type edgeSlotEndpoint struct {
 }
 
 func (s *Server) edgeSlotUpstream(st *AppState, slot string) (edgeSlotEndpointKey, string) {
-	key := edgeSlotEndpointKey{firstNonEmptyEngine(st.Engine), appSlotContainerName(st.App, st.Env, st.Branch, slot), firstNonZero(st.ServicePort, 3000)}
+	key := edgeSlotEndpointKey{firstNonEmptyEngine(st.Engine), appSlotContainerName(st.App, st.Env, st.Branch, slot), s.slotPort(st.App, st.Env, st.Branch, slot, st.ServicePort)}
 	if cached, ok := s.edgeSlotUpstreams.Load(key); ok {
 		entry := cached.(edgeSlotEndpoint)
 		if time.Now().Before(entry.Expires) {
@@ -537,7 +537,7 @@ func (s *Server) sessionDrainTick(app string, env DeployEnv, branch, active, old
 	if err != nil {
 		return false
 	}
-	if st == nil || normalizeActiveSlot(st.ActiveSlot) != active || normalizeActiveSlot(st.StandbySlot) != old || st.TrafficMode != "session" {
+	if st == nil || normalizeActiveSlot(st.ActiveSlot) != active || normalizeActiveSlot(st.StandbySlot) != old || st.TrafficMode != "session" || st.Stopped {
 		return true
 	}
 	if st.RolloutStatus != "retiring" {

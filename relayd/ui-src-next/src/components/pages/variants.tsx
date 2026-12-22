@@ -179,7 +179,7 @@ export function VariantsPage({ selectedEnv, isDeployer }: VariantsPageProps) {
                 <VariantRow
                   key={v.name}
                   name={v.name}
-                  color={live ? PALETTE[(running.findIndex((r) => r.name === v.name) + 1) % PALETTE.length] : "bg-white/20"}
+                  color={live ? PALETTE[(running.findIndex((r) => r.name === v.name) + 1) % PALETTE.length] : "bg-relay-muted"}
                   subtitle={`${live ? "running" : v.status} · ${shortImage(v.image)}${v.replicas > 1 ? ` · ×${v.replicas}` : ""}${v.description ? ` · ${v.description}` : ""}`}
                   weightLabel={`${v.weight}%${v.weight === 0 ? " (preview only)" : ""}`}
                   metrics={v.metrics}
@@ -211,7 +211,7 @@ export function VariantsPage({ selectedEnv, isDeployer }: VariantsPageProps) {
                           onClick={() => {
                             if (confirm(`Make ${v.name} the live release for everyone? Its build is rolled out blue/green, then the variant is retired.`)) void act("promote", v.name);
                           }}
-                          className="text-xs rounded bg-white text-black px-2.5 py-1 font-semibold hover:bg-white/90 disabled:opacity-40"
+                          className="text-xs rounded bg-primary text-primary-foreground px-2.5 py-1 font-semibold hover:bg-primary/90 disabled:opacity-40"
                         >
                           Promote
                         </button>
@@ -317,7 +317,7 @@ function VariantRow({
     ? `👍 ${metrics.thumbs_up} · 👎 ${metrics.thumbs_down}${metrics.avg_rating ? ` · ★ ${metrics.avg_rating.toFixed(1)}` : ""}`
     : "—";
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-black/20 p-4 space-y-3">
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -361,7 +361,7 @@ function Snippet({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="relative">
-      <pre className="text-[11px] font-mono text-white/75 bg-black/30 border border-white/[0.06] rounded-lg p-3 pr-16 overflow-x-auto whitespace-pre">{text}</pre>
+      <pre className="text-[11px] font-mono text-white/75 bg-white/[0.02] border border-white/[0.06] rounded-lg p-3 pr-16 overflow-x-auto whitespace-pre">{text}</pre>
       <button
         type="button"
         onClick={() => {

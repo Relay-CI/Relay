@@ -12,6 +12,9 @@ export const metadata: Metadata = {
   },
 };
 
+// Runs before first paint; ThemeProvider takes over after hydration.
+const applySavedColorMode = `try{var m=localStorage.getItem("relay-color-mode");if(m==="system")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(m==="light"||m==="dark"){var e=document.documentElement;e.dataset.colorMode=m;e.classList.toggle("dark",m==="dark");e.style.colorScheme=m}}catch(_){}`;
+
 export default function RootLayout({
   children,
 }: {
@@ -19,6 +22,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" data-color-mode="dark" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: applySavedColorMode }} />
+      </head>
       <body className="antialiased">
         <ThemeProvider>
           {children}

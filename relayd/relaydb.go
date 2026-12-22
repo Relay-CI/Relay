@@ -206,7 +206,7 @@ func (m *relayDBManager) Ensure(runtime ContainerRuntime, target relayDBTarget, 
 	}
 	runtime.Remove(poolerName)
 	if !reusePrimary {
-		runtime.Remove(target.PrimaryName)
+		removeServiceContainer(runtime, target.PrimaryName)
 
 		primaryEnv := []string{
 			"POSTGRES_USER=" + username,
@@ -253,7 +253,7 @@ func (m *relayDBManager) Ensure(runtime ContainerRuntime, target relayDBTarget, 
 			return relayDBConnection{}, fmt.Errorf("start RelayDB primary: %w", err)
 		}
 		if err := waitForRelayDBReady(runtime, target.PrimaryName, 5432, 60*time.Second); err != nil {
-			runtime.Remove(target.PrimaryName)
+			removeServiceContainer(runtime, target.PrimaryName)
 			return relayDBConnection{}, fmt.Errorf("RelayDB primary readiness: %w", err)
 		}
 

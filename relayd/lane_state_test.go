@@ -125,6 +125,7 @@ func TestBuildRollbackLaneStatePreservesStickyConfiguration(t *testing.T) {
 	})
 
 	want := *current
+	want.RepoHash = "" // describes the build that was rolled back
 	want.CurrentImage = current.PreviousImage
 	want.PreviousImage = current.CurrentImage
 	want.Stopped = false

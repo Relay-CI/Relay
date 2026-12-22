@@ -30,6 +30,7 @@ type agentRunContainerReq struct {
 	CapDrop      []string `json:"cap_drop,omitempty"`
 	AllowPrivEsc bool     `json:"allow_privilege_escalation,omitempty"`
 	Publish      bool     `json:"publish,omitempty"`
+	StopGraceMS  int      `json:"stop_grace_ms,omitempty"`
 }
 
 type agentWaitReadyReq struct {

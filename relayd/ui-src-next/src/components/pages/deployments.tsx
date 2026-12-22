@@ -133,7 +133,7 @@ export function DeploymentsPage({ deploys, envMap, selectedEnv, onOpenDeploy, on
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onCancelDeploy(deploy.id); }}
-                        className="text-xs text-red-400/60 hover:text-red-400 transition-colors px-2 py-1 rounded hover:bg-red-500/[0.08] shrink-0"
+                        className="text-xs text-red-400 hover:text-red-400 transition-colors px-2 py-1 rounded hover:bg-red-500/[0.08] shrink-0"
                       >
                         Cancel
                       </button>
@@ -173,7 +173,7 @@ function StatusDot({ status }: { status: string }) {
   const isActive = ACTIVE_STATUSES.has(status as Parameters<typeof ACTIVE_STATUSES.has>[0]);
   const cl = deployStatusClass(status);
   return (
-    <span className={cn("w-2 h-2 rounded-full shrink-0", isActive ? "bg-amber-400 animate-pulse" : cl.includes("ok") ? "bg-emerald-500" : cl.includes("error") ? "bg-red-500" : "bg-white/20")} />
+    <span className={cn("w-2 h-2 rounded-full shrink-0", isActive ? "bg-amber-400 animate-pulse" : cl.includes("ok") ? "bg-emerald-500" : cl.includes("error") ? "bg-red-500" : "bg-relay-muted")} />
   );
 }
 

@@ -1852,11 +1852,19 @@ func (s *Server) deleteLaneData(app string, env DeployEnv, branch string) (map[s
 	edgeConfigs := map[string]struct{}{}
 	volumes := map[string]struct{}{}
 
-	s.stopLaneVariants(app, env, branch, true)
+	// Station first: if it cannot stop the lane, nothing has been deleted yet
+	// and the deletion can be repeated. The lock keeps drain timers out.
+	lock := s.edgeProxyLock(app, env, branch)
+	lock.Lock()
+	defer lock.Unlock()
+	if err := s.clearStationLane(app, env, branch); err != nil {
+		return nil, nil, fmt.Errorf("lane was not deleted: %w", err)
+	}
+	s.runtime.Remove(directProxyContainerName(app, env, branch))
 	s.runtime.Remove(appBaseContainerName(app, env, branch))
 	s.removeSlotContainers(s.runtime, app, env, branch, "blue")
 	s.removeSlotContainers(s.runtime, app, env, branch, "green")
-	_ = s.stopStationLane(app, env, branch)
+	s.stopLaneVariants(app, env, branch, true) // also forgets how many replicas each slot had
 	networks[appNetworkName(app, env, branch)] = struct{}{}
 	workspaces[filepath.Join(s.workspacesDir, fmt.Sprintf("%s__%s__%s", safe(app), safe(string(env)), safe(branch)))] = struct{}{}
 	edgeConfigs[s.edgeProxyConfigPath(app, env, branch)] = struct{}{}
@@ -1926,21 +1934,22 @@ func (s *Server) deleteLaneData(app string, env DeployEnv, branch string) (map[s
 		_ = os.Remove(path)
 	}
 
-	for volume := range volumes {
-		s.runtime.RemoveVolume(volume)
-		if s.stationRuntime != nil {
-			s.stationRuntime.RemoveVolume(volume)
-		}
-	}
+	warnings = append(warnings, s.removeLaneVolumes(volumes)...)
+	warnings = append(warnings, s.retainedVolumeWarnings(app, env, branch, services, volumes)...)
 	for network := range networks {
 		s.runtime.RemoveNetwork(network)
 		if s.stationRuntime != nil {
 			s.stationRuntime.RemoveNetwork(network)
 		}
 	}
+	inUse := s.laneImages(app, string(env), branch)
 	for image := range images {
+		if _, ok := inUse[image]; ok {
+			continue // promoted to a lane that still runs or rolls back to it
+		}
 		s.runtime.RemoveImage(image)
 		_ = os.RemoveAll(stationSnapshotDir(image))
+		_, _ = s.db.Exec(`DELETE FROM image_runtime WHERE image=?`, image)
 	}
 
 	tx, err := s.db.Begin()
@@ -2027,8 +2036,6 @@ func (s *Server) deleteLaneData(app string, env DeployEnv, branch string) (map[s
 	}
 	s.syncMu.Unlock()
 
-	s.building.Delete(fmt.Sprintf("%s__%s__%s", app, env, branch))
-
 	s.broadcastSnapshot()
 	go func() { _ = s.ensureGlobalProxy() }()
 
@@ -2073,6 +2080,12 @@ func (s *Server) handleLaneDelete(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 409, "cannot delete a lane while deploys are queued or running")
 		return
 	}
+	release, ok := s.claimLane(req.App, req.Env, req.Branch)
+	if !ok {
+		httpError(w, 409, "another start, stop or restart is running on this lane; try again when it finishes")
+		return
+	}
+	defer release()
 
 	summary, warnings, err := s.deleteLaneData(req.App, req.Env, req.Branch)
 	if err != nil {
@@ -2219,11 +2232,28 @@ func (s *Server) deleteProjectData(app string) (map[string]int64, []string, erro
 	volumes := map[string]struct{}{}
 
 	for _, lane := range lanes {
-		s.stopLaneVariants(app, lane.Env, lane.Branch, true)
+		lock := s.edgeProxyLock(app, lane.Env, lane.Branch)
+		lock.Lock()
+		defer lock.Unlock()
+	}
+	for _, lane := range lanes {
+		if err := s.clearStationLane(app, lane.Env, lane.Branch); err != nil {
+			return nil, nil, fmt.Errorf("project was not deleted: %w", err)
+		}
+	}
+	for _, svc := range services {
+		if stationOwnsService(svc) && s.stationRuntime != nil { // a lane that has no state row
+			if err := s.stopStationContainer(svc.Container); err != nil {
+				return nil, nil, fmt.Errorf("project was not deleted: %w", err)
+			}
+		}
+	}
+	for _, lane := range lanes {
+		s.runtime.Remove(directProxyContainerName(app, lane.Env, lane.Branch))
 		s.runtime.Remove(appBaseContainerName(app, lane.Env, lane.Branch))
 		s.removeSlotContainers(s.runtime, app, lane.Env, lane.Branch, "blue")
 		s.removeSlotContainers(s.runtime, app, lane.Env, lane.Branch, "green")
-		_ = s.stopStationLane(app, lane.Env, lane.Branch)
+		s.stopLaneVariants(app, lane.Env, lane.Branch, true)
 		networks[appNetworkName(app, lane.Env, lane.Branch)] = struct{}{}
 		workspaces[filepath.Join(s.workspacesDir, fmt.Sprintf("%s__%s__%s", safe(app), safe(string(lane.Env)), safe(lane.Branch)))] = struct{}{}
 		edgeConfigs[s.edgeProxyConfigPath(app, lane.Env, lane.Branch)] = struct{}{}
@@ -2294,11 +2324,9 @@ func (s *Server) deleteProjectData(app string) (map[string]int64, []string, erro
 		_ = os.Remove(path)
 	}
 
-	for volume := range volumes {
-		s.runtime.RemoveVolume(volume)
-		if s.stationRuntime != nil {
-			s.stationRuntime.RemoveVolume(volume)
-		}
+	warnings = append(warnings, s.removeLaneVolumes(volumes)...)
+	for _, lane := range lanes {
+		warnings = append(warnings, s.retainedVolumeWarnings(app, lane.Env, lane.Branch, services, volumes)...)
 	}
 	for network := range networks {
 		s.runtime.RemoveNetwork(network)
@@ -2306,9 +2334,14 @@ func (s *Server) deleteProjectData(app string) (map[string]int64, []string, erro
 			s.stationRuntime.RemoveNetwork(network)
 		}
 	}
+	inUse := s.laneImages(app, "", "")
 	for image := range images {
+		if _, ok := inUse[image]; ok {
+			continue // promoted to a lane that still runs or rolls back to it
+		}
 		s.runtime.RemoveImage(image)
 		_ = os.RemoveAll(stationSnapshotDir(image))
+		_, _ = s.db.Exec(`DELETE FROM image_runtime WHERE image=?`, image)
 	}
 
 	tx, err := s.db.Begin()
@@ -2551,6 +2584,9 @@ func main() {
 	_ = s.reconcileStaleDeploysOnStartup()
 	_ = s.resumeRolloutWatches()
 	_ = s.resumeSessionDrains()
+	if err := s.resumeLaneDrains(); err != nil {
+		fmt.Fprintf(os.Stderr, "resume lane drains: %v\n", err)
+	}
 	_, _ = s.repairLegacyAppHostPortsFromRuntime()
 
 	// Restore global domain proxy state from DB
@@ -3863,7 +3899,8 @@ func (s *Server) pruneAppImages(app string, env DeployEnv, branch string, keep .
 			continue
 		}
 		tag := strings.TrimPrefix(img, repo+":")
-		if !strings.HasPrefix(tag, tagPrefix) {
+		// The rest must be a deploy ID: "main-" also begins "main-v2-<id>".
+		if id, ok := strings.CutPrefix(tag, tagPrefix); !ok || strings.Contains(id, "-") {
 			continue
 		}
 		s.runtime.RemoveImage(img)
@@ -4883,6 +4920,28 @@ type ProjectDeleteRequest struct {
 	App string `json:"app"`
 }
 
+// claimLane reserves a lane against deploys and other lifecycle requests. The
+// two slot names are reused by every rollout, so overlapping operations would
+// replace each other's candidate. Queued deploys wait for the release.
+func (s *Server) claimLane(app string, env DeployEnv, branch string) (release func(), ok bool) {
+	key := fmt.Sprintf("%s__%s__%s", app, env, branch)
+	if _, busy := s.building.LoadOrStore(key, true); busy {
+		return nil, false
+	}
+	return func() { s.building.Delete(key) }, true
+}
+
+// refreshStartedLaneRoute restores the public route of a lane that was just
+// started. Routes are regenerated without stopped lanes.
+func (s *Server) refreshStartedLaneRoute(st *AppState) {
+	if strings.TrimSpace(st.PublicHost) == "" {
+		return
+	}
+	if err := s.ensureGlobalProxy(); err != nil {
+		fmt.Fprintf(os.Stderr, "global proxy: %v\n", err)
+	}
+}
+
 func (s *Server) handleAppStop(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		httpError(w, 405, "method not allowed")
@@ -4902,19 +4961,42 @@ func (s *Server) handleAppStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, ok := s.claimLane(req.App, req.Env, req.Branch)
+	if !ok {
+		httpError(w, 409, "a deploy or another start, stop or restart is running on this lane; try again when it finishes")
+		return
+	}
+	defer release()
+
+	lock := s.edgeProxyLock(req.App, req.Env, req.Branch)
+	lock.Lock()
+	defer lock.Unlock()
 	if st, err := s.getAppState(req.App, req.Env, req.Branch); err == nil && st != nil {
-		if firstNonEmptyEngine(st.Engine) == EngineStation {
-			if err := s.stopStationLane(req.App, req.Env, req.Branch); err != nil {
+		// Containers of the other engine can remain from an engine switch, so
+		// both are stopped. Only the lane's own engine can fail the request.
+		station := firstNonEmptyEngine(st.Engine) == EngineStation
+		if err := s.stopStationLane(req.App, req.Env, req.Branch); err != nil && station {
+			httpError(w, 500, err.Error())
+			return
+		}
+		if station {
+			if err := s.stopStationServices(req.App, req.Env, req.Branch); err != nil {
 				httpError(w, 500, err.Error())
 				return
 			}
-		} else {
-			s.stopDockerAppLane(req.App, req.Env, req.Branch)
+		}
+		s.stopDockerAppLane(req.App, req.Env, req.Branch)
+		if !station {
 			s.stopLaneServices(req.App, req.Env, req.Branch)
 		}
 		st.Stopped = true
+		// Ends a drain in progress; its timer would start the proxy again.
+		st.StandbySlot, st.DrainUntil = "", 0
 		s.constrainAppState(st)
-		_ = s.saveAppState(st)
+		if err := s.saveAppState(st); err != nil {
+			httpError(w, 500, "lane stopped, but saving its state failed: "+err.Error())
+			return
+		}
 	}
 	msg := "stopped"
 	writeJSON(w, 200, map[string]string{"status": "stopped", "output": msg})
@@ -4939,6 +5021,13 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, ok := s.claimLane(req.App, req.Env, req.Branch)
+	if !ok {
+		httpError(w, 409, "a deploy or another start, stop or restart is running on this lane; try again when it finishes")
+		return
+	}
+	defer release()
+
 	st, err := s.getAppState(req.App, req.Env, req.Branch)
 	if err != nil || st == nil || st.CurrentImage == "" {
 		httpError(w, 400, "no image found for app")
@@ -4946,6 +5035,10 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 	}
 	s.constrainAppState(st)
 	engine := firstNonEmptyEngine(st.Engine)
+	if err := checkImageEngine(engine, st.CurrentImage); err != nil {
+		httpError(w, 409, err.Error())
+		return
+	}
 
 	networkName := ""
 	extraEnv := map[string]string{}
@@ -4964,7 +5057,10 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 	s.assignPreviewHostPort(s.runtimeForEngine(engine), &controlReq, st, nil)
 	st.HostPort = firstNonZero(controlReq.HostPort, st.HostPort)
 	if engine == EngineDocker {
-		_ = s.stopStationLane(req.App, req.Env, req.Branch)
+		if err := s.clearStationLane(req.App, req.Env, req.Branch); err != nil {
+			httpError(w, 500, err.Error())
+			return
+		}
 		desiredServices, err := s.resolveCompanionSpecs(req.App, req.Env, req.Branch, s.workspaceRepoDir(req.App, req.Env, req.Branch))
 		if err == nil && len(desiredServices) > 0 {
 			companions, companionErr := s.orchestrateCompanions(
@@ -4987,7 +5083,7 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil)
-		if err := s.runContainer(nil, st.App, st.Env, st.Branch, st.CurrentImage, st.ServicePort, st.HostPort, st.Mode, st.TrafficMode, st.PublicHost, networkName, extraEnv); err != nil {
+		if err := s.runContainer(nil, st.App, st.Env, st.Branch, st.CurrentImage, st.ServicePort, st.HostPort, st.HostPortExplicit, st.Mode, st.TrafficMode, st.PublicHost, networkName, extraEnv); err != nil {
 			httpError(w, 500, err.Error())
 			return
 		}
@@ -5022,6 +5118,7 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 	s.refreshLaneExpiry(st, time.Now())
 	_ = s.saveAppState(st)
 	_ = s.setLatestDeployPreviewURL(st.App, st.Env, st.Branch, previewURLFromConfig(st.Mode, st.PublicHost, st.HostPort))
+	s.refreshStartedLaneRoute(st)
 
 	writeJSON(w, 200, map[string]string{"status": "started"})
 }
@@ -5045,6 +5142,13 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, ok := s.claimLane(req.App, req.Env, req.Branch)
+	if !ok {
+		httpError(w, 409, "a deploy or another start, stop or restart is running on this lane; try again when it finishes")
+		return
+	}
+	defer release()
+
 	st, err := s.getAppState(req.App, req.Env, req.Branch)
 	if err != nil || st == nil || st.CurrentImage == "" {
 		httpError(w, 400, "no image found for app")
@@ -5052,6 +5156,10 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 	}
 	s.constrainAppState(st)
 	engine := firstNonEmptyEngine(st.Engine)
+	if err := checkImageEngine(engine, st.CurrentImage); err != nil {
+		httpError(w, 409, err.Error())
+		return
+	}
 	controlReq := DeployRequest{
 		App:              st.App,
 		Branch:           st.Branch,
@@ -5070,7 +5178,10 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 	extraEnv := map[string]string{}
 	logf := func(string, ...any) {}
 	if engine == EngineDocker {
-		_ = s.stopStationLane(req.App, req.Env, req.Branch)
+		if err := s.clearStationLane(req.App, req.Env, req.Branch); err != nil {
+			httpError(w, 500, err.Error())
+			return
+		}
 		desiredServices, err := s.resolveCompanionSpecs(req.App, req.Env, req.Branch, s.workspaceRepoDir(req.App, req.Env, req.Branch))
 		if err == nil && len(desiredServices) > 0 {
 			companions, companionErr := s.orchestrateCompanions(
@@ -5093,7 +5204,7 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil)
-		if err := s.runContainer(nil, st.App, st.Env, st.Branch, st.CurrentImage, st.ServicePort, st.HostPort, st.Mode, st.TrafficMode, st.PublicHost, networkName, extraEnv); err != nil {
+		if err := s.runContainer(nil, st.App, st.Env, st.Branch, st.CurrentImage, st.ServicePort, st.HostPort, st.HostPortExplicit, st.Mode, st.TrafficMode, st.PublicHost, networkName, extraEnv); err != nil {
 			httpError(w, 500, err.Error())
 			return
 		}
@@ -5128,6 +5239,7 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 	s.refreshLaneExpiry(st, time.Now())
 	_ = s.saveAppState(st)
 	_ = s.setLatestDeployPreviewURL(st.App, st.Env, st.Branch, previewURLFromConfig(st.Mode, st.PublicHost, st.HostPort))
+	s.refreshStartedLaneRoute(st)
 	writeJSON(w, 200, map[string]string{"status": "restarted"})
 }
 
@@ -5389,6 +5501,14 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 			httpError(w, 409, "stop the lane before changing direct bindings in settings")
 			return
 		}
+		// Switching a live lane would leave the old engine's containers serving
+		// with nothing tracking them. Returning to the engine that built the
+		// current image stays possible, so a lane is never stuck.
+		if previousState != nil && !previousState.Stopped && st.Engine != firstNonEmptyEngine(previousState.Engine) &&
+			checkImageEngine(st.Engine, previousState.CurrentImage) != nil {
+			httpError(w, 409, fmt.Sprintf("stop the lane before switching engines, then deploy to build it for %s and start it", st.Engine))
+			return
+		}
 		if directMode(st.Mode) {
 			if err := validateDirect(DeployRequest{Mode: st.Mode, HostPort: st.HostPort, ServicePort: st.ServicePort, TrafficMode: st.TrafficMode}, firstNonEmptyEngine(st.Engine), st); err != nil {
 				httpError(w, 400, err.Error())
@@ -5626,7 +5746,11 @@ func (s *Server) handleAppCompanions(w http.ResponseWriter, r *http.Request) {
 		} else {
 			_ = s.deleteServiceSpec(app, env, branch, name)
 		}
+		removed, _ := s.getProjectService(app, env, branch, name)
 		s.stopProjectServiceRuntime(app, env, branch, name)
+		if removed != nil {
+			s.forgetMissingStationVolume(*removed)
+		}
 		s.broadcastSnapshot()
 		writeJSON(w, 200, map[string]string{"status": "deleted"})
 	default:
@@ -6129,6 +6253,14 @@ func (s *Server) runDeploy(job DeployJob) {
 	log := func(format string, args ...any) {
 		fmt.Fprintf(logf, format+"\n", args...)
 	}
+	if state != nil && !state.Stopped && !job.Rollback {
+		if err := checkImageEngine(engine, state.CurrentImage); err != nil {
+			msg := fmt.Sprintf("this deploy uses %s but the lane is running an image built for the other engine; stop the lane, choose %s in settings, deploy, then start it (check \"engine\" in .relay.json)", engine, engine)
+			log("%s", msg)
+			failDeploy(s, d, err, msg)
+			return
+		}
+	}
 	if job.Rollback && !directMode(req.Mode) {
 		s.assignPreviewHostPort(s.runtimeForEngine(engine), &req, state, log)
 		s.resolvePortConflict(s.runtimeForEngine(engine), &req, log)
@@ -6214,16 +6346,39 @@ func (s *Server) runDeploy(job DeployJob) {
 			}
 			return engine
 		}())
+		if job.RollbackImage != prevCurrent && !directMode(req.Mode) {
+			if port := s.imagePort(job.RollbackImage, req.ServicePort); port != req.ServicePort {
+				log("rollback image last ran on port %d; using it instead of %d", port, req.ServicePort)
+				req.ServicePort = port
+			}
+		}
 		// Do not tear down the currently-serving lane before the rollback image
 		// is ready. A rollback is still a blue/green deployment: if its image
 		// cannot start, the version users had must remain available.
 		extraEnv := map[string]string{}
+		networkName := ""
+		if rollbackEngine == EngineDocker {
+			// Generated connection URLs are not lane secrets. Without them the
+			// rolled-back or scaled app would start with no database.
+			services, err := s.resolveCompanionSpecs(req.App, req.Env, req.Branch, repoDir)
+			if err == nil && len(services) > 0 {
+				companions, err := s.orchestrateCompanions(log, req.App, req.Env, req.Branch, services, false, true, companionFailureFatal)
+				if err != nil {
+					failDeploy(s, d, err, "companion failed to start: "+err.Error())
+					return
+				}
+				networkName = companions.NetworkName
+				for key, value := range companions.Environment {
+					extraEnv[key] = value
+				}
+			}
+		}
 		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, log)
 		var runErr error
 		if rollbackEngine == EngineStation {
 			runErr = s.runStationApp(log, req, job.RollbackImage, extraEnv)
 		} else {
-			runErr = s.swapContainer(log, req, job.RollbackImage, "", extraEnv)
+			runErr = s.swapContainer(log, req, job.RollbackImage, networkName, extraEnv)
 		}
 		if runErr != nil {
 			end := time.Now()
@@ -6286,9 +6441,9 @@ func (s *Server) runDeploy(job DeployJob) {
 		req.StartCmd = firstNonEmpty(req.StartCmd, cfg.StartCmd)
 	}
 	if cfg != nil && strings.TrimSpace(cfg.ReadinessPath) != "" {
-		path := strings.TrimSpace(cfg.ReadinessPath)
-		if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.ContainsAny(path, "?#") {
-			failDeploy(s, d, fmt.Errorf("invalid readiness_path"), "readiness_path must be an absolute path without query or fragment")
+		path, pathErr := normalizeReadinessPath(cfg.ReadinessPath)
+		if pathErr != nil {
+			failDeploy(s, d, pathErr, pathErr.Error())
 			return
 		}
 		req.ReadinessPath = path
@@ -6514,6 +6669,7 @@ func (s *Server) runDeploy(job DeployJob) {
 	if strings.TrimSpace(job.PromoteImage) != "" {
 		artifactRef = strings.TrimSpace(job.PromoteImage)
 		reusedArtifact = true
+		repoHash = "" // the image was not built from this lane's workspace
 		log("promotion requested: reusing artifact %s", artifactRef)
 	} else if s.canReuseRuntimeArtifact(state, engine, repoHash) {
 		artifactRef = state.CurrentImage
@@ -6670,6 +6826,16 @@ func (s *Server) runDeploy(job DeployJob) {
 		}
 	}
 
+	if strings.TrimSpace(job.PromoteImage) == "" {
+		// Later starts, rollbacks and promotions of this image reuse the check.
+		if err := s.saveImageReadiness(artifactRef, req.ReadinessPath); err != nil {
+			failDeploy(s, d, err, "save readiness path: "+err.Error())
+			return
+		}
+	} else if path, known := s.recordedImageReadiness(artifactRef); known && !directMode(req.Mode) {
+		req.ReadinessPath = path
+	}
+
 	prev := state
 	appStopped := prev != nil && prev.Stopped
 
@@ -6698,6 +6864,10 @@ func (s *Server) runDeploy(job DeployJob) {
 			log("app lane is kept offline; deploy will build and update the saved image without starting containers")
 			s.reconcileProjectServices(log, req.App, req.Env, req.Branch, desiredMap)
 		} else {
+			if err := s.clearStationLane(req.App, req.Env, req.Branch); err != nil {
+				failDeploy(s, d, err, "stop the lane's Station containers: "+err.Error())
+				return
+			}
 			policy := companionFailureWarning
 			if req.RequireCompanions {
 				policy = companionFailureFatal
@@ -6755,7 +6925,9 @@ func (s *Server) runDeploy(job DeployJob) {
 			_ = s.setLaneReplicas(req.App, req.Env, req.Branch, replicas)
 		}
 		if !appStopped {
-			_ = s.stopStationLane(req.App, req.Env, req.Branch)
+			if cfg != nil {
+				req.stationVolumes = cfg.Volumes
+			}
 			if err := s.swapContainer(log, req, artifactRef, networkName, extraEnv); err != nil {
 				end := time.Now()
 				d.Status = StatusFailed
@@ -7101,6 +7273,14 @@ func (s *Server) waitForContainerReady(log func(string, ...any), name string, po
 	return s.waitForRuntimeContainerReady(s.runtime, log, name, port, timeout)
 }
 
+// waitForEdgeProxyReady probes the route nginx answers itself. "/" must not be
+// used: in session mode it goes back through relayd, whose handler needs the
+// lane lock the caller is holding, so the probe could never succeed. The app
+// slot behind the proxy has already passed its own readiness check.
+func (s *Server) waitForEdgeProxyReady(log func(string, ...any), name string) error {
+	return s.waitForRuntimeContainerReadyOnPath(s.runtime, log, name, 3000, 15*time.Second, edgeProxyHealthPath)
+}
+
 func runtimeHTTPReady(address string) bool {
 	return runtimeHTTPReadyOnPath(address, "")
 }
@@ -7132,6 +7312,9 @@ func runtimeHTTPReadyOnPath(address, readinessPath string) bool {
 	return readinessPath == "" || resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
+// edgeProxyHealthPath is answered by the edge proxy without any upstream.
+const edgeProxyHealthPath = "/__relay/health"
+
 func (s *Server) edgeProxyConfigPath(app string, env DeployEnv, branch string) string {
 	dir := filepath.Join(s.dataDir, "edge-proxy")
 	mustMkdir(dir)
@@ -7144,7 +7327,7 @@ func edgeCookieName(app string, env DeployEnv, branch string) string {
 
 func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, activeSlot string, standbySlot string, servicePort int, trafficMode string, splitPercent int) (string, error) {
 	p := s.edgeProxyConfigPath(app, env, branch)
-	activeUpstream := fmt.Sprintf("%s:%d", s.slotUpstreamHost(app, env, branch, activeSlot), firstNonZero(servicePort, 3000))
+	activeUpstream := fmt.Sprintf("%s:%d", s.slotUpstreamHost(app, env, branch, activeSlot), s.slotPort(app, env, branch, activeSlot, servicePort))
 	standbyMode := normalizeActiveSlot(standbySlot)
 	trafficMode = firstNonEmpty(normalizeTrafficMode(trafficMode), "edge")
 	variants := s.edgeVariantRoutingFor(app, env, branch, servicePort, trafficMode)
@@ -7255,12 +7438,12 @@ func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, 
 	conf.WriteString(fmt.Sprintf("  map $relay_target_slot $relay_upstream {\n    default %s;\n", activeUpstream))
 	conf.WriteString(fmt.Sprintf("    ~^%s$ %s;\n", activeSlot, activeUpstream))
 	if standbyMode != "" {
-		conf.WriteString(fmt.Sprintf("    ~^%s$ %s:%d;\n", standbyMode, s.slotUpstreamHost(app, env, branch, standbyMode), firstNonZero(servicePort, 3000)))
+		conf.WriteString(fmt.Sprintf("    ~^%s$ %s:%d;\n", standbyMode, s.slotUpstreamHost(app, env, branch, standbyMode), s.slotPort(app, env, branch, standbyMode, servicePort)))
 	}
 	conf.WriteString("  }\n")
 	conf.WriteString("  server {\n")
 	conf.WriteString("    listen 3000;\n")
-	conf.WriteString("    location = /__relay/health {\n")
+	conf.WriteString("    location = " + edgeProxyHealthPath + " {\n")
 	conf.WriteString("      access_log off;\n")
 	conf.WriteString("      add_header Content-Type text/plain;\n")
 	conf.WriteString("      return 200 'ok';\n")
@@ -7394,7 +7577,7 @@ func edgeAccessLogFormat(app string, env DeployEnv, branch string) string {
 		`"ref":"$http_referer","accept":"$http_accept"}';` + "\n"
 }
 
-func (s *Server) runSlotContainerWithRuntime(runtime ContainerRuntime, log func(string, ...any), app string, env DeployEnv, branch string, slot string, image string, servicePort int, networkName string, extraEnv map[string]string, stationVolumes ...string) error {
+func (s *Server) runSlotContainerWithRuntime(runtime ContainerRuntime, log func(string, ...any), app string, env DeployEnv, branch string, slot string, image string, servicePort int, networkName string, extraEnv map[string]string, laneVolumes ...string) error {
 	containerName := appSlotContainerName(app, env, branch, slot)
 	s.forgetEdgeSlotUpstreams(containerName)
 	replicas := s.laneReplicas(app, env, branch)
@@ -7402,11 +7585,22 @@ func (s *Server) runSlotContainerWithRuntime(runtime ContainerRuntime, log func(
 
 	spec := s.buildAppContainerSpec(runtime, app, env, branch, containerName, image, servicePort, networkName, extraEnv)
 	if _, station := runtime.(*StationRuntime); station {
-		spec.Volumes = stationVolumes
+		spec.Volumes = laneVolumes
+	} else if len(laneVolumes) > 0 {
+		// Lane State only learns these after the rollout succeeds.
+		spec.Volumes = nil
+		for _, v := range laneVolumes {
+			if expanded := expandAppVolume(app, string(env), branch, v); expanded != "" {
+				spec.Volumes = append(spec.Volumes, expanded)
+			}
+		}
 	}
 	// Record the pool before launching so a failure part-way still lets
 	// removeSlotContainers find and clean up every replica it started.
 	s.setSlotPoolSize(app, env, branch, slot, replicas)
+	if err := s.setSlotPort(app, env, branch, slot, servicePort); err != nil {
+		return fmt.Errorf("record slot port: %w", err)
+	}
 	alias := appSlotPoolAlias(app, env, branch, slot)
 	t0 := time.Now()
 	for i := 1; i <= replicas; i++ {
@@ -7462,7 +7656,7 @@ func (s *Server) buildAppContainerSpec(runtime ContainerRuntime, app string, env
 		ReadOnlyRootFS:   s.appReadOnlyRootFS(),
 		PIDsLimit:        256,
 		User:             s.appRunAs(),
-		Tmpfs:            []string{"/tmp:rw,noexec,nosuid,size=64m", "/run:rw,noexec,nosuid,size=8m", "/app/node_modules/.vite-temp:rw,noexec,nosuid,size=32m"},
+		Tmpfs:            []string{"/tmp:rw,noexec,nosuid,size=64m", "/run:rw,noexec,nosuid,size=8m", viteTempMount},
 	}
 	// A scratch image can place its executable at /app. Only add the
 	// Vite-specific writable mount when /app is actually a directory.
@@ -7497,8 +7691,8 @@ func (s *Server) buildAppContainerSpec(runtime ContainerRuntime, app string, env
 	return spec
 }
 
-func (s *Server) runSlotContainer(log func(string, ...any), app string, env DeployEnv, branch string, slot string, image string, servicePort int, networkName string, extraEnv map[string]string) error {
-	return s.runSlotContainerWithRuntime(s.runtime, log, app, env, branch, slot, image, servicePort, networkName, extraEnv)
+func (s *Server) runSlotContainer(log func(string, ...any), app string, env DeployEnv, branch string, slot string, image string, servicePort int, networkName string, extraEnv map[string]string, laneVolumes ...string) error {
+	return s.runSlotContainerWithRuntime(s.runtime, log, app, env, branch, slot, image, servicePort, networkName, extraEnv, laneVolumes...)
 }
 
 func (s *Server) edgeProxyLock(app string, env DeployEnv, branch string) *sync.Mutex {
@@ -7535,14 +7729,14 @@ func (s *Server) refreshLiveLaneTrafficPolicyLocked(st, previous *AppState) erro
 	mode := firstNonEmpty(strings.ToLower(strings.TrimSpace(st.Mode)), "port")
 	trafficMode := firstNonEmpty(normalizeTrafficMode(st.TrafficMode), "edge")
 	if firstNonEmptyEngine(st.Engine) == EngineStation {
-		return s.ensurestationEdgeProxy(nil, st.App, st.Env, st.Branch, activeSlot, standbySlot, servicePort, hostPort, mode, trafficMode, st.PublicHost, false)
+		return s.ensurestationEdgeProxy(nil, st.App, st.Env, st.Branch, activeSlot, standbySlot, servicePort, hostPort, mode, trafficMode, st.PublicHost, edgeProxyBindingChanged(previous, mode, hostPort, st.PublicHost))
 	}
 	recreate := edgeProxyBindingChanged(previous, mode, hostPort, st.PublicHost) ||
 		edgeProxyPublishedPortChanged(runtime, st.App, st.Env, st.Branch, hostPort, mode, st.PublicHost)
 	return s.ensureEdgeProxyLocked(nil, st.App, st.Env, st.Branch, appNetworkName(st.App, st.Env, st.Branch), activeSlot, standbySlot, servicePort, hostPort, mode, trafficMode, st.PublicHost, st.TrafficSplitPercent, recreate)
 }
 
-func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env DeployEnv, branch string, networkName string, activeSlot string, standbySlot string, servicePort int, hostPort int, mode string, trafficMode string, publicHost string, splitPercent int, recreate bool) error {
+func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env DeployEnv, branch string, networkName string, activeSlot string, standbySlot string, servicePort int, hostPort int, mode string, trafficMode string, publicHost string, splitPercent int, recreate bool) (err error) {
 	activeSlot = normalizeActiveSlot(activeSlot)
 	standbySlot = normalizeActiveSlot(standbySlot)
 	if standbySlot != "" && !s.runtime.IsRunning(appSlotContainerName(app, env, branch, standbySlot)) {
@@ -7559,6 +7753,23 @@ func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env
 			}
 		}
 	}
+	containerName := appBaseContainerName(app, env, branch)
+	wasRunning := s.runtime.IsRunning(containerName)
+	previousPort := 0
+	if wasRunning && recreate {
+		previousPort = s.runtime.PublishedPort(containerName, 3000)
+		if hostPort != previousPort && strings.ToLower(strings.TrimSpace(mode)) == "port" && !hostPortAvailable(hostPort) {
+			return fmt.Errorf("host port %d is already in use; the lane keeps its current route", hostPort)
+		}
+	}
+	// The mounted config must keep describing the live route when a change
+	// fails, or the proxy's next restart would load a route to a removed slot.
+	previousConfig, previousErr := os.ReadFile(s.edgeProxyConfigPath(app, env, branch))
+	defer func() {
+		if err != nil && previousErr == nil {
+			_ = os.WriteFile(s.edgeProxyConfigPath(app, env, branch), previousConfig, 0644)
+		}
+	}()
 	configPath, err := s.writeEdgeProxyConfig(app, env, branch, activeSlot, standbySlot, servicePort, trafficMode, splitPercent)
 	if err != nil {
 		return fmt.Errorf("write edge proxy config: %w", err)
@@ -7570,8 +7781,7 @@ func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env
 		return fmt.Errorf("edge proxy config validation failed: %w", err)
 	}
 
-	containerName := appBaseContainerName(app, env, branch)
-	if recreate || !s.runtime.IsRunning(containerName) {
+	if recreate || !wasRunning {
 		s.runtime.Remove(containerName)
 		portBindings := []string{}
 		normMode := strings.ToLower(strings.TrimSpace(mode))
@@ -7606,10 +7816,29 @@ func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env
 		if log != nil {
 			log("runtime run edge: %s", containerName)
 		}
-		if runErr := s.runtime.RunDetached(spec); runErr != nil {
-			return fmt.Errorf("edge proxy start failed: %w", runErr)
+		startErr := s.runtime.RunDetached(spec)
+		if startErr != nil {
+			startErr = fmt.Errorf("edge proxy start failed: %w", startErr)
+		} else {
+			startErr = s.waitForEdgeProxyReady(log, containerName)
 		}
-		return s.waitForContainerReady(log, containerName, 3000, 15*time.Second)
+		if startErr != nil && wasRunning && previousErr == nil {
+			// The previous proxy served traffic until it was replaced here.
+			s.runtime.Remove(containerName)
+			_ = os.WriteFile(configPath, previousConfig, 0644)
+			spec.PortBindings = nil
+			if previousPort > 0 {
+				host := "127.0.0.1:"
+				if normMode == "port" {
+					host = ""
+				}
+				spec.PortBindings = []string{fmt.Sprintf("%s%d:3000", host, previousPort)}
+			}
+			if restoreErr := s.runtime.RunDetached(spec); restoreErr != nil {
+				return fmt.Errorf("%w; restoring the previous edge proxy also failed: %v", startErr, restoreErr)
+			}
+		}
+		return startErr
 	}
 
 	if log != nil {
@@ -7638,7 +7867,7 @@ func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env
 		if _, startErr := s.runtime.Exec(containerName, []string{"nginx"}); startErr != nil {
 			return fmt.Errorf("edge proxy reload failed: %v (%s)", reloadErr, strings.TrimSpace(string(out)))
 		}
-		return s.waitForContainerReady(log, containerName, 3000, 15*time.Second)
+		return s.waitForEdgeProxyReady(log, containerName)
 	}
 	return nil
 }
@@ -7750,7 +7979,7 @@ func (s *Server) retireStandbySlotLocked(app string, env DeployEnv, branch strin
 	// deployment changed that pair, this timer is stale and must do nothing.
 	st, err := s.getAppState(app, env, branch)
 	if err != nil || st == nil || normalizeActiveSlot(st.ActiveSlot) != normalizeActiveSlot(activeSlot) ||
-		normalizeActiveSlot(st.StandbySlot) != normalizeActiveSlot(oldSlot) {
+		normalizeActiveSlot(st.StandbySlot) != normalizeActiveSlot(oldSlot) || st.Stopped {
 		return
 	}
 	if err := s.ensureEdgeProxyLocked(nil, app, env, branch, appNetworkName(app, env, branch), activeSlot, "", servicePort, hostPort, mode, trafficMode, publicHost, 100, false); err != nil {
@@ -7776,13 +8005,21 @@ func (s *Server) retireStandbySlotLocked(app string, env DeployEnv, branch strin
 }
 
 func (s *Server) cleanupStandbySlotAfter(app string, env DeployEnv, branch string, activeSlot string, oldSlot string, servicePort int, hostPort int, mode string, trafficMode string, publicHost string, wait time.Duration) {
-	if wait <= 0 {
-		s.retireStandbySlot(app, env, branch, activeSlot, oldSlot, servicePort, hostPort, mode, trafficMode, publicHost)
-		return
-	}
+	// Never inline, even without a wait: swapContainer calls this holding the
+	// lane lock that retireStandbySlot takes.
 	go func() {
 		time.Sleep(wait)
-		s.retireStandbySlot(app, env, branch, activeSlot, oldSlot, servicePort, hostPort, mode, trafficMode, publicHost)
+		for retry := 10 * time.Second; ; retry = min(2*retry, 5*time.Minute) {
+			s.retireStandbySlot(app, env, branch, activeSlot, oldSlot, servicePort, hostPort, mode, trafficMode, publicHost)
+			// Docker or the proxy may be down. The slot stays recorded as
+			// standby until it is retired or the lane moves on.
+			st, err := s.getAppState(app, env, branch)
+			if err != nil || st == nil || st.Stopped || normalizeActiveSlot(st.ActiveSlot) != normalizeActiveSlot(activeSlot) ||
+				normalizeActiveSlot(st.StandbySlot) != normalizeActiveSlot(oldSlot) {
+				return
+			}
+			time.Sleep(retry)
+		}
 	}()
 }
 
@@ -7972,6 +8209,7 @@ func (s *Server) graduateCanary(app string, env DeployEnv, branch string, total 
 	st.TrafficSplitPercent = 100
 	st.RolloutStartedAt = 0
 	st.RolloutStatus = "graduated"
+	st.DrainUntil = time.Now().Add(s.rolloutDrainDuration()).UnixMilli()
 	if err := s.applyLaneRollout(st, func() error {
 		return s.ensureEdgeProxyLocked(nil, app, env, branch, appNetworkName(app, env, branch), st.ActiveSlot, st.StandbySlot, st.ServicePort, st.HostPort, st.Mode, st.TrafficMode, st.PublicHost, 100, false)
 	}); err != nil {
@@ -8005,6 +8243,7 @@ func (s *Server) rollbackCanary(app string, env DeployEnv, branch string, detail
 	}
 	s.removeSlotContainers(s.runtime, app, env, branch, newSlot)
 	st.ActiveSlot = oldSlot
+	st.ServicePort = s.slotPort(app, env, branch, oldSlot, st.ServicePort)
 	st.StandbySlot = ""
 	st.DrainUntil = 0
 	st.TrafficSplitPercent = 100
@@ -8012,6 +8251,7 @@ func (s *Server) rollbackCanary(app string, env DeployEnv, branch string, detail
 	st.RolloutStatus = "rolled_back"
 	if st.PreviousImage != "" {
 		st.CurrentImage = st.PreviousImage
+		st.RepoHash = ""
 	}
 	_ = s.saveRolloutRollback(st)
 	s.broadcastSnapshot()
@@ -8483,6 +8723,9 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 	if networkName == "" {
 		networkName = appNetworkName(req.App, req.Env, req.Branch)
 	}
+	if req.ReadinessPath == "" && !directMode(mode) {
+		req.ReadinessPath = s.imageReadinessPath(req.App, req.Env, req.Branch, imageTag)
+	}
 	if err := s.runtime.EnsureNetwork(networkName); err != nil {
 		return fmt.Errorf("ensure app network: %w", err)
 	}
@@ -8547,13 +8790,14 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 		s.retireStandbySlot(req.App, req.Env, req.Branch, activeSlot, nextSlot, servicePort, hostPort, mode, trafficMode, req.PublicHost)
 	}
 
-	if err := s.runSlotContainer(log, req.App, req.Env, req.Branch, nextSlot, imageTag, servicePort, networkName, extraEnv); err != nil {
+	if err := s.runSlotContainer(log, req.App, req.Env, req.Branch, nextSlot, imageTag, servicePort, networkName, extraEnv, req.stationVolumes...); err != nil {
 		return err
 	}
 	if err := s.waitForSlotReplicasReady(s.runtime, log, req.App, req.Env, req.Branch, nextSlot, servicePort, s.rolloutReadyTimeoutDuration(), req.ReadinessPath); err != nil {
 		s.removeSlotContainers(s.runtime, req.App, req.Env, req.Branch, nextSlot)
 		return err
 	}
+	s.saveImagePort(imageTag, servicePort)
 
 	// Keep the route reload and its matching state transition atomic with
 	// respect to delayed drain cleanup from earlier deployments.
@@ -8567,6 +8811,12 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 		state = fresh
 	}
 
+	// A slot whose container is gone (the lane was stopped) cannot drain.
+	// Recording it would pin returning session visitors to a dead upstream.
+	drainSlot := activeSlot
+	if drainSlot != "" && !s.runtime.IsRunning(appSlotContainerName(req.App, req.Env, req.Branch, drainSlot)) {
+		drainSlot = ""
+	}
 	recreateEdge := !s.runtime.IsRunning(appBaseContainerName(req.App, req.Env, req.Branch)) || activeSlot == ""
 	recreateEdge = recreateEdge || edgeProxyBindingChanged(state, mode, hostPort, req.PublicHost)
 	if !recreateEdge && edgeProxyPublishedPortChanged(s.runtime, req.App, req.Env, req.Branch, hostPort, mode, req.PublicHost) {
@@ -8592,8 +8842,8 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 		planned = &copyState
 		planned.ActiveSlot, planned.TrafficMode = nextSlot, trafficMode
 		planned.TrafficSplitPercent, planned.HostPort, planned.ServicePort = splitPercent, hostPort, servicePort
-		if activeSlot != "" && activeSlot != nextSlot {
-			planned.StandbySlot, planned.DrainUntil = activeSlot, drainUntil
+		if drainSlot != "" && drainSlot != nextSlot {
+			planned.StandbySlot, planned.DrainUntil = drainSlot, drainUntil
 			if trafficMode == "session" {
 				planned.RolloutStartedAt, planned.RolloutDeployID, planned.RolloutStatus = time.Now().UnixMilli(), "", "draining"
 			} else if canary {
@@ -8606,7 +8856,7 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 		}
 	}
 	switchRoute := func() error {
-		return s.ensureEdgeProxyLocked(log, req.App, req.Env, req.Branch, networkName, nextSlot, activeSlot, servicePort, hostPort, mode, trafficMode, req.PublicHost, splitPercent, recreateEdge)
+		return s.ensureEdgeProxyLocked(log, req.App, req.Env, req.Branch, networkName, nextSlot, drainSlot, servicePort, hostPort, mode, trafficMode, req.PublicHost, splitPercent, recreateEdge)
 	}
 	var routeErr error
 	if planned != nil {
@@ -8627,7 +8877,7 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 	}
 	state = planned
 
-	if activeSlot != "" && activeSlot != nextSlot {
+	if drainSlot != "" && drainSlot != nextSlot {
 		oldName := appSlotContainerName(req.App, req.Env, req.Branch, activeSlot)
 		if log != nil {
 			if trafficMode == "session" {
@@ -8652,14 +8902,14 @@ func (s *Server) swapContainer(log func(string, ...any), req DeployRequest, imag
 	return nil
 }
 
-func (s *Server) runContainer(log func(string, ...any), app string, env DeployEnv, branch string, image string, servicePort int, hostPort int, mode string, trafficMode string, publicHost string, networkName string, extraEnv map[string]string) error {
+func (s *Server) runContainer(log func(string, ...any), app string, env DeployEnv, branch string, image string, servicePort int, hostPort int, hostPortExplicit bool, mode string, trafficMode string, publicHost string, networkName string, extraEnv map[string]string) error {
 	return s.swapContainer(log, DeployRequest{
 		App:              app,
 		Branch:           branch,
 		Env:              env,
 		ServicePort:      servicePort,
 		HostPort:         hostPort,
-		HostPortExplicit: false,
+		HostPortExplicit: hostPortExplicit,
 		Mode:             mode,
 		TrafficMode:      trafficMode,
 		PublicHost:       publicHost,

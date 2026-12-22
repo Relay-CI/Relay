@@ -38,8 +38,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [previewName, setPreviewName] = useState<string | null>(null);
   const [previewCSS, setPreviewCSS] = useState<string | null>(null);
   const [mode, setModeState] = useState<ColorMode>("dark");
+  // False until the saved mode is read, so the default never replaces it.
+  const [modeLoaded, setModeLoaded] = useState(false);
   const [resolvedMode, setResolvedMode] = useState<"light" | "dark">("dark");
   const styleRef = useRef<HTMLStyleElement | null>(null);
+
+  const activeName = previewName ?? serverThemeName;
+  const activeCSS = previewCSS ?? serverCustomCSS;
 
   // Fetch theme from server once on mount
   useEffect(() => {
@@ -58,12 +63,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (saved === "light" || saved === "dark" || saved === "system") {
       setModeState(saved);
     }
+    setModeLoaded(true);
   }, []);
 
   useEffect(() => {
+    if (!modeLoaded) return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
-      const next = mode === "system" ? (media.matches ? "dark" : "light") : mode;
+      // The Light preset only recolors part of the page over dark mode.
+      const next = activeName === "light" ? "light" : mode === "system" ? (media.matches ? "dark" : "light") : mode;
       setResolvedMode(next);
       document.documentElement.dataset.colorMode = next;
       document.documentElement.classList.toggle("dark", next === "dark");
@@ -71,17 +79,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
     apply();
     media.addEventListener("change", apply);
-    window.localStorage.setItem("relay-color-mode", mode);
     return () => media.removeEventListener("change", apply);
-  }, [mode]);
+  }, [mode, modeLoaded, activeName]);
 
   const setMode = useCallback((next: ColorMode) => {
+    window.localStorage.setItem("relay-color-mode", next);
     setModeState(next);
   }, []);
 
   // Inject/update the <style> tag whenever active theme changes
-  const activeName = previewName ?? serverThemeName;
-  const activeCSS = previewCSS ?? serverCustomCSS;
 
   useEffect(() => {
     const css = buildThemeCSS(activeName, activeCSS);

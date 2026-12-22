@@ -57,17 +57,7 @@ func (s *Server) expireLanesOnce() {
 
 	changed := false
 	for _, target := range expired {
-		st, err := s.getAppState(target.App, target.Env, target.Branch)
-		if err != nil || st == nil {
-			continue
-		}
-		s.stopDockerAppLane(target.App, target.Env, target.Branch)
-		_ = s.stopStationLane(target.App, target.Env, target.Branch)
-		s.stopLaneServices(target.App, target.Env, target.Branch)
-		st.Stopped = true
-		st.ExpiresAt = 0
-		s.constrainAppState(st)
-		if saveErr := s.saveAppState(st); saveErr != nil {
+		if !s.expireLane(target.App, target.Env, target.Branch) {
 			continue
 		}
 		changed = true
@@ -76,4 +66,34 @@ func (s *Server) expireLanesOnce() {
 	if changed {
 		s.broadcastSnapshot()
 	}
+}
+
+// expireLane stops one lane unless it is busy or was renewed since it was listed.
+func (s *Server) expireLane(app string, env DeployEnv, branch string) bool {
+	release, ok := s.claimLane(app, env, branch)
+	if !ok {
+		return false
+	}
+	defer release()
+	lock := s.edgeProxyLock(app, env, branch)
+	lock.Lock()
+	defer lock.Unlock()
+	st, err := s.getAppState(app, env, branch)
+	if err != nil || st == nil || st.Stopped || st.ExpiresAt <= 0 || st.ExpiresAt > time.Now().UnixMilli() {
+		return false
+	}
+	if err := s.stopStationLane(app, env, branch); err != nil && firstNonEmptyEngine(st.Engine) == EngineStation {
+		return false // still serving; the next pass retries
+	}
+	s.stopDockerAppLane(app, env, branch) // services stop after the app that uses them
+	if firstNonEmptyEngine(st.Engine) != EngineStation {
+		s.stopLaneServices(app, env, branch)
+	} else if s.stopStationServices(app, env, branch) != nil {
+		return false
+	}
+	st.Stopped = true
+	st.ExpiresAt = 0
+	st.StandbySlot, st.DrainUntil = "", 0
+	s.constrainAppState(st)
+	return s.saveAppState(st) == nil
 }

@@ -119,7 +119,7 @@ export function DeployDetailDialog({ deploy, envInfo, services, onClose, onCance
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-zinc-950 border border-white/[0.08] rounded-xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="relay-surface bg-zinc-950 border border-white/[0.08] rounded-xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-start justify-between p-5 border-b border-white/[0.06] shrink-0">
           <div>
@@ -222,7 +222,7 @@ export function DeployDetailDialog({ deploy, envInfo, services, onClose, onCance
             </div>
             <VirtualLogView
               lines={lines}
-              className="flex-1 min-h-0 p-4 font-mono text-xs bg-[#040404]"
+              className="flex-1 min-h-0 p-4 font-mono text-xs bg-[var(--relay-panel)]"
               emptyText="Connecting to log stream…"
             />
           </div>

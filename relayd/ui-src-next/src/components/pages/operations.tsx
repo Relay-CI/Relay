@@ -209,7 +209,7 @@ export function OperationsPage() {
         </div>
         {data && (
           <div className="flex items-center gap-2 text-xs text-white/45">
-            <span className={cn("w-1.5 h-1.5 rounded-full", error ? "bg-amber-400" : paused ? "bg-white/30" : "bg-emerald-400 motion-safe:animate-pulse")} />
+            <span className={cn("w-1.5 h-1.5 rounded-full", error ? "bg-amber-400" : paused ? "bg-relay-muted" : "bg-emerald-400 motion-safe:animate-pulse")} />
             <span>{paused ? "Paused" : `Updated ${updatedAgo}s ago`}</span>
             <button
               type="button"
@@ -258,6 +258,9 @@ export function OperationsPage() {
                   <MiniMetric label="Uptime" value={formatDuration(data.station.uptime_seconds * 1000)} sub="since daemon start" />
                 </div>
               ) : <p className="text-xs text-white/70">Check the Station socket or WSL connection and daemon version. Workloads can continue running while stats are unavailable.</p>}
+              {data.station.storage_warning && (
+                <p role="alert" className="rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-xs text-amber-200">{data.station.storage_warning}</p>
+              )}
             </section>
           )}
           {data.daemon && <DaemonPanel daemon={data.daemon} />}
@@ -375,7 +378,7 @@ function AppSection({ app }: { app: AdminOpsApp }) {
 
 function LaneCard({ lane }: { lane: AdminOpsLane }) {
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-black/20 p-4 space-y-4">
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -528,7 +531,7 @@ function DeltaChip({
   caption: string;
 }) {
   return (
-    <div className="rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2.5">
+    <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
       <div className="text-[10px] text-white/35 mb-1">{label}</div>
       <div className={cn("text-sm font-semibold", tone)}>{value}</div>
       <div className="text-[10px] text-white/30 mt-1">{caption}</div>
@@ -544,7 +547,7 @@ function TrafficBox({
   traffic: NonNullable<AdminOpsDeployDelta["current_traffic"]>;
 }) {
   return (
-    <div className="rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2.5 space-y-1">
+    <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 space-y-1">
       <div className="text-[10px] text-white/35">{title}</div>
       <div className="text-xs text-white/70">Requests: {traffic.requests.toLocaleString()}</div>
       <div className="text-xs text-white/70">5xx rate: {formatRate(traffic.server_error_rate)}</div>

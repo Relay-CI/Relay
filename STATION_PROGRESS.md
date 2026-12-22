@@ -1,6 +1,6 @@
 # Station progress and handover
 
-Updated 22 December 2026. Docker is still the default engine and Station is opt-in. Nothing has been committed, pushed, installed or published.
+Updated 22 December 2026. Docker is still the default engine and Station is opt-in. Items 1 to 9 are in commit `42294d4`. Items 10 to 17 follow in the next commit on `main`. Nothing has been released, installed or deployed from it.
 
 ## Where things are
 
@@ -25,6 +25,37 @@ Updated 22 December 2026. Docker is still the default engine and Station is opt-
 7. **Interrupted launches** (`daemon_linux.go`, `daemon_runtime_linux.go`). The daemon records a launch before creating anything. After a crash, the next daemon removes everything belonging to launches that were never answered.
 8. **Docker firewall warning** (`network_egress_linux.go`). If a host chain drops forwarded packets by default, as Docker's does on native Linux, the daemon logs the commands that admit the bridge. It never changes host rules.
 9. Docs corrected: `docs/station-engine.md`, `docs/station-performance.md`, `docs/stacks.md`.
+
+10. **Engine switching** (`relayd/main.go`, `runtime_engine.go`, `promotion.go`):
+   - A recreated Docker edge proxy is now probed on `/__relay/health`. Probing `/` in session mode went through relayd and waited on the lane lock the deploy itself held, so it always timed out after 15 s.
+   - Start, restart and rollback refuse an image built for the other engine. Before, Station tried to pull the Docker tag from a registry (HTTP 401).
+   - Settings refuse to switch a live lane to an engine its image was not built for. Path: stop, switch, deploy, start.
+   - Tests: `relayd/engine_switch_test.go`. Also covered by the end-to-end run below.
+11. **Lane audit** (both engines). Tests: `relayd/lane_lifecycle_regression_test.go`, `station/network_restore_linux_test.go`.
+   - `claimLane`: start, stop, restart, expiry and deploys can no longer overlap on a lane (409). Never hold `edgeProxyLock` across a readiness wait or drain cleanup.
+   - Stop ends a drain, and stops leftovers of the other engine. A slot that is not running is never recorded as standby. Start and restart restore the public route.
+   - A failed Docker proxy replacement restores the previous proxy. A busy host port is detected before the old proxy is removed (both engines).
+   - `RELAY_ROLLOUT_DRAIN_SECONDS=0` no longer deadlocks a rollout.
+   - Rollback, promotion and canary rollback clear the build hash. Docker rollback and scale get companion URLs. `.relay.json` volumes apply to the first Docker rollout.
+   - Pruning keeps images that any lane runs or rolls back to. Housekeeping no longer runs `docker image prune -a`.
+   - Station: named networks are rebuilt after the run directory is lost, and ports are republished after a restart.
+12. **Dashboard light mode**: dark-only colors now follow theme variables, the saved mode applies before first paint, and Appearance no longer stacks old options on each save.
+13. **Persistent storage** (`station/storage*.go`). Volumes, databases, images and metadata moved from `/tmp/relay-native` to `/var/lib/relay/station`. Defaults, migration and recovery are described in `docs/station-engine.md`. Bridge names and MAC addresses change after a migration, because they derive from the directory. Container network records are updated to match.
+14. **Per-lane runtime state** (`relayd/lane_runtime_state.go`, migrations 14 and 15):
+   - The readiness path is stored with each image, and used by start, restart, rollback and scale.
+   - Each slot keeps the port it runs on, so changing `service_port` no longer misroutes a draining version. A rollback uses the port its image last answered on.
+   - Drains resume after a relayd restart, on both engines.
+   - Deleting a lane or project fails, with nothing deleted, if a Station container cannot be stopped. It lists the volumes it kept.
+   - Stopping a Station lane also stops that lane's own databases, after the app. Volumes, credentials and other lanes are not touched.
+   - A Station database that was already initialized is not started on a missing or empty volume.
+15. **Found by the end-to-end runs, and fixed:**
+   - Docker databases were removed with `docker rm -f`, a SIGKILL. Redis lost every write since its last save. They now get 30 s to stop.
+   - Deleting a scaled Docker lane left its extra replicas running.
+   - Docker refused images with a file at `/app`, because of the Vite cache mount.
+   - Long lane names made the proxy control socket path exceed the kernel limit, so Station deploys failed.
+   - Parallel Station builds failed when they pulled the same base image for the first time.
+16. A Station volume in use can no longer be deleted when it is referenced by name.
+17. The dashboard shows a warning while Station still stores data in the old directory.
 
 More new tests: `station/lifecycle_leak_linux_test.go`, `relayd/station_release_linux_test.go`, and a drop-policy case in `station/network_egress_linux_test.go`.
 
@@ -62,24 +93,75 @@ wsl.exe -d Ubuntu -u root -e bash $H/relayd-lx.sh NAME 'TestStationLinux' LABEL
 
 Each run uses its own network namespace, state, cgroup and temporary directory, and removes them. Tests can run in parallel. Run benchmarks alone. Use `-e` with `wsl.exe`: with `--`, a shell expands `$variables` too early.
 
+## End-to-end results, 22 December
+
+Real relayd, Docker 29.10.2 and Station daemon, on disposable lanes. relayd and Station ran in a privileged container on Docker Desktop's Linux VM. The scripts are in `e2e\` in the work directory.
+
+| | Docker, Linux relayd | Station, Linux relayd | Docker, `relayd.exe` on Windows |
+|---|---|---|---|
+| Deploy with a custom readiness path | pass | pass | pass |
+| Port change 3000 to 8080 under load, with a 5 s request in flight | 0 of 455 requests failed | 0 of 420 failed | 0 of 354 failed |
+| Release that never becomes ready | old version kept | old version kept | old version kept |
+| Scale to 3 and back, rollback, stop, start, restart | pass | pass | pass |
+| Three lifecycle requests at once | one runs, two get 409 | same | same |
+| Redis data after each step | kept | kept | kept |
+| relayd killed during a drain | drain resumes | drain resumes | drain resumes |
+| Edge proxy process killed | recovers by itself | recovers by itself | recovers by itself |
+| Edge proxy container removed by hand | needs a lane restart | not applicable | needs a lane restart |
+| Station daemon killed | not applicable | traffic unaffected | not applicable |
+| Every relayd and Station process killed, then started | Docker lane kept running | lane and data back | not run |
+| Lane deletion | nothing left in Docker | volume kept and named | nothing left in Docker |
+
+Docker to Station to Docker to Station passes. Each engine keeps its own database, and nothing is copied between them. 16 parallel Docker to Station switches passed as well.
+
+Storage migration (`mig.sh`), with PostgreSQL, MySQL, MongoDB and Redis written by the previous release in `/tmp/relay-native`: refused while the databases run, killed four times and resumed, 1480 files identical in both places, same content after the migration and after a simulated reboot.
+
+Also passing on this code: the relayd suite on Windows, the Station suite in WSL (49 tests) and on Windows, relayd against a real Station daemon in WSL, UI type check, lint, build, and the light and dark scan of the dashboard.
+
 ## Not done and known limits
 
+- **Traffic depends on relayd.** The HTTP edge proxies of both engines ask relayd to authorize each request. While relayd is down, lanes answer 500 (Docker) or 502 (Station). TCP lanes are not affected.
+- A lane can answer 409 for a moment after its deploy reports success, until the deploy releases the lane.
+- Switching engines does not copy databases. The deploy log says so.
+- The old Station directory is kept after a migration. `station storage cleanup --yes` deletes it.
 - Not available on Station, refused by relayd with an error: UDP, TURN, canary traffic, RelayDB, PROXY protocol, IP allowlist on TCP.
-- Not tested in this session: Windows end-to-end path with the new binaries (port pool, token), registry pulls, deploy cancellation through relayd, a real host reboot, database backup and restore (passed earlier, code unchanged), upgrade over a running older install.
+- Not tested: Station on Windows end to end with these binaries, native Linux, a real host reboot (only simulated), registry pulls of private images, deploy cancellation through relayd, an upgrade on a real server.
 - Container records are not flushed to disk unless `STATION_FSYNC=1`. A power cut within seconds of a start can lose the record.
 - A route whose two journal slots are both damaged keeps serving but cannot switch. The next `/proxy/start` replaces it.
 
 ## Release blockers
 
-1. No run on native Linux, on bare metal or a cloud VM (`station/bench/run-native-linux.sh`), including next to a real Docker daemon.
+Station stays experimental and Docker stays the default until these are resolved:
+
+1. No run on native Linux, on bare metal or a cloud VM, including next to a real Docker daemon.
 2. No 72-hour soak test.
 3. User namespaces are off by default, and no decision on that is documented.
-4. No migration path from Docker, and the unavailable features above.
+4. No tool to move data from Docker to Station, and the unavailable features above.
+
+## Native Linux benchmark
+
+Use a disposable machine with cgroup v2, not a production server. It needs root, the Go version in `station/go.mod` or newer, `python3`, `iproute2`, `util-linux` and, for the comparison, a local Docker daemon. The script uses its own state, run directory and cgroup, and does not touch an installed Station.
+
+```bash
+git clone https://github.com/Relay-CI/Relay.git && cd Relay
+stat -fc %T /sys/fs/cgroup        # must print cgroup2fs
+go version && docker info --format '{{.ServerVersion}} {{.CgroupVersion}}'
+
+# Everything, Station next to Docker
+sudo env PATH="$PATH" ENGINES=station,docker MODE=all ITERATIONS=100 DENSITY=100 \
+  bash station/bench/run-native-linux.sh "$PWD/native-results"
+
+# 72-hour soak (release blocker 2), in tmux or a systemd unit
+sudo env PATH="$PATH" ENGINES=station MODE=cycle SOAK_SECONDS=259200 \
+  bash station/bench/run-native-linux.sh "$PWD/soak-results"
+```
+
+The output directory must not exist yet, and only root can read it. To continue an interrupted run, repeat the command with `RESUME=1` and the same settings and directory. `WORKLOAD=python` or `node` measures those runtimes. Keep the whole result directory: it holds the raw samples and the report.
 
 ## Next steps
 
-1. Run the native Linux package on a VM with Docker installed, and check the firewall advice there.
-2. Test the Windows path end to end with the new build.
-3. Start the soak test, using `chaos.py` and `chaos2.py` as the load.
-4. Add relayd tests for cancellation and for replacing a proxy started by an older release.
-5. Optional speed work: a smaller init binary (at most 1.5 ms of 12).
+1. Run the commands above on a cloud VM with Docker, and check the firewall advice there.
+2. Test Station on Windows end to end.
+3. Run the soak test, then `chaos.py` and `chaos2.py`.
+4. Decide whether HTTP lanes should keep serving while relayd is down.
+5. Add relayd tests for cancellation and for replacing a proxy started by an older release.

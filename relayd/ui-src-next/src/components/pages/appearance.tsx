@@ -35,17 +35,51 @@ const DENSITY_OPTIONS = [
 
 const SIDEBAR_STYLE_OPTIONS = [
   { id: "default", label: "Default", css: "" },
-  { id: "bordered", label: "Bordered", css: "aside { border-right: 1px solid rgba(255,255,255,0.12) !important; background: rgba(0,0,0,0.6) !important; backdrop-filter: blur(12px); }" },
+  { id: "bordered", label: "Bordered", css: "aside { border-right: 1px solid var(--relay-line-strong) !important; background: var(--relay-panel) !important; }" },
   { id: "flat", label: "Flat", css: "aside { background: var(--relay-bg) !important; border-right: none !important; }" },
-  { id: "accent", label: "Accent tint", css: "aside { background: color-mix(in srgb, var(--relay-accent) 6%, #000) !important; }" },
+  { id: "accent", label: "Accent tint", css: "aside { background: color-mix(in srgb, var(--relay-accent) 6%, var(--relay-bg)) !important; }" },
 ];
+
+function buildCompositeCSS(font: string, radius: string, density: string, sidebar: string, custom: string) {
+  return [
+    FONT_OPTIONS.find((f) => f.id === font)?.css,
+    RADIUS_OPTIONS.find((r) => r.id === radius)?.css,
+    DENSITY_OPTIONS.find((d) => d.id === density)?.css,
+    SIDEBAR_STYLE_OPTIONS.find((s) => s.id === sidebar)?.css,
+    custom,
+  ].filter(Boolean).join("\n");
+}
+
+// Sidebar styles saved before they followed the color mode.
+const LEGACY_SIDEBAR_CSS = [
+  { id: "bordered", css: "aside { border-right: 1px solid rgba(255,255,255,0.12) !important; background: rgba(0,0,0,0.6) !important; backdrop-filter: blur(12px); }" },
+  { id: "accent", css: "aside { background: color-mix(in srgb, var(--relay-accent) 6%, #000) !important; }" },
+];
+
+// The server stores the chosen options and the custom CSS as one string. Split
+// them again, or every save would keep the previous options after the new ones.
+function splitSavedCSS(saved: string) {
+  let custom = saved;
+  const take = (options: { id: string; css: string }[], fallback: string) => {
+    const found = options.filter((o) => o.css && saved.includes(o.css));
+    // The newest choice was written first.
+    found.sort((a, b) => saved.indexOf(a.css) - saved.indexOf(b.css));
+    for (const o of found) custom = custom.split(o.css).join("");
+    return found[0]?.id ?? fallback;
+  };
+  const font = take(FONT_OPTIONS, "system");
+  const radius = take(RADIUS_OPTIONS, "default");
+  const density = take(DENSITY_OPTIONS, "default");
+  const sidebar = take([...SIDEBAR_STYLE_OPTIONS, ...LEGACY_SIDEBAR_CSS], "default");
+  return { font, radius, density, sidebar, custom: custom.trim() };
+}
 
 export function AppearancePage({ currentUser }: AppearancePageProps) {
   const isOwner = currentUser?.role === "owner";
   const theme = useTheme();
 
   const [savedThemeName, setSavedThemeName] = useState("default");
-  const [savedCustomCSS, setSavedCustomCSS] = useState("");
+  const [savedCSS, setSavedCSS] = useState("");
   const [themeDraft, setThemeDraft] = useState({ name: "default", css: "" });
   const [fontId, setFontId] = useState("system");
   const [radiusId, setRadiusId] = useState("default");
@@ -59,10 +93,14 @@ export function AppearancePage({ currentUser }: AppearancePageProps) {
     if (!isOwner) return;
     getServerConfig().then((data) => {
       const tn = data?.theme_name ?? "default";
-      const tc = data?.theme_css ?? "";
+      const saved = splitSavedCSS(data?.theme_css ?? "");
       setSavedThemeName(tn);
-      setSavedCustomCSS(tc);
-      setThemeDraft({ name: tn, css: tc });
+      setSavedCSS(buildCompositeCSS(saved.font, saved.radius, saved.density, saved.sidebar, saved.custom));
+      setThemeDraft({ name: tn, css: saved.custom });
+      setFontId(saved.font);
+      setRadiusId(saved.radius);
+      setDensityId(saved.density);
+      setSidebarStyleId(saved.sidebar);
     }).catch((err) => {
       setNotice({
         tone: "err",
@@ -71,20 +109,11 @@ export function AppearancePage({ currentUser }: AppearancePageProps) {
     });
   }, [isOwner]);
 
-  function buildCompositeCSS(themeCSS: string, font: string, radius: string, density: string, sidebar: string, custom: string) {
-    const parts = [
-      FONT_OPTIONS.find((f) => f.id === font)?.css ?? "",
-      RADIUS_OPTIONS.find((r) => r.id === radius)?.css ?? "",
-      DENSITY_OPTIONS.find((d) => d.id === density)?.css ?? "",
-      SIDEBAR_STYLE_OPTIONS.find((s) => s.id === sidebar)?.css ?? "",
-      custom,
-    ].filter(Boolean);
-    return parts.join("\n");
-  }
+  const fullCSS = buildCompositeCSS(fontId, radiusId, densityId, sidebarStyleId, themeDraft.css);
 
   function handleThemeChange(id: string) {
     setThemeDraft((d) => ({ ...d, name: id }));
-    theme.previewTheme(id, themeDraft.css);
+    theme.previewTheme(id, fullCSS);
   }
 
   function handleCustomCSSChange(css: string) {
@@ -96,14 +125,6 @@ export function AppearancePage({ currentUser }: AppearancePageProps) {
     setBusy(true);
     setNotice(null);
     try {
-      const fullCSS = buildCompositeCSS(
-        themeDraft.css,
-        fontId,
-        radiusId,
-        densityId,
-        sidebarStyleId,
-        themeDraft.css,
-      );
       const saved = await saveServerConfig({
         theme_name: themeDraft.name,
         theme_css: fullCSS,
@@ -111,8 +132,8 @@ export function AppearancePage({ currentUser }: AppearancePageProps) {
       const tn = saved?.theme_name ?? "default";
       const tc = saved?.theme_css ?? "";
       setSavedThemeName(tn);
-      setSavedCustomCSS(tc);
-      setThemeDraft({ name: tn, css: tc });
+      setSavedCSS(tc);
+      setThemeDraft((d) => ({ ...d, name: tn }));
       theme.previewTheme(tn, tc);
       setNotice({ tone: "ok", text: "Appearance saved and applied." });
     } catch (err) {
@@ -124,7 +145,7 @@ export function AppearancePage({ currentUser }: AppearancePageProps) {
 
   const isDirty =
     themeDraft.name !== savedThemeName ||
-    themeDraft.css !== savedCustomCSS;
+    fullCSS !== savedCSS;
 
   return (
     <div className="space-y-5">
@@ -188,14 +209,14 @@ export function AppearancePage({ currentUser }: AppearancePageProps) {
                   {t.swatches.map((color, i) => (
                     <span
                       key={i}
-                      className="w-4 h-4 rounded-full border border-white/10 flex-shrink-0"
+                      className="w-4 h-4 rounded-full border border-border flex-shrink-0"
                       style={{ background: color }}
                     />
                   ))}
                 </div>
                 <div className="text-xs font-medium text-white leading-tight">{t.name}</div>
                 <div className="text-[10px] text-white/35 mt-0.5 leading-tight">{t.description}</div>
-                {active && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-white/70" />}
+                {active && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary" />}
               </button>
             );
           })}
@@ -351,7 +372,7 @@ export function AppearancePage({ currentUser }: AppearancePageProps) {
           className={cn(
             "text-sm px-4 py-2 rounded font-semibold transition-colors",
             isDirty
-              ? "bg-white text-black hover:bg-white/90"
+              ? "bg-primary text-primary-foreground hover:bg-primary/90"
               : "bg-white/[0.06] text-white/30 cursor-not-allowed"
           )}
         >

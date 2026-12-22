@@ -988,6 +988,7 @@ export interface AdminOpsResponse {
     online: boolean;
     version?: string;
     uptime_seconds: number;
+    storage_warning?: string;
     supervised: number;
     rss_bytes: number;
   };

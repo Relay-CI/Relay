@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 )
@@ -48,6 +49,26 @@ func detectDefaultEngine() string {
 		return EngineStation
 	}
 	return EngineDocker
+}
+
+// checkImageEngine rejects an image Relay built for the other engine. Docker
+// tags ("relay/app:...") and Station snapshots ("relay__app__...") live in
+// separate stores, so the wrong engine would try to pull it from a registry.
+// Images Relay did not build are left to the engine to resolve.
+func checkImageEngine(engine, image string) error {
+	image = strings.TrimSpace(image)
+	builtFor := ""
+	switch {
+	case strings.HasPrefix(image, "relay/"):
+		builtFor = EngineDocker
+	case strings.HasPrefix(image, "relay__"):
+		builtFor = EngineStation
+	}
+	engine = firstNonEmptyEngine(engine)
+	if builtFor == "" || builtFor == engine {
+		return nil
+	}
+	return fmt.Errorf("image %s was built for %s and cannot run on %s; deploy the lane again to build it for %s", image, builtFor, engine, engine)
 }
 
 func (s *Server) runtimeForEngine(engine string) ContainerRuntime {
@@ -102,7 +123,33 @@ func constrainAppStateForEngine(st *AppState) {
 	st.TrafficMode = firstNonEmpty(normalizeTrafficMode(st.TrafficMode), "edge")
 }
 
+// laneImages returns every image a lane runs or can roll back to. A non-empty
+// app leaves out that lane, or the whole app when env is empty.
+func (s *Server) laneImages(app, env, branch string) map[string]struct{} {
+	images := map[string]struct{}{}
+	rows, err := s.db.Query(`SELECT COALESCE(current_image,''), COALESCE(previous_image,'') FROM app_state
+		WHERE NOT (? != '' AND app=? AND (?='' OR (env=? AND branch=?)))`, app, app, env, env, branch)
+	if err != nil {
+		return images
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var current, previous string
+		if rows.Scan(&current, &previous) == nil {
+			for _, image := range []string{current, previous} {
+				if image = strings.TrimSpace(image); image != "" {
+					images[image] = struct{}{}
+				}
+			}
+		}
+	}
+	return images
+}
+
 func (s *Server) pruneRuntimeArtifacts(engine string, app string, env DeployEnv, branch string, keep ...string) error {
+	for image := range s.laneImages("", "", "") {
+		keep = append(keep, image) // another lane may run it after a promotion
+	}
 	if firstNonEmptyEngine(engine) == EngineStation {
 		return pruneStationSnapshots(app, env, branch, keep...)
 	}

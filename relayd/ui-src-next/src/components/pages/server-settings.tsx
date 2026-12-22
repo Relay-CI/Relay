@@ -438,8 +438,8 @@ export function ServerSettingsPage({ currentUser }: ServerSettingsPageProps) {
                   }))
                 }
               />
-              <div className="w-9 h-5 rounded-full border border-white/20 bg-white/[0.06] peer-checked:bg-red-500/80 peer-checked:border-red-500/60 transition-colors" />
-              <div className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white/50 peer-checked:translate-x-4 transition-transform" />
+              <div className="w-9 h-5 rounded-full border border-white/20 bg-muted-foreground/30 peer-checked:bg-red-500/80 peer-checked:border-red-500/60 transition-colors" />
+              <div className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-background peer-checked:translate-x-4 transition-transform" />
             </div>
             <div>
               <div className="text-sm text-white font-medium">
@@ -502,7 +502,7 @@ export function ServerSettingsPage({ currentUser }: ServerSettingsPageProps) {
               <button
                 type="button"
                 onClick={addRule}
-                className="px-3 py-2 rounded-lg bg-white text-black text-sm font-semibold hover:bg-white/90 transition-colors"
+                className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
               >
                 Add rule
               </button>
@@ -783,7 +783,7 @@ export function ServerSettingsPage({ currentUser }: ServerSettingsPageProps) {
             </button>
           </div>
 
-          <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100/70 leading-relaxed">
+          <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 leading-relaxed">
             Existing encrypted values can only be read with the same key. Relay
             blocks unsafe key changes when encrypted data already exists.
           </div>
@@ -1077,8 +1077,8 @@ export function ServerSettingsPage({ currentUser }: ServerSettingsPageProps) {
                     }))
                   }
                 />
-                <div className="w-9 h-5 rounded-full border border-white/20 bg-white/[0.06] peer-checked:bg-relay-accent/80 peer-checked:border-relay-accent/60 transition-colors" />
-                <div className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white/50 peer-checked:translate-x-4 transition-transform" />
+                <div className="w-9 h-5 rounded-full border border-white/20 bg-muted-foreground/30 peer-checked:bg-relay-accent/80 peer-checked:border-relay-accent/60 transition-colors" />
+                <div className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-background peer-checked:translate-x-4 transition-transform" />
               </div>
               <div>
                 <div className="text-sm text-white font-medium">
@@ -1329,7 +1329,7 @@ function SaveBar({
       className={cn(
         "text-sm px-4 py-2 rounded font-semibold transition-colors",
         dirty
-          ? "bg-white text-black hover:bg-white/90"
+          ? "bg-primary text-primary-foreground hover:bg-primary/90"
           : "bg-white/[0.06] text-white/30 cursor-not-allowed",
       )}
     >

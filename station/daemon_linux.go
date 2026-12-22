@@ -143,21 +143,17 @@ func cmdDaemon(portFile string) {
 	if portFile == "" {
 		portFile = "/tmp/relay-station-agent.port"
 	}
-	if err := os.MkdirAll(stateBaseDir(), 0700); err != nil {
-		die("daemon state: %v", err)
-	}
-	owner, err := os.OpenFile(filepath.Join(stateBaseDir(), "daemon.lock"), os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
+	release, err := openDaemonStorage()
 	if err != nil {
-		die("daemon lock: %v", err)
+		die("daemon storage: %v", err)
 	}
-	defer owner.Close()
-	if err = unix.Flock(int(owner.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		die("state already in use: %v", err)
-	}
+	defer release()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", daemonHealth)
 	mux.HandleFunc("/build-dockerfile", daemonBuild)
+	mux.HandleFunc("GET /volume/{name}", daemonVolume)
+	mux.HandleFunc("DELETE /volume/{name}", daemonVolume)
 	mux.HandleFunc("/snapshot/save", daemonSnapshotSave)
 	mux.HandleFunc("/snapshot/", daemonSnapshotByName) // manifest + delete + exists
 	mux.HandleFunc("/snapshots", daemonListSnapshots)
@@ -274,7 +270,53 @@ func cmdDaemon(portFile string) {
 
 func daemonHealth(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set(hdrContentType, mimeJSON)
-	_, _ = io.WriteString(w, `{"ok":true,"features":["wait-ready","publish","limits","stats","logs","route-pools-v1"]}`)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":              true,
+		"features":        []string{"wait-ready", "publish", "limits", "stats", "logs", "route-pools-v1", "volumes"},
+		"storage_warning": storageWarning,
+	})
+}
+
+// daemonVolume reports (204 or 404) or deletes a named volume.
+func daemonVolume(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !isNamedVolumeSource(name) || !validProxyApp(safeStateName(name)) {
+		http.Error(w, "invalid volume name", http.StatusBadRequest)
+		return
+	}
+	volumeCreateMu.Lock() // a launch resolves its volumes under the same lock
+	defer volumeCreateMu.Unlock()
+	path := managedVolumePath(name)
+	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
+		http.Error(w, "volume not found", http.StatusNotFound)
+		return
+	}
+	if r.Method == http.MethodGet {
+		// The caller asks whether data exists; an empty directory holds none.
+		if entries, err := os.ReadDir(path); err == nil && len(entries) == 0 {
+			http.Error(w, "volume not found", http.StatusNotFound)
+			return
+		}
+	}
+	if r.Method == http.MethodDelete {
+		for _, rec := range allRecords() {
+			for _, v := range rec.Volumes {
+				source, _ := splitVolumeSpec(v)
+				if isNamedVolumeSource(source) { // records keep the requested name
+					source = managedVolumePath(source)
+				}
+				if filepath.Clean(source) == path {
+					http.Error(w, "volume is used by "+rec.App, http.StatusConflict)
+					return
+				}
+			}
+		}
+		if err := os.RemoveAll(path); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // daemonBuild handles POST /build-dockerfile.

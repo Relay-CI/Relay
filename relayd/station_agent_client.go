@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,6 +35,8 @@ type stationAgent struct {
 
 	tokMu sync.RWMutex
 	token string
+
+	storageWarning atomic.Pointer[string] // last reported by /health
 }
 
 func (a *stationAgent) setToken(t string) {
@@ -103,9 +107,49 @@ func (a *stationAgent) healthy() bool {
 	if err != nil {
 		return false
 	}
-	resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var health struct {
+		StorageWarning string `json:"storage_warning"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&health) == nil {
+		if old := a.storageWarning.Swap(&health.StorageWarning); health.StorageWarning != "" && (old == nil || *old != health.StorageWarning) {
+			fmt.Fprintf(os.Stderr, "station storage: %s\n", health.StorageWarning)
+		}
+	}
+	return true
 }
+
+// volume checks for (GET) or deletes (DELETE) a named volume and reports
+// whether it existed. Daemons from before volume support return an error.
+func (a *stationAgent) volume(method, name string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, a.url("/volume/"+url.PathEscape(name)), nil)
+	if err != nil {
+		return false, err
+	}
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	text := strings.TrimSpace(string(body))
+	switch {
+	case resp.StatusCode == http.StatusNoContent:
+		return true, nil
+	case resp.StatusCode == http.StatusNotFound && text == "volume not found":
+		return false, nil
+	case resp.StatusCode == http.StatusNotFound:
+		return false, errStationVolumesUnsupported
+	}
+	return false, fmt.Errorf("volume %s: %s", name, text)
+}
+
+var errStationVolumesUnsupported = errors.New("the running Station daemon is too old to report volumes; restart it")
 
 func (a *stationAgent) url(path string) string {
 	return a.base + path
@@ -353,7 +397,8 @@ func (a *stationAgent) StopApp(name string) bool {
 	body, _ := json.Marshal(struct {
 		App string `json:"app"`
 	}{App: name})
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	// Longer than the longest stop grace Relay requests (databases).
+	ctx, cancel := context.WithTimeout(context.Background(), stationDatabaseStopGrace+15*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost,
 		a.url("/container/stop"), bytes.NewReader(body))

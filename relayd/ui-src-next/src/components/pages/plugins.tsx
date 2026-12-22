@@ -282,7 +282,7 @@ export function PluginsPage() {
                           type="button"
                           onClick={() => handleInstallCatalog(item.name)}
                           disabled={!pluginMutationsEnabled || item.installed || busy === `catalog:${item.name}`}
-                          className="text-xs bg-white text-black font-semibold px-3 py-1.5 rounded hover:bg-white/90 disabled:opacity-40"
+                          className="text-xs bg-primary text-primary-foreground font-semibold px-3 py-1.5 rounded hover:bg-primary/90 disabled:opacity-40"
                         >
                           {item.installed
                             ? "Installed"

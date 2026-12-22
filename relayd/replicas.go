@@ -63,33 +63,12 @@ func (s *Server) getLaneTopology(app string, env DeployEnv, branch string) laneT
 	return topo
 }
 
-func (s *Server) saveLaneTopology(app string, env DeployEnv, branch string, topo laneTopology) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	if topo.SlotPools == nil {
-		topo.SlotPools = map[string]int{}
-	}
-	pools, _ := json.Marshal(topo.SlotPools)
-	_, err := s.db.Exec(
-		`INSERT INTO lane_topology (app, env, branch, replicas, slot_pools, variant_seed, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(app, env, branch) DO UPDATE SET
-		   replicas=excluded.replicas, slot_pools=excluded.slot_pools,
-		   variant_seed=excluded.variant_seed, updated_at=excluded.updated_at`,
-		app, string(env), branch, normalizeReplicaCount(topo.Replicas), string(pools), max(topo.VariantSeed, 1), time.Now().UnixMilli(),
-	)
-	return err
-}
-
 func (s *Server) laneReplicas(app string, env DeployEnv, branch string) int {
 	return s.getLaneTopology(app, env, branch).Replicas
 }
 
 func (s *Server) setLaneReplicas(app string, env DeployEnv, branch string, replicas int) error {
-	topo := s.getLaneTopology(app, env, branch)
-	topo.Replicas = normalizeReplicaCount(replicas)
-	return s.saveLaneTopology(app, env, branch, topo)
+	return s.updateLaneTopology(app, env, branch, `replicas=?`, normalizeReplicaCount(replicas))
 }
 
 // slotPoolSize is how many replicas were launched for slot under the pool
@@ -100,13 +79,11 @@ func (s *Server) slotPoolSize(app string, env DeployEnv, branch string, slot str
 }
 
 func (s *Server) setSlotPoolSize(app string, env DeployEnv, branch string, slot string, n int) {
-	topo := s.getLaneTopology(app, env, branch)
 	if n <= 0 {
-		delete(topo.SlotPools, slot)
-	} else {
-		topo.SlotPools[slot] = n
+		_ = s.updateLaneTopology(app, env, branch, `slot_pools=json_remove(slot_pools, '$.' || ?)`, slot)
+		return
 	}
-	_ = s.saveLaneTopology(app, env, branch, topo)
+	_ = s.updateLaneTopology(app, env, branch, `slot_pools=json_set(slot_pools, '$.' || ?, ?)`, slot, n)
 }
 
 func appSlotPoolAlias(app string, env DeployEnv, branch string, slot string) string {

@@ -19,9 +19,6 @@ import (
 	"strings"
 )
 
-// wslBuildBase is the WSL2-internal temp directory used for build output.
-const wslBuildBase = "/tmp/relay-native/builds"
-
 // wslBuildDirFile is the name of the breadcrumb file written to the Windows
 // outDir so that buildStationSnapshot can locate the WSL2-internal build dir.
 const wslBuildDirFile = ".wsl-build-dir"
@@ -30,7 +27,7 @@ const wslBuildDirFile = ".wsl-build-dir"
 // station build-dockerfile inside WSL2, then reads back the manifest.
 //
 // The actual build output is written to a WSL2-internal directory
-// (wslBuildBase/<name>) rather than outDir so that Docker layer extraction
+// (<state dir>/builds/<name>) rather than outDir so that Docker layer extraction
 // and npm/go builds hit ext4 instead of the slow 9P filesystem.
 // Only the manifest JSON is copied back to the Windows outDir; the full
 // rootfs stays in WSL2 for a fast in-VM snapshot save.
@@ -49,6 +46,12 @@ func BuildDockerfile(_ context.Context, dockerfilePath, contextDir, outDir strin
 	// Build to a WSL2-internal path so all I/O goes to native ext4.
 	// filepath.Base(outDir) gives us the unique build ID already embedded in
 	// the path by the caller (e.g. "relay__site__preview__main__<id>").
+	// It must be on the filesystem of the snapshot store, so ask for the store.
+	state, err := wslRunRoot(distro, wslStationBin+" storage path")
+	if state = strings.TrimSpace(state); err != nil || !strings.HasPrefix(state, "/") {
+		return nil, fmt.Errorf("locate Station storage in WSL2: %q: %v", state, err)
+	}
+	wslBuildBase := state + "/builds"
 	wslBuildDir := wslBuildBase + "/" + filepath.Base(outDir)
 
 	cmd := fmt.Sprintf(
@@ -73,7 +76,7 @@ func BuildDockerfile(_ context.Context, dockerfilePath, contextDir, outDir strin
 
 	// Copy the manifest JSON back to the Windows outDir so loadManifest works
 	// without another WSL2 round-trip in the caller.
-	if manifestJSON, readErr := wslRun(distro, "cat "+shq(wslBuildDir+"/station-manifest.json")); readErr == nil {
+	if manifestJSON, readErr := wslRunRoot(distro, "cat "+shq(wslBuildDir+"/station-manifest.json")); readErr == nil {
 		manifestJSON = strings.TrimRight(manifestJSON, "\r\n")
 		if manifestJSON != "" {
 			_ = os.WriteFile(filepath.Join(outDir, "station-manifest.json"), []byte(manifestJSON), 0644)

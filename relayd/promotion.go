@@ -602,6 +602,9 @@ func (s *Server) enqueueRollbackForLane(req RollbackRequest, actor string, sourc
 	if rollbackImage == "" {
 		return "", fmt.Errorf("no previous image to rollback")
 	}
+	if err := checkImageEngine(targetState.Engine, rollbackImage); err != nil {
+		return "", err
+	}
 	deployID := newID()
 	logPath := filepath.Join(s.logsDir, deployID+".log")
 	deploy := &Deploy{

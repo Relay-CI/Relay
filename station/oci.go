@@ -313,7 +313,14 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 		return "", nil, err
 	}
 	if err = os.Rename(rootfs, final); err != nil {
-		return "", nil, err
+		// ociPullMu only covers this process. Every image build is a process of
+		// its own, so another one may have published the same image meanwhile.
+		if !ociImageCached(image) {
+			return "", nil, err
+		}
+		if manifest, err = loadManifest(final); err != nil {
+			return "", nil, fmt.Errorf("invalid cached image metadata: %w", err)
+		}
 	}
 	rootfs = final
 	_ = atomicWriteFile(filepath.Join(filepath.Dir(final), "reference"), []byte(image), 0600)

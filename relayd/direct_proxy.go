@@ -154,11 +154,19 @@ func (s *Server) reloadDirectProxy(name, configPath, conf string) error {
 	return nil
 }
 
-// retireDirectSlot removes the old release once nginx has drained it. If
-// relayd restarts first, the next deploy removes the container before reusing
-// its slot name.
+// retireDirectSlot removes the old release once nginx has drained it.
+// resumeLaneDrains repeats this if relayd restarts first.
 func (s *Server) retireDirectSlot(req DeployRequest, slot string, drain time.Duration) {
-	retire := func() {
+	var retire func()
+	retire = func() {
+		// A running deploy may be starting its candidate in this slot. It
+		// either takes over or is removed, and the next check sees which.
+		release, ok := s.claimLane(req.App, req.Env, req.Branch)
+		if !ok {
+			time.AfterFunc(5*time.Second, retire)
+			return
+		}
+		defer release()
 		lock := s.edgeProxyLock(req.App, req.Env, req.Branch)
 		lock.Lock()
 		defer lock.Unlock()

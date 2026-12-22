@@ -13,7 +13,7 @@ interface AuthShellProps {
 
 function AuthShell({ children, signal, signalVariant = "teal" }: AuthShellProps) {
   return (
-    <div className="min-h-screen bg-black flex items-center justify-center p-4 relative overflow-hidden">
+    <div className="relay-surface min-h-screen bg-background flex items-center justify-center p-4 relative overflow-hidden">
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -23,7 +23,7 @@ function AuthShell({ children, signal, signalVariant = "teal" }: AuthShellProps)
       />
       <div
         className="absolute inset-0 pointer-events-none"
-        style={{ background: "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.8) 100%)" }}
+        style={{ background: "radial-gradient(ellipse at center, transparent 40%, var(--background) 100%)" }}
       />
 
       <div className="relative z-10 w-full max-w-sm">
@@ -157,7 +157,7 @@ export function LoginPage({ legacyMode = false, showSetupOption = false, onShowS
             <button
               type="submit"
               disabled={pending || (legacyMode ? !token : !username || !password)}
-              className="w-full bg-white text-black font-semibold text-sm py-2.5 rounded-lg hover:bg-white/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+              className="w-full bg-primary text-primary-foreground font-semibold text-sm py-2.5 rounded-lg hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             >
               {pending ? "Signing in..." : cliMode && !legacyMode ? "Sign in and Return to CLI" : "Sign in"}
             </button>
@@ -270,7 +270,7 @@ export function SetupPage({ onShowLogin, onSuccess }: SetupPageProps) {
             <button
               type="submit"
               disabled={!username || password.length < 8 || mismatch || pending}
-              className="w-full bg-white text-black font-semibold text-sm py-2.5 rounded-lg hover:bg-white/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+              className="w-full bg-primary text-primary-foreground font-semibold text-sm py-2.5 rounded-lg hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             >
               {pending ? "Creating account..." : "Create account"}
             </button>

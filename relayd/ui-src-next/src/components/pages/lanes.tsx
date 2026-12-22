@@ -129,9 +129,9 @@ function CreateLaneModal({ app, onClose, onCreated }: CreateLaneModalProps) {
                 onChange={(e) => setEnv(e.target.value)}
               >
                 {ENV_PRESETS.map((e) => (
-                  <option key={e} value={e} style={{ backgroundColor: "#18181b" }}>{e}</option>
+                  <option key={e} value={e}>{e}</option>
                 ))}
-                <option value="__custom__" style={{ backgroundColor: "#18181b" }}>custom…</option>
+                <option value="__custom__">custom…</option>
               </select>
             </div>
             <div>
@@ -164,7 +164,7 @@ function CreateLaneModal({ app, onClose, onCreated }: CreateLaneModalProps) {
                 onChange={(e) => setEngine(e.target.value)}
               >
                 {ENGINE_OPTIONS.map((e) => (
-                  <option key={e} value={e} style={{ backgroundColor: "#18181b" }}>{engineLabel(e)}</option>
+                  <option key={e} value={e}>{engineLabel(e)}</option>
                 ))}
               </select>
             </div>
@@ -176,7 +176,7 @@ function CreateLaneModal({ app, onClose, onCreated }: CreateLaneModalProps) {
                 onChange={(e) => setMode(e.target.value)}
               >
                 {MODE_OPTIONS.map((m) => (
-                  <option key={m.value} value={m.value} style={{ backgroundColor: "#18181b" }}>{m.label}</option>
+                  <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
               </select>
             </div>
@@ -194,7 +194,7 @@ function CreateLaneModal({ app, onClose, onCreated }: CreateLaneModalProps) {
             type="button"
             onClick={handleCreate}
             disabled={busy || !resolvedEnv || !branch}
-            className="text-sm bg-relay-accent/90 hover:bg-relay-accent text-white font-semibold px-4 py-1.5 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="text-sm bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-4 py-1.5 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {busy ? "Creating…" : "Create lane"}
           </button>
@@ -244,7 +244,7 @@ function DeleteLaneDialog({ target, onClose, onDeleted }: DeleteLaneDialogProps)
             type="button"
             onClick={handleDelete}
             disabled={busy}
-            className="text-sm bg-red-600 hover:bg-red-500 text-white font-semibold px-4 py-1.5 rounded transition-colors disabled:opacity-50"
+            className="text-sm bg-red-600 hover:bg-red-700 text-[#fff] font-semibold px-4 py-1.5 rounded transition-colors disabled:opacity-50"
           >
             {busy ? "Deleting…" : "Delete lane"}
           </button>
@@ -322,7 +322,7 @@ export function LanesPage({
           <button
             type="button"
             onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 text-sm bg-relay-accent/90 hover:bg-relay-accent text-white font-semibold px-3 py-1.5 rounded transition-colors"
+            className="flex items-center gap-1.5 text-sm bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-3 py-1.5 rounded transition-colors"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             New lane
@@ -374,9 +374,9 @@ export function LanesPage({
                       <span
                         className={cn(
                           "w-1.5 h-1.5 rounded-full shrink-0",
-                          isStopped ? "bg-white/20" :
+                          isStopped ? "bg-relay-muted" :
                           ctx.latestDeploy?.status === "success" ? "bg-emerald-500" :
-                          ctx.latestDeploy?.status !== undefined ? "bg-amber-400 animate-pulse" : "bg-white/20",
+                          ctx.latestDeploy?.status !== undefined ? "bg-amber-400 animate-pulse" : "bg-relay-muted",
                         )}
                       />
                       <span className="text-sm font-semibold text-white">{laneLabel(ctx.env)}</span>
@@ -500,7 +500,7 @@ export function LanesPage({
                       <button
                         type="button"
                         onClick={() => setDeleteTarget({ app: ctx.app, env: ctx.env, branch: ctx.branch })}
-                        className="text-[11px] text-red-400/70 hover:text-red-400 border border-red-500/10 px-2 py-1 rounded hover:bg-red-500/10 transition-colors"
+                        className="text-[11px] text-red-400 hover:text-red-400 border border-red-500/10 px-2 py-1 rounded hover:bg-red-500/10 transition-colors"
                       >
                         Delete
                       </button>

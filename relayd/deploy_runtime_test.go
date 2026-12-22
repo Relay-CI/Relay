@@ -929,8 +929,18 @@ func (m *mockRuntime) LogStream(context.Context, string, int, string) (io.ReadCl
 
 func newPreviewPortTestServer(t *testing.T) *Server {
 	t.Helper()
-	dataDir := t.TempDir()
-	db, err := sql.Open("sqlite", filepath.Join(dataDir, "relayd-test.db"))
+	// Deleting a lane refreshes the global proxy in the background, which can
+	// still write here when the test ends. t.TempDir would fail the test then.
+	dataDir, err := os.MkdirTemp("", "relayd-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for i := 0; i < 50 && os.RemoveAll(dataDir) != nil; i++ {
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, "relayd-test.db")+"?_pragma=busy_timeout(10000)")
 	if err != nil {
 		t.Fatalf("open sqlite db: %v", err)
 	}
@@ -941,10 +951,11 @@ func newPreviewPortTestServer(t *testing.T) *Server {
 		t.Fatalf("init db: %v", err)
 	}
 	return &Server{
-		dataDir:      dataDir,
-		caddyLogsDir: filepath.Join(dataDir, "caddy-logs"),
-		db:           db,
-		runtime:      &mockRuntime{running: map[string]bool{}, exists: map[string]bool{}, published: map[string]int{}},
+		dataDir:       dataDir,
+		caddyLogsDir:  filepath.Join(dataDir, "caddy-logs"),
+		workspacesDir: filepath.Join(dataDir, "workspaces"),
+		db:            db,
+		runtime:       &mockRuntime{running: map[string]bool{}, exists: map[string]bool{}, published: map[string]int{}},
 	}
 }
 

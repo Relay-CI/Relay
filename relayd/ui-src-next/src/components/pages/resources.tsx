@@ -93,7 +93,7 @@ function ResourceCard({
         <div className="flex items-center gap-1.5">
           <span className={cn(
             "w-2 h-2 rounded-full",
-            env.stopped ? "bg-white/20" : "bg-relay-success"
+            env.stopped ? "bg-relay-muted" : "bg-relay-success"
           )} />
           <span className="text-xs text-white/40">{env.stopped ? "stopped" : "running"}</span>
         </div>
@@ -217,7 +217,7 @@ function ResourceCard({
         className={cn(
           "text-sm px-4 py-2 rounded font-semibold transition-colors",
           isDirty
-            ? "bg-white text-black hover:bg-white/90"
+            ? "bg-primary text-primary-foreground hover:bg-primary/90"
             : "bg-white/[0.06] text-white/30 cursor-not-allowed"
         )}
       >
@@ -280,7 +280,7 @@ function ReplicaControl({ env, onUpdated }: { env: EnvInfo; onUpdated: () => voi
               disabled={busy || replicas === saved}
               className={cn(
                 "text-xs px-3 py-1.5 rounded font-semibold transition-colors",
-                replicas !== saved ? "bg-white text-black hover:bg-white/90" : "bg-white/[0.06] text-white/30 cursor-not-allowed",
+                replicas !== saved ? "bg-primary text-primary-foreground hover:bg-primary/90" : "bg-white/[0.06] text-white/30 cursor-not-allowed",
               )}
             >
               {busy ? "Applying…" : "Apply"}

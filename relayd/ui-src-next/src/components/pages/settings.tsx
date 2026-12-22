@@ -979,7 +979,7 @@ export function SettingsPage({
                   type="button"
                   onClick={handleAbortRollout}
                   disabled={rolloutBusy === "abort-rollout" || !canWrite}
-                  className="ghost-btn border-red-500/40 text-red-300 hover:bg-red-500/10"
+                  className="ghost-btn border-red-500/40 !text-red-300 hover:bg-red-500/10"
                   title="Flip traffic back to the previous slot right now, without waiting for the automated health check"
                 >
                   {rolloutBusy === "abort-rollout" ? "Aborting..." : "Abort Rollout Now"}
@@ -990,7 +990,7 @@ export function SettingsPage({
                 type="button"
                 onClick={handleRollbackLane}
                 disabled={rolloutBusy === "rollback" || !canWrite}
-                className="ghost-btn border-red-500/40 text-red-300 hover:bg-red-500/10"
+                className="ghost-btn border-red-500/40 !text-red-300 hover:bg-red-500/10"
               >
                 {rolloutBusy === "rollback" ? "Queueing..." : "Rollback Lane"}
               </button>
@@ -1059,7 +1059,7 @@ export function SettingsPage({
                 </div>
               </div>
               {signedLink && (
-                <div className="rounded border border-white/[0.06] bg-black/20 p-3 space-y-2">
+                <div className="rounded border border-white/[0.06] bg-white/[0.02] p-3 space-y-2">
                   <div className="text-xs text-white/35">
                     Expires{" "}
                     {formatDateTime(
@@ -1124,7 +1124,7 @@ export function SettingsPage({
               type="button"
               onClick={handleDeleteLane}
               disabled={busy || !canWrite}
-              className="ghost-btn border-red-500/40 text-red-300 hover:bg-red-500/10"
+              className="ghost-btn border-red-500/40 !text-red-300 hover:bg-red-500/10"
             >
               Delete Lane
             </button>
@@ -1206,7 +1206,7 @@ export function SettingsPage({
                   type="button"
                   onClick={handleAbortRollout}
                   disabled={rolloutBusy === "abort-rollout" || !canWrite}
-                  className="ghost-btn border-red-500/40 text-red-300 hover:bg-red-500/10"
+                  className="ghost-btn border-red-500/40 !text-red-300 hover:bg-red-500/10"
                   title="Flip traffic back to the previous slot right now, without waiting for the automated health check"
                 >
                   {rolloutBusy === "abort-rollout" ? "Aborting..." : "Abort Rollout Now"}
@@ -1216,7 +1216,7 @@ export function SettingsPage({
                 type="button"
                 onClick={handleRollbackLane}
                 disabled={rolloutBusy === "rollback" || !canWrite}
-                className="ghost-btn border-red-500/40 text-red-300 hover:bg-red-500/10"
+                className="ghost-btn border-red-500/40 !text-red-300 hover:bg-red-500/10"
               >
                 {rolloutBusy === "rollback" ? "Queueing..." : "Rollback This Lane"}
               </button>
@@ -1772,7 +1772,7 @@ export function SettingsPage({
                     type="button"
                     onClick={() => handleDeleteCompanion(selectedCompanionName)}
                     disabled={companionBusy}
-                    className="ghost-btn text-red-400/70 hover:text-red-400"
+                    className="ghost-btn !text-red-400"
                   >
                     Delete
                   </button>
@@ -1896,7 +1896,7 @@ export function SettingsPage({
               className={cn(
                 "text-sm px-4 py-2 rounded font-semibold border transition-colors",
                 deleteText === project.name
-                  ? "bg-red-500 border-red-500 text-white hover:bg-red-600"
+                  ? "bg-red-600 border-red-600 text-[#fff] hover:bg-red-700"
                   : "bg-white/[0.04] border-white/[0.08] text-white/30 cursor-not-allowed",
               )}
             >

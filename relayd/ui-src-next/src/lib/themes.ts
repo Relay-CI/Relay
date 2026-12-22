@@ -279,7 +279,7 @@ body { background-color: var(--relay-bg); color: var(--relay-text); }
 .ghost-btn { color: rgba(0,0,0,0.55); border-color: rgba(0,0,0,0.14); }
 .ghost-btn:hover { color: #000; background: rgba(0,0,0,0.05); border-color: rgba(0,0,0,0.22); }
 .seg-control { background: rgba(0,0,0,0.06); border-color: rgba(0,0,0,0.10); }
-.seg-btn { color: rgba(0,0,0,0.38); }
+.seg-btn { color: rgba(0,0,0,0.62); }
 .seg-btn:hover { color: rgba(0,0,0,0.70); }
 .seg-btn--active { background: #111; color: #fff; }`,
   },

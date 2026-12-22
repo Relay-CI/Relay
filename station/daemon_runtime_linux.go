@@ -241,6 +241,17 @@ func removeBlankRecords() {
 	}
 }
 
+// republish listens again on a container's published port, which the previous
+// daemon process held.
+func republish(rec *ContainerRecord) {
+	if rec.PublishedPort <= 0 || rec.IP == "" {
+		return
+	}
+	if _, err := publisher.acquire(net.JoinHostPort(rec.IP, strconv.Itoa(rec.Port)), rec.PublishedPort); err != nil {
+		daemonLog("re-publish %s on %d: %v", rec.ID, rec.PublishedPort, err)
+	}
+}
+
 // reconcileOnStart re-adopts live containers and cleans up after dead ones.
 func reconcileOnStart() {
 	removeBlankRecords()
@@ -257,11 +268,7 @@ func reconcileOnStart() {
 				continue
 			}
 			adopt(rec, pfd, pidfdWaiter(pfd))
-			if rec.PublishedPort > 0 && rec.IP != "" {
-				if _, err := publisher.acquire(net.JoinHostPort(rec.IP, strconv.Itoa(rec.Port)), rec.PublishedPort); err != nil {
-					daemonLog("re-publish %s on %d: %v", rec.ID, rec.PublishedPort, err)
-				}
-			}
+			republish(rec)
 			daemonLog("re-adopted container %s (%s) pid %d", rec.ID, rec.App, rec.PID)
 			continue
 		}
@@ -287,6 +294,7 @@ func reconcileOnStart() {
 			_ = saveRecord(rec)
 			cmd := res.Cmd
 			adopt(rec, res.PidFD, func() (int, error) { return waitCmd(cmd) })
+			republish(rec)
 			continue
 		}
 		code := -1

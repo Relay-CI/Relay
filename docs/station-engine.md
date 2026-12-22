@@ -29,6 +29,27 @@ relayd ──(Unix socket 0600, or TCP + bearer token from Windows)──► sta
 - **Proxy recovery.** The daemon restarts a proxy that dies, and starts proxies again after a host restart, on the stored route. Proxies started by an older Station release cannot confirm switches. relayd replaces them on the next deploy, which interrupts new connections briefly.
 - **Interrupted launches.** The daemon records each launch before creating anything. If it is killed before answering, the next daemon removes the container, cgroup, address and files of that launch.
 
+## Where data is stored
+
+Station keeps persistent data (volumes, databases, images, snapshots, routes and container records) apart from temporary runtime files.
+
+| | Persistent data (`STATION_STATE_DIR`) | Runtime files (`STATION_RUN_DIR`) |
+|---|---|---|
+| Linux, as root | `/var/lib/relay/station` | `/run/station` |
+| Linux, as a user | `$XDG_STATE_HOME/relay/station`, or `~/.local/state/relay/station` | |
+| Windows | `%LOCALAPPDATA%\Relay\Station`; the WSL daemon uses the Linux path | |
+| macOS | `~/Library/Application Support/Relay/Station` | |
+
+Releases before this one stored everything in `$TMPDIR/relay-native`, usually under `/tmp`, which some systems clear on reboot. At start, the daemon moves that data to the new location if nothing is running from it. If containers are running, it keeps using the old directory and reports a warning in its log, in `/health` and in the dashboard. Station never starts with empty storage while old data exists.
+
+```bash
+station storage status            # paths, layout and pending migration
+station storage migrate --stop    # stop Station's workloads and daemon, then migrate
+station storage cleanup --yes     # delete the original, once you are satisfied
+```
+
+The migration copies every file with a checksum, reads the copy back to verify it, and only then activates the new directory. The original is not changed. If it is interrupted, run it again and it resumes. Start the daemon, or relayd on Windows, afterwards.
+
 ## Security model
 
 Measured inside a container: the security probe and the `TestIntegration*` suite in `station/integration_linux_test.go`, 17 tests, all passing as root on WSL2.
@@ -200,7 +221,7 @@ Station may become the default engine only when all of these hold. None of the m
 2. The native-Linux package (`station/bench/run-native-linux.sh`) has been run on at least one bare-metal host and one cloud VM, with the integration suite passing. **Not met**: not run yet; no native Linux was available.
 3. A 72-hour soak test with restarts, OOM kills and daemon upgrades has run without leaks of cgroups, mounts, bridges or IP reservations. **Not met**: untested.
 4. User namespaces are on by default, or a documented threat-model decision has been made against them. **Not met.**
-5. A migration path exists that is explicit and reversible, never automatic, and keeps the original Docker resources until the user removes them. **Not met**: no migration tooling yet.
+5. A migration path from Docker exists that is explicit and reversible, never automatic, and keeps the original Docker resources until the user removes them. **Not met**: switching works in both directions and each engine keeps its data, but nothing copies databases between them.
 
 ## Troubleshooting
 

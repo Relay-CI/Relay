@@ -241,7 +241,7 @@ export default function DashboardShell() {
 
   if (auth.loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relay-surface min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-relay-accent border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <div className="eyebrow">Relay</div>
@@ -256,7 +256,7 @@ export default function DashboardShell() {
   if (auth.authed && cliHandoff !== "idle") {
     const failed = cliHandoff === "failed";
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <div className="relay-surface min-h-screen bg-background flex items-center justify-center p-4">
         <div className="text-center max-w-sm">
           {failed ? (
             <>
@@ -532,10 +532,10 @@ function CreateProjectModal({ onClose, onCreated }: CreateProjectModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl">
-        <div className="flex items-center justify-between p-5 border-b border-slate-100">
-          <h2 className="text-base font-semibold text-slate-950">New project</h2>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-950 transition-colors">
+      <div className="bg-card border border-border rounded-2xl w-full max-w-md shadow-2xl">
+        <div className="flex items-center justify-between p-5 border-b border-border">
+          <h2 className="text-base font-semibold text-foreground">New project</h2>
+          <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
@@ -544,7 +544,7 @@ function CreateProjectModal({ onClose, onCreated }: CreateProjectModalProps) {
             <label className="eyebrow block mb-1.5">Project name</label>
             <input
               type="text"
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-950 placeholder:text-slate-400 outline-none focus:border-relay-accent/50"
+              className="w-full bg-input border border-border rounded-xl px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-relay-accent/50"
               placeholder="my-app"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -558,7 +558,7 @@ function CreateProjectModal({ onClose, onCreated }: CreateProjectModalProps) {
               <select
                 value={env}
                 onChange={(e) => setEnv(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-950 outline-none focus:border-relay-accent/50"
+                className="w-full bg-input border border-border rounded-xl px-3 py-2 text-sm text-foreground outline-none focus:border-relay-accent/50"
               >
                 <option value="prod">prod</option>
                 <option value="staging">staging</option>
@@ -570,7 +570,7 @@ function CreateProjectModal({ onClose, onCreated }: CreateProjectModalProps) {
               <label className="eyebrow block mb-1.5">Branch</label>
               <input
                 type="text"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-950 placeholder:text-slate-400 outline-none focus:border-relay-accent/50"
+                className="w-full bg-input border border-border rounded-xl px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-relay-accent/50"
                 placeholder="main"
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
@@ -583,7 +583,7 @@ function CreateProjectModal({ onClose, onCreated }: CreateProjectModalProps) {
               <select
                 value={engine}
                 onChange={(e) => setEngine(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-950 outline-none focus:border-relay-accent/50"
+                className="w-full bg-input border border-border rounded-xl px-3 py-2 text-sm text-foreground outline-none focus:border-relay-accent/50"
               >
                 <option value="docker">docker</option>
                 <option value="station">station</option>
@@ -594,7 +594,7 @@ function CreateProjectModal({ onClose, onCreated }: CreateProjectModalProps) {
               <select
                 value={mode}
                 onChange={(e) => setMode(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-950 outline-none focus:border-relay-accent/50"
+                className="w-full bg-input border border-border rounded-xl px-3 py-2 text-sm text-foreground outline-none focus:border-relay-accent/50"
               >
                 <option value="port">HTTP</option>
                 <option value="static">Static</option>
@@ -606,14 +606,14 @@ function CreateProjectModal({ onClose, onCreated }: CreateProjectModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-600 hover:text-slate-950 hover:bg-slate-50 transition-colors"
+              className="flex-1 px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="flex-1 px-4 py-2 rounded-xl bg-relay-accent text-white text-sm font-semibold hover:bg-relay-accent/80 disabled:opacity-50 transition-colors"
+              className="flex-1 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 disabled:opacity-50 transition-colors"
             >
               {saving ? "Creating…" : "Create"}
             </button>

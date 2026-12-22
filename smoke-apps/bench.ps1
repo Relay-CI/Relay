@@ -691,8 +691,8 @@ if (-not $wslDistro) {
         Record "Linux/WSL2: Restart on crash" $ll2Ok $ll2Ms $ll2Note $false 0 "N/A" $ll2Cmd "N/A"
 
         # ── LL-3 : Run from snapshot (unified Windows→WSL path) ──────────────
-        # Windows Station saves the snapshot in %TEMP%\relay-native\snapshots\
-        # then materialises it into a workdir (%TEMP%\relay-native\workdirs\<id>)
+        # Windows Station saves the snapshot in %LOCALAPPDATA%\Relay\Station\snapshots\
+        # then materialises it into a workdir (%LOCALAPPDATA%\Relay\Station\workdirs\<id>)
         # which is translated to /mnt/<drive>/... for the Linux Station.
         # buildWSLCmd omits --image so the Linux side never needs its own store.
         $pLL3       = NextPort

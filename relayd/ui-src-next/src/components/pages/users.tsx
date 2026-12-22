@@ -177,7 +177,7 @@ export function UsersPage({ currentUser }: UsersPageProps) {
                   type="button"
                   onClick={() => void handleSaveUser(user)}
                   disabled={draft.saving}
-                  className="text-sm bg-white text-black font-semibold px-4 py-2 rounded hover:bg-white/90 transition-colors disabled:opacity-40"
+                  className="text-sm bg-primary text-primary-foreground font-semibold px-4 py-2 rounded hover:bg-primary/90 transition-colors disabled:opacity-40"
                 >
                   {draft.saving ? "Saving..." : "Save access"}
                 </button>
@@ -234,7 +234,7 @@ export function UsersPage({ currentUser }: UsersPageProps) {
             />
           </Field>
 
-          <button type="submit" disabled={busy} className="text-sm bg-white text-black font-semibold px-4 py-2 rounded hover:bg-white/90 transition-colors disabled:opacity-40">
+          <button type="submit" disabled={busy} className="text-sm bg-primary text-primary-foreground font-semibold px-4 py-2 rounded hover:bg-primary/90 transition-colors disabled:opacity-40">
             {busy ? "Creating..." : "Create user"}
           </button>
         </form>

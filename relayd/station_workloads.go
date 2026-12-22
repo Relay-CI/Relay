@@ -18,7 +18,7 @@ func (s *Server) stationPool(rt ContainerRuntime, p stationProxyParams, slot str
 	}
 	targets := make([]string, len(names))
 	for i, name := range names {
-		targets[i] = stationSlotUpstream(rt, name, p.servicePort)
+		targets[i] = stationSlotUpstream(rt, name, s.slotPort(p.app, p.env, p.branch, slot, p.servicePort))
 	}
 	return targets
 }

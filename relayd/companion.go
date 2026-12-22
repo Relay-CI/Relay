@@ -525,7 +525,7 @@ func (s *Server) removeProjectServiceContainers(svc ProjectService) {
 			s.stationRuntime.Remove(relayDBPoolContainerName(svc.Container))
 		}
 	}
-	s.runtime.Remove(svc.Container)
+	removeServiceContainer(s.runtime, svc.Container)
 	if s.stationRuntime != nil {
 		s.stationRuntime.Remove(svc.Container)
 	}
@@ -567,7 +567,12 @@ func (s *Server) startProjectService(
 ) (envKey, envVal string, err error) {
 	svc = normalizeServiceConfig(svc)
 	if old, err := s.getProjectService(app, env, branch, svc.Name); err == nil && stationOwnsService(*old) {
-		return "", "", fmt.Errorf("Station service requires explicit migration before using Docker")
+		if s.stationRuntime != nil && s.stationRuntime.IsRunning(old.Container) {
+			return "", "", fmt.Errorf("Station still runs service %s for this lane; stop the lane before using Docker", svc.Name)
+		}
+		if old.Volume != "" {
+			log("warning: %s now uses Docker storage. Its Station data is NOT copied and stays in Station volume %s", svc.Name, old.Volume)
+		}
 	} else if err != nil && err != sql.ErrNoRows {
 		return "", "", err
 	}
@@ -637,7 +642,7 @@ func (s *Server) startProjectService(
 	}
 
 	// Remove stale stopped container.
-	s.runtime.Remove(containerName)
+	removeServiceContainer(s.runtime, containerName)
 	if s.stationRuntime != nil {
 		s.stationRuntime.Remove(containerName)
 	}

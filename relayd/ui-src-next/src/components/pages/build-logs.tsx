@@ -91,7 +91,7 @@ function StatusDot({ status }: { status: string }) {
   const isActive = ACTIVE_STATUSES.has(status as Parameters<typeof ACTIVE_STATUSES.has>[0]);
   const cl = deployStatusClass(status);
   return (
-    <span className={cn("w-2 h-2 rounded-full shrink-0", isActive ? "bg-amber-400 animate-pulse" : cl.includes("ok") ? "bg-emerald-500" : cl.includes("error") ? "bg-red-500" : "bg-white/20")} />
+    <span className={cn("w-2 h-2 rounded-full shrink-0", isActive ? "bg-amber-400 animate-pulse" : cl.includes("ok") ? "bg-emerald-500" : cl.includes("error") ? "bg-red-500" : "bg-relay-muted")} />
   );
 }
 

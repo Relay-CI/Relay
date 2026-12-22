@@ -406,7 +406,10 @@ func setupContainerNetwork(rec *ContainerRecord, pid int) (string, error) {
 	if rec.Network == "" || rec.Network == "bridge" || rec.Network == "default" {
 		expectedBridge = bridgeName
 	}
-	if ni.Subnet == nil || ni.GW == nil || ni.Bridge != expectedBridge {
+	// Bridge names derive from the state directory. A record that moved with a
+	// storage migration still has the name from its old location.
+	ni.Bridge, rec.Bridge = expectedBridge, expectedBridge
+	if ni.Subnet == nil || ni.GW == nil {
 		return "", fmt.Errorf("invalid network record for %s", rec.ID)
 	}
 	ip := net.ParseIP(rec.IP).To4()
@@ -447,10 +450,39 @@ func setupContainerNetwork(rec *ContainerRecord, pid int) (string, error) {
 					return fmt.Errorf("address %s now belongs to %q", rec.IP, other)
 				}
 			}
+			if err := restoreNetworkDef(s, rec, ip); err != nil {
+				return err
+			}
 			s.Containers[key] = &netRecord{IP: rec.IP, Owner: rec.ID, VethHost: host, VethPeer: "eth0", Network: rec.Network}
 		}
 		return nil
 	})
+}
+
+// restoreNetworkDef recreates the definition of a container's named network
+// after the run directory was lost. A reservation without its definition makes
+// the whole state file invalid, and every later launch would fail.
+func restoreNetworkDef(s *networkState, rec *ContainerRecord, ip net.IP) error {
+	if rec.Network == "" || rec.Network == "default" || rec.Network == "bridge" {
+		return nil
+	}
+	index := (int(ip[1])-89)*256 + int(ip[2])
+	if ip[0] != 10 || index < 0 || index >= maxNamedNets {
+		return fmt.Errorf("address %s is outside the named network range", rec.IP)
+	}
+	if d := s.Networks[rec.Network]; d != nil {
+		if d.Index != index {
+			return fmt.Errorf("network %q now uses another subnet than %s", rec.Network, rec.IP)
+		}
+		return nil
+	}
+	for name, d := range s.Networks {
+		if d.Index == index {
+			return fmt.Errorf("subnet of %s now belongs to network %q", rec.IP, name)
+		}
+	}
+	s.Networks[rec.Network] = &netDef{Index: index, Bridge: bridgeForNetwork(rec.Network), Subnet: fmt.Sprintf("10.%d.%d.0/24", 89+index/256, index%256)}
+	return nil
 }
 
 // waitPortForwarding returns once the bridge forwards frames to the container.

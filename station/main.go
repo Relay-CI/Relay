@@ -93,15 +93,9 @@ type ContainerRecord struct {
 
 // ─── state storage ────────────────────────────────────────────────────────────
 
-// stateBaseDir holds container, network and proxy state. STATION_STATE_DIR
-// overrides it; production installs set /var/lib/station so state survives
-// reboots (Ubuntu clears /tmp at boot).
-func stateBaseDir() string {
-	if d := strings.TrimSpace(os.Getenv("STATION_STATE_DIR")); d != "" {
-		return d
-	}
-	return filepath.Join(os.TempDir(), "relay-native")
-}
+// stateBaseDir holds volumes, snapshots, images and records. STATION_STATE_DIR
+// overrides it; storage.go describes the default.
+func stateBaseDir() string { return resolveStateDir() }
 
 func containerDir(id string) string {
 	return filepath.Join(stateBaseDir(), "containers", id)
@@ -498,6 +492,9 @@ func main() {
 			}
 		}
 		cmdDaemon(portFile)
+
+	case "storage":
+		cmdStorage(os.Args[2:])
 
 	case "wsl-ensure":
 		// Ensure the Linux station binary is installed in the default WSL2 distro.

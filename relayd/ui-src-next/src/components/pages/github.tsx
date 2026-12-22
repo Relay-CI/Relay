@@ -306,7 +306,7 @@ export function GitHubPage({ project, currentUser, onUpdated }: GitHubPageProps)
       {connection && !connection.secret_key_configured && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.07] p-5">
           <div className="text-sm font-semibold text-amber-200">Encryption key required</div>
-          <p className="text-xs text-amber-100/55 mt-1">Set <code className="font-mono">RELAY_SECRET_KEY</code> in Server Settings -&gt; Security before registering the GitHub App.</p>
+          <p className="text-xs text-amber-200 mt-1">Set <code className="font-mono">RELAY_SECRET_KEY</code> in Server Settings -&gt; Security before registering the GitHub App.</p>
         </div>
       )}
 
@@ -321,7 +321,7 @@ export function GitHubPage({ project, currentUser, onUpdated }: GitHubPageProps)
             {!isOwner && <p className="text-xs text-white/30 mt-3">Only a Relay owner can connect repository credentials.</p>}
             {!githubApp?.registered && <details className="mt-5 border-t border-white/[0.06] pt-4"><summary className="cursor-pointer text-xs text-white/35 hover:text-white/60">Legacy personal-token connection</summary><div className="mt-3 flex flex-col sm:flex-row gap-2"><input type="password" autoComplete="new-password" value={token} onChange={(event) => setToken(event.target.value)} disabled={!isOwner || busy === "connect" || !connection?.secret_key_configured} placeholder="github_pat_…" className="text-input flex-1 font-mono" /><button type="button" onClick={handleConnect} disabled={!isOwner || !token.trim() || busy === "connect" || !connection?.secret_key_configured} className="ghost-btn px-5">{busy === "connect" ? "Connecting…" : "Use token"}</button></div></details>}
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-black/30 p-5 font-mono text-xs">
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-5 font-mono text-xs">
             <div className="text-white/30 uppercase tracking-widest mb-3">App permissions</div>
             <div className="space-y-2 text-white/60">
               <div className="flex justify-between"><span>Contents</span><span className="text-relay-accent">read</span></div>
