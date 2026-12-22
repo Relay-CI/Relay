@@ -1,0 +1,81 @@
+name: Native Linux validation
+
+# Runs relayd, Docker and Station on a throwaway VM. It is not a release gate:
+# read the annotations and the uploaded results.
+on:
+  workflow_dispatch:
+    inputs:
+      soak_hours:
+        description: 'Soak test length in hours (at most 5)'
+        default: '0.25'
+  push:
+    branches: [main]
+    paths:
+      - 'tests/native/**'
+      - '.github/workflows/native-linux.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Docker and Station on native Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25'
+          cache-dependency-path: |
+            relayd/go.sum
+            station/go.sum
+
+      - name: Build
+        run: |
+          bash tests/native/build.sh
+          stat -fc %T /sys/fs/cgroup
+          docker info --format '{{.ServerVersion}} {{.Driver}} cgroup {{.CgroupVersion}}'
+
+      - name: Engine benchmark
+        id: bench
+        continue-on-error: true
+        run: |
+          mkdir -p out
+          for n in 10 50 100; do
+            mode=density; [ $n = 10 ] && mode=all
+            sudo env PATH="$PATH" ENGINES=station,docker MODE=$mode ITERATIONS=100 DENSITY=$n bash station/bench/run-native-linux.sh "$PWD/out/bench-$n"
+          done
+
+      - name: Functional checks
+        id: check
+        continue-on-error: true
+        run: sudo python3 tests/native/validate.py check "$PWD/out/check" --disposable
+
+      - name: Short soak
+        id: soak
+        continue-on-error: true
+        env:
+          HOURS: ${{ inputs.soak_hours || '0.25' }}
+        run: sudo python3 tests/native/validate.py soak "$PWD/out/soak" --disposable --hours "$HOURS"
+
+      - name: Summarize
+        if: always()
+        run: sudo python3 tests/native/summarize.py out | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect results
+        if: always()
+        run: |
+          sudo rm -rf out/*/station out/*/data out/*/repos
+          sudo chown -R "$USER" out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-linux-results
+          path: out
+
+      - name: Result
+        if: steps.bench.outcome == 'failure' || steps.check.outcome == 'failure' || steps.soak.outcome == 'failure'
+        run: exit 1

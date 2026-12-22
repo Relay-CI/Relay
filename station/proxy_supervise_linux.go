@@ -16,7 +16,7 @@ func launchProxy(rec *SlotRecord) error {
 	if err != nil {
 		return fmt.Errorf("resolve executable: %w", err)
 	}
-	rec.PID, rec.Journal = 0, ""
+	rec.PID, rec.Journal, rec.Protocol = 0, "", proxyProtocol
 	if err := saveSlotRecord(rec); err != nil {
 		return fmt.Errorf("save proxy config: %w", err)
 	}

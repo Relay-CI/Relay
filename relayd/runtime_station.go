@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1567,6 +1568,7 @@ type stationProxyParams struct {
 	authURL                 string
 	sessionURL              string
 	sessionToken            string
+	policy                  edgePolicy
 	recreate                bool
 }
 
@@ -1577,7 +1579,7 @@ func (s *Server) ensurestationEdgeProxyViaAgent(log func(string, ...any), vrt Co
 	}
 	if p.mode == "tcp" {
 		p.transport = "tcp"
-		p.authURL = ""
+		p.authURL, p.policy = "", edgePolicy{}
 	}
 	p.activePool = s.stationPool(vrt, p, p.activeSlot)
 	p.standbyPool = s.stationPool(vrt, p, p.standbySlot)
@@ -1629,6 +1631,9 @@ func agentProxyStart(agent *stationAgent, vrt ContainerRuntime, proxyName, activ
 		AuthURL:        strings.TrimSpace(p.authURL),
 		SessionURL:     p.sessionURL,
 		SessionToken:   p.sessionToken,
+		AccessPolicy:   p.policy.Access,
+		IPAllowlist:    p.policy.Allowlist,
+		TrustForwarded: p.policy.TrustForwarded,
 	}
 	if p.standbySlot != "" {
 		req.StandbyUpstream = p.standbyUpstream
@@ -1651,6 +1656,9 @@ func agentProxySwap(agent *stationAgent, vrt ContainerRuntime, proxyName, active
 		AuthURL:        strings.TrimSpace(p.authURL),
 		SessionURL:     p.sessionURL,
 		SessionToken:   p.sessionToken,
+		AccessPolicy:   p.policy.Access,
+		IPAllowlist:    p.policy.Allowlist,
+		TrustForwarded: p.policy.TrustForwarded,
 	}
 	if p.standbySlot != "" {
 		req.StandbyUpstream = p.standbyUpstream
@@ -1675,7 +1683,9 @@ func (s *Server) ensurestationEdgeProxy(log func(string, ...any), app string, en
 		if err != nil {
 			return err
 		}
-		sessionURL = edgeSessionProxyURL(listenAddrPort(s.httpAddr), "127.0.0.1", app, env, branch)
+		// Unlike nginx, the Station proxy adds no lane headers.
+		sessionURL = edgeSessionProxyURL(listenAddrPort(s.httpAddr), "127.0.0.1", app, env, branch) + "?" +
+			url.Values{"app": {app}, "env": {string(env)}, "branch": {branch}}.Encode()
 	}
 	activeSlot = normalizeActiveSlot(activeSlot)
 	standbySlot = normalizeActiveSlot(standbySlot)
@@ -1697,6 +1707,7 @@ func (s *Server) ensurestationEdgeProxy(log func(string, ...any), app string, en
 		mode: mode, trafficMode: trafficMode, publicHost: publicHost,
 		authURL:    edgeAuthProxyURL(listenAddrPort(s.httpAddr), app, env, branch, "127.0.0.1"),
 		sessionURL: sessionURL, sessionToken: sessionToken,
+		policy:   s.laneEdgePolicy(app, env, branch, mode),
 		recreate: recreate,
 	})
 }

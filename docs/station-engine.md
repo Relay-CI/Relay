@@ -27,6 +27,7 @@ relayd ──(Unix socket 0600, or TCP + bearer token from Windows)──► sta
 - **Traffic switching.** There is one proxy process per app. Its routes live in a journal with two slots. Each switch overwrites only the older slot, so an interrupted write leaves the previous route intact, and a checksum rejects torn records. The daemon sends the new route to the proxy, flushes it to disk while the proxy decodes it, then commits. The proxy publishes it with a single atomic pointer store and confirms the exact generation. Requests already in flight finish on the old upstream.
 - **Failed switches.** If the proxy does not confirm, the daemon stores and activates the previous route again and returns an error, so relayd can discard the candidate. If the disk flush fails, the route does not change.
 - **Proxy recovery.** The daemon restarts a proxy that dies, and starts proxies again after a host restart, on the stored route. Proxies started by an older Station release cannot confirm switches. relayd replaces them on the next deploy, which interrupts new connections briefly.
+- **Access rules.** The proxy decides public and IP-allowlist lanes itself, so they serve while relayd is down. For Relay login and signed links it asks relayd about every request and answers 503 when it gets no clear answer. See [When relayd is down](scaling-and-operations.md#when-relayd-is-down).
 - **Interrupted launches.** The daemon records each launch before creating anything. If it is killed before answering, the next daemon removes the container, cgroup, address and files of that launch.
 
 ## Where data is stored
@@ -208,8 +209,8 @@ Limits that come from the environment, not from Station:
 | Canary traffic split | yes | no | relayd refuses the deploy |
 | PostgreSQL, MySQL, MongoDB, Redis companions | yes | yes | private only; integration test covers authentication, data and restart |
 | RelayDB | yes | no | use Docker |
-| Dockerfile builds without Docker | n/a | existing builder, performance untested | |
-| Registry pulls | yes | existing `station image pull`, untested here | |
+| Dockerfile builds without Docker | n/a | yes, performance not compared | tested through relayd, including cancellation |
+| Registry pulls | yes | public images only | tested through relayd, including two first pulls at once; Station has no registry login |
 | Checkpoint/restore | no | no | untested |
 | Rootless | yes | partial, untested | |
 
@@ -236,4 +237,5 @@ Station may become the default engine only when all of these hold. None of the m
 
 - **WSL2 / in-VM**: build the Linux binaries (`GOOS=linux CGO_ENABLED=0 go build` in `station`, `station/cmd/stationbench`, `smoke-apps/bench-app`), start a daemon with a private `STATION_STATE_DIR`, `STATION_RUN_DIR` and `STATION_SOCKET`, and run `stationbench -compare station -net bridge -memory 512m -cpus 1 -pids 4096 -expect version=v1`. For Docker, build `FROM scratch` images of the app and the driver, then run the driver with `docker run --rm --network host --pid host --cap-add SYS_PTRACE -v /var/run/docker.sock:/var/run/docker.sock … -compare docker-api`.
 - **Native Linux**: `sudo station/bench/run-native-linux.sh` builds everything, runs the integration suite (`ALPINE_TARBALL=…`) and every scenario against Station and, when installed, Docker, Podman and crun, then removes what it created. Results come out as JSON, CSV, `host.txt`, `summary.md` and SVG charts.
+- **Deployments, crashes and access rules through relayd**: [`tests/native`](../tests/native/README.md), which also has the 72-hour soak test.
 - **Summary and charts**: `python station/bench/report.py <results-dir>`.

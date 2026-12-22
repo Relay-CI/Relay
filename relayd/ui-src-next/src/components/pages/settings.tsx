@@ -7,6 +7,7 @@ import {
   envToText,
   formatDateTime,
   textToEnv,
+  engineLabel,
   normalizeEngineValue,
   prettyCompanionType,
   defaultCompanionDraft,
@@ -72,7 +73,7 @@ const ENGINE_OPTIONS = [
     value: "station",
     title: "Station",
     summary:
-      "Preview engine for Linux and WSL. Check workload compatibility before switching.",
+      "Experimental engine for Linux and WSL. Keeps its own databases and volumes, separate from Docker.",
   },
 ];
 
@@ -297,8 +298,21 @@ export function SettingsPage({
     };
   }
 
+  function confirmEngineSwitch() {
+    if (!selectedEnv) return false;
+    const from = normalizeEngineValue(selectedEnv.engine ?? "docker");
+    const to = normalizeEngineValue(config.engine ?? "docker");
+    if (from === to) return true;
+    return window.confirm(
+      `Switch ${selectedEnv.app}/${selectedEnv.env}/${selectedEnv.branch} from ${engineLabel(from)} to ${engineLabel(to)}?\n\n` +
+        `This does not move any data. Docker and Station keep separate databases and volumes. ` +
+        `On ${engineLabel(to)} the lane uses what ${engineLabel(to)} already has for it, or starts with empty databases. ` +
+        `Its ${engineLabel(from)} data stays in ${engineLabel(from)}. To take data along, export it before switching and import it afterwards.`,
+    );
+  }
+
   async function handleSave() {
-    if (!selectedEnv || !canWrite) return;
+    if (!selectedEnv || !canWrite || !confirmEngineSwitch()) return;
     setBusy(true);
     try {
       const payload = toApiPayload(config);
@@ -319,7 +333,7 @@ export function SettingsPage({
   }
 
   async function handleSaveRestart() {
-    if (!selectedEnv || !canWrite) return;
+    if (!selectedEnv || !canWrite || !confirmEngineSwitch()) return;
     setBusy(true);
     try {
       const payload = toApiPayload(config);
@@ -716,6 +730,8 @@ export function SettingsPage({
   }
 
   const draftEngine = normalizeEngineValue(config.engine ?? "docker");
+  const savedEngine = normalizeEngineValue(selectedEnv.engine ?? "docker");
+  const engineChanged = draftEngine !== savedEngine;
   const isOwner = currentUser?.role === "owner";
   const canWrite = ["owner", "admin", "deployer"].includes(
     selectedEnv.access_role ?? currentUser?.role ?? "",
@@ -833,12 +849,20 @@ export function SettingsPage({
               ))}
             </SegmentCard>
           </div>
+          {engineChanged && (
+            <aside aria-label="Engine switch" className="rounded-lg border border-amber-300/25 bg-amber-300/5 p-3 space-y-1 text-xs leading-relaxed text-white/80">
+              <h3 className="font-medium text-amber-200">Switching engines does not move your data</h3>
+              <p>Docker and Station keep separate databases and volumes. After the switch this lane uses what {engineLabel(draftEngine)} already has for it, or starts with empty databases.</p>
+              <p>Its {engineLabel(savedEngine)} data is not deleted or copied, and is there again if you switch back. To take it along, export it first and import it after the first {engineLabel(draftEngine)} deploy.</p>
+              <p>Steps: stop the lane, save this change, deploy, then start the lane.</p>
+            </aside>
+          )}
           {draftEngine === "station" && (
             <aside aria-label="Station compatibility" className="rounded-lg border border-amber-300/25 bg-amber-300/5 p-3 space-y-1 text-xs leading-relaxed text-white/80">
-              <h3 className="font-medium text-amber-200">Before deploying with Station</h3>
-              <p>Changing engines does not copy Docker data. Test the new lane and verify a backup before switching traffic.</p>
+              <h3 className="font-medium text-amber-200">Station is experimental</h3>
+              <p>Its databases and volumes are separate from Docker. Keep Docker for production lanes.</p>
               {!!config.volumes?.length && <p>Review {config.volumes.length} configured mount(s) for host permissions, ownership and persistence.</p>}
-              {config.traffic_mode === "canary" && <p>Verify weighted routing support before using a canary rollout.</p>}
+              {config.traffic_mode === "canary" && <p>Station does not support canary traffic.</p>}
               <p>Configured limits · CPU {config.cpu_limit || "default"} · Memory {config.mem_limit || "default"}</p>
             </aside>
           )}

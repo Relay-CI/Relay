@@ -274,7 +274,7 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 	cookieName := edgeCookieName(app, env, branch)
 	id := ""
 	if cookie, cookieErr := r.Cookie(cookieName); cookieErr == nil {
-		id = cookie.Value
+		id, _, _ = strings.Cut(cookie.Value, ".")
 	}
 	rec, err := s.edgePresenceSession(app, env, branch, id)
 	if err != nil {
@@ -313,7 +313,7 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 		}
-		s.setEdgePresenceCookie(w, r, cookieName, rec.ID)
+		s.setEdgePresenceCookie(w, r, cookieName, rec.ID, slot)
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -331,7 +331,7 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	s.setEdgePresenceCookie(w, r, cookieName, id)
+	s.setEdgePresenceCookie(w, r, cookieName, id, slot)
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Relay-Target", slot)
 	w.Header().Set("X-Relay-Traffic-Mode", firstNonEmpty(st.TrafficMode, "edge"))
@@ -479,13 +479,15 @@ func (b *edgePresenceBody) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-func (s *Server) setEdgePresenceCookie(w http.ResponseWriter, r *http.Request, name, id string) {
+// The slot follows the identifier so the edge proxy can keep the visitor on the
+// same version while relayd is down. relayd itself only trusts the identifier.
+func (s *Server) setEdgePresenceCookie(w http.ResponseWriter, r *http.Request, name, id, slot string) {
 	secure := strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 	maxAge := edgeMaxDrain()
 	if idleGrace := 2 * edgePresenceTTL(); idleGrace > maxAge {
 		maxAge = idleGrace
 	}
-	http.SetCookie(w, &http.Cookie{Name: name, Value: id, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, MaxAge: int(maxAge.Seconds())})
+	http.SetCookie(w, &http.Cookie{Name: name, Value: id + "." + slot, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, MaxAge: int(maxAge.Seconds())})
 }
 
 type edgeRequestCounter struct {

@@ -148,3 +148,12 @@ func TestEdgeProxyVolumeTargetParsesWindowsAndUnixSpecs(t *testing.T) {
 		}
 	}
 }
+
+func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, activeSlot string, standbySlot string, servicePort int, trafficMode string, splitPercent int) (string, error) {
+	text, err := s.renderEdgeProxyConfig(app, env, branch, activeSlot, standbySlot, servicePort, "", trafficMode, splitPercent)
+	if err != nil {
+		return "", err
+	}
+	p := s.edgeProxyConfigPath(app, env, branch)
+	return p, os.WriteFile(p, []byte(text), 0644)
+}

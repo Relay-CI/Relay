@@ -430,6 +430,9 @@ type Server struct {
 	edgeProxyLocks sync.Map // key: "app__env__branch" → *sync.Mutex
 	authSetupMu    sync.Mutex
 
+	portMu        sync.Mutex
+	reservedPorts map[int]string // host port → lane container name, until its deploy ends
+
 	buildCancelsMu sync.Mutex
 	buildCancels   map[string]context.CancelFunc // deployID → active cancel func
 
@@ -1932,6 +1935,7 @@ func (s *Server) deleteLaneData(app string, env DeployEnv, branch string) (map[s
 			continue
 		}
 		_ = os.Remove(path)
+		_ = os.Remove(path + ".loaded")
 	}
 
 	warnings = append(warnings, s.removeLaneVolumes(volumes)...)
@@ -2322,6 +2326,7 @@ func (s *Server) deleteProjectData(app string) (map[string]int64, []string, erro
 			continue
 		}
 		_ = os.Remove(path)
+		_ = os.Remove(path + ".loaded")
 	}
 
 	warnings = append(warnings, s.removeLaneVolumes(volumes)...)
@@ -2583,11 +2588,22 @@ func main() {
 	_ = s.loadDeploysFromDB()
 	_ = s.reconcileStaleDeploysOnStartup()
 	_ = s.resumeRolloutWatches()
+	if err := s.renewEdgePresence(); err != nil {
+		fmt.Fprintf(os.Stderr, "renew sessions: %v\n", err)
+	}
 	_ = s.resumeSessionDrains()
 	if err := s.resumeLaneDrains(); err != nil {
 		fmt.Fprintf(os.Stderr, "resume lane drains: %v\n", err)
 	}
 	_, _ = s.repairLegacyAppHostPortsFromRuntime()
+
+	// Set before any worker starts: proxy configs written without the address
+	// have nothing to ask for access decisions.
+	addr := getenv("RELAY_ADDR", ":8080")
+	if runCfg.Addr != "" {
+		addr = runCfg.Addr
+	}
+	s.httpAddr = addr
 
 	// Restore global domain proxy state from DB
 	go func() { _ = s.ensureGlobalProxy() }()
@@ -2595,6 +2611,7 @@ func main() {
 	go s.runHousekeepingWorker()
 	go superviseWorker("slot-reconciler", s.runSlotReconciler)
 	go superviseWorker("rollout-intent-reconciler", s.runRolloutIntentReconciler)
+	go superviseWorker("edge-healer", s.runEdgeHealer)
 	go runGuarded("warm-images", s.warmBuildpackBaseImages)
 
 	// Shared hosting must favor traffic over deployment throughput. A worker
@@ -2672,11 +2689,6 @@ func main() {
 	}
 
 	// ── TCP HTTP server (UI + full API for remote / webhook access) ───────────
-	addr := getenv("RELAY_ADDR", ":8080")
-	if runCfg.Addr != "" {
-		addr = runCfg.Addr
-	}
-	s.httpAddr = addr
 	// Start the lightweight ACME / HTTP-01 listener on :80 (best-effort; if
 	// the port is already taken by Caddy via Docker, it logs a notice and
 	// continues without it).
@@ -2702,8 +2714,10 @@ func main() {
 		IdleTimeout: 120 * time.Second,
 	}
 	fmt.Println("Relay Agent listening on", addr)
+	stopped := stopGracefully(httpServer)
 	if err := httpServer.ListenAndServe(); err != nil {
 		if errors.Is(err, http.ErrServerClosed) {
+			<-stopped
 			return
 		}
 		if strings.Contains(strings.ToLower(err.Error()), "address already in use") {
@@ -4928,7 +4942,10 @@ func (s *Server) claimLane(app string, env DeployEnv, branch string) (release fu
 	if _, busy := s.building.LoadOrStore(key, true); busy {
 		return nil, false
 	}
-	return func() { s.building.Delete(key) }, true
+	return func() {
+		s.releaseHostPorts(appBaseContainerName(app, env, branch))
+		s.building.Delete(key)
+	}, true
 }
 
 // refreshStartedLaneRoute restores the public route of a lane that was just
@@ -5553,6 +5570,7 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 		// particular, this gives active visitors a slot cookie before the next
 		// deployment makes that slot the standby target.
 		if previousState != nil && (previousState.TrafficMode != st.TrafficMode ||
+			previousState.AccessPolicy != st.AccessPolicy || previousState.IPAllowlist != st.IPAllowlist ||
 			previousState.TrafficSplitPercent != st.TrafficSplitPercent || previousState.ServicePort != st.ServicePort ||
 			previousState.Mode != st.Mode || previousState.HostPort != st.HostPort || previousState.PublicHost != st.PublicHost) {
 			if err := s.refreshLiveLaneTrafficPolicyLocked(st, previousState); err != nil {
@@ -6163,6 +6181,7 @@ func (s *Server) runDeploy(job DeployJob) {
 		return
 	}
 	defer s.building.Delete(lockKey)
+	defer s.releaseHostPorts(appBaseContainerName(job.Req.App, job.Req.Env, job.Req.Branch))
 
 	// Register a cancel func so the admin UI can abort an active build.
 	buildCtx, buildCancel := context.WithCancel(context.Background())
@@ -6777,6 +6796,11 @@ func (s *Server) runDeploy(job DeployJob) {
 		defer cleanupBuildDockerfile()
 		buildStartedAt := time.Now()
 		buildErr := s.runtime.Build(buildCtx, artifactRef, buildContextDir, wrappedDockerfilePath, buildArgs, buildSecrets, logf, plan.Kind)
+		if buildErr != nil && buildCtx.Err() != nil {
+			log("deploy cancelled")
+			failDeploy(s, d, buildErr, "deploy cancelled")
+			return
+		}
 		log("docker build finished in %s", time.Since(buildStartedAt).Round(time.Millisecond))
 		if buildErr != nil {
 			end := time.Now()
@@ -7325,19 +7349,19 @@ func edgeCookieName(app string, env DeployEnv, branch string) string {
 	return fmt.Sprintf("relay_slot_%s_%s_%s", safe(app), safe(string(env)), safe(branch))
 }
 
-func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, activeSlot string, standbySlot string, servicePort int, trafficMode string, splitPercent int) (string, error) {
-	p := s.edgeProxyConfigPath(app, env, branch)
+func (s *Server) renderEdgeProxyConfig(app string, env DeployEnv, branch string, activeSlot string, standbySlot string, servicePort int, mode string, trafficMode string, splitPercent int) (string, error) {
 	activeUpstream := fmt.Sprintf("%s:%d", s.slotUpstreamHost(app, env, branch, activeSlot), s.slotPort(app, env, branch, activeSlot, servicePort))
 	standbyMode := normalizeActiveSlot(standbySlot)
 	trafficMode = firstNonEmpty(normalizeTrafficMode(trafficMode), "edge")
 	variants := s.edgeVariantRoutingFor(app, env, branch, servicePort, trafficMode)
 	splitPercent = normalizeTrafficSplitPercent(splitPercent)
 	relayPort := listenAddrPort(s.httpAddr)
-	authURL := ""
-	if relayPort > 0 {
-		authURL = edgeAuthProxyURL(relayPort, app, env, branch, "host.docker.internal")
-	}
+	policy := s.laneEdgePolicy(app, env, branch, mode)
+	session := trafficMode == "session"
+	// Session lanes use the same subrequest to learn whether relayd is there.
+	askRelay := relayPort > 0 && (policy.needsRelay() || session)
 	var conf strings.Builder
+	conf.WriteString("# relay-access " + policy.signature() + "\n")
 	conf.WriteString("worker_processes auto;\n")
 	// Redirect pid to /tmp so /var/run does not need to be writable.
 	conf.WriteString("pid /tmp/nginx.pid;\n")
@@ -7386,6 +7410,22 @@ func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, 
 	conf.WriteString("    default $http_cf_connecting_ip;\n")
 	conf.WriteString("    \"\" $relay_xff_first;\n")
 	conf.WriteString("  }\n")
+	// The address access rules rely on. $relay_client_ip above is for logs: its
+	// headers can be set by the visitor.
+	conf.WriteString("  map $http_x_forwarded_for $relay_forwarded_ip {\n")
+	conf.WriteString("    default $remote_addr;\n")
+	conf.WriteString("    \"~(?<relay_last_hop>[^, ]+) *$\" $relay_last_hop;\n")
+	conf.WriteString("  }\n")
+	aclIP := "$remote_addr"
+	if policy.TrustForwarded {
+		aclIP = "$relay_forwarded_ip"
+	}
+	if policy.Access == AccessPolicyIPAllowlist {
+		conf.WriteString("  geo " + aclIP + " $relay_ip_allowed {\n    default 0;\n" + nginxAllowlist(policy.Allowlist) + "  }\n")
+	}
+	if relayPort > 0 {
+		conf.WriteString(fmt.Sprintf("  upstream relay_control {\n    server host.docker.internal:%d max_fails=0;\n    keepalive 8;\n  }\n", relayPort))
+	}
 	conf.WriteString(variants.HTTPBlock)
 	conf.WriteString(edgeAccessLogFormat(app, env, branch))
 	conf.WriteString("  access_log /dev/stdout relay_json;\n")
@@ -7402,7 +7442,7 @@ func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, 
 		conf.WriteString(fmt.Sprintf("    * %s;\n", standbyMode))
 		conf.WriteString("  }\n")
 	}
-	if trafficMode == "session" {
+	if session {
 		cookieName := edgeCookieName(app, env, branch)
 		conf.WriteString(fmt.Sprintf("  map $cookie_%s $relay_slot_cookie {\n", cookieName))
 		if standbyMode != "" && splitPercent < 100 {
@@ -7410,9 +7450,9 @@ func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, 
 		} else {
 			conf.WriteString(fmt.Sprintf("    default %s;\n", activeSlot))
 		}
-		conf.WriteString(fmt.Sprintf("    ~^%s$ %s;\n", activeSlot, activeSlot))
+		conf.WriteString(fmt.Sprintf("    \"~(^|\\.)%s$\" %s;\n", activeSlot, activeSlot))
 		if standbyMode != "" {
-			conf.WriteString(fmt.Sprintf("    ~^%s$ %s;\n", standbyMode, standbyMode))
+			conf.WriteString(fmt.Sprintf("    \"~(^|\\.)%s$\" %s;\n", standbyMode, standbyMode))
 		}
 		conf.WriteString("  }\n")
 		conf.WriteString("  map $relay_slot_override $relay_target_slot {\n")
@@ -7441,36 +7481,6 @@ func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, 
 		conf.WriteString(fmt.Sprintf("    ~^%s$ %s:%d;\n", standbyMode, s.slotUpstreamHost(app, env, branch, standbyMode), s.slotPort(app, env, branch, standbyMode, servicePort)))
 	}
 	conf.WriteString("  }\n")
-	conf.WriteString("  server {\n")
-	conf.WriteString("    listen 3000;\n")
-	conf.WriteString("    location = " + edgeProxyHealthPath + " {\n")
-	conf.WriteString("      access_log off;\n")
-	conf.WriteString("      add_header Content-Type text/plain;\n")
-	conf.WriteString("      return 200 'ok';\n")
-	conf.WriteString("    }\n")
-	if authURL != "" {
-		conf.WriteString("    location = /__relay/authz {\n")
-		conf.WriteString("      access_log off;\n")
-		conf.WriteString("      internal;\n")
-		conf.WriteString("      proxy_pass_request_body off;\n")
-		conf.WriteString("      proxy_set_header Content-Length \"\";\n")
-		conf.WriteString("      proxy_set_header Cookie $http_cookie;\n")
-		conf.WriteString("      proxy_set_header Authorization $http_authorization;\n")
-		conf.WriteString("      proxy_set_header X-Relay-Token $http_x_relay_token;\n")
-		conf.WriteString("      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
-		conf.WriteString("      proxy_set_header X-Forwarded-Host $host;\n")
-		conf.WriteString("      proxy_set_header X-Original-Uri $request_uri;\n")
-		conf.WriteString("      proxy_pass " + authURL + ";\n")
-		conf.WriteString("    }\n")
-		conf.WriteString("    location @relay_unauthorized {\n")
-		conf.WriteString("      add_header Content-Type text/plain always;\n")
-		conf.WriteString("      return 401 'relay login required';\n")
-		conf.WriteString("    }\n")
-		conf.WriteString("    location @relay_forbidden {\n")
-		conf.WriteString("      add_header Content-Type text/plain always;\n")
-		conf.WriteString("      return 403 'request blocked';\n")
-		conf.WriteString("    }\n")
-	}
 	// Generate token once; used by both the presence.js location and session mode.
 	var edgeToken string
 	if relayPort > 0 {
@@ -7479,6 +7489,73 @@ func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, 
 		if tokenErr != nil {
 			return "", tokenErr
 		}
+	}
+	if session && relayPort > 0 {
+		// $relay_control is "up" when relayd answered this request's subrequest.
+		conf.WriteString("  map $relay_control $relay_session_target {\n")
+		conf.WriteString("    default http://$relay_upstream$request_uri;\n")
+		conf.WriteString("    up http://relay_control/api/edge/session-proxy;\n  }\n")
+		conf.WriteString("  map $relay_control $relay_edge_token {\n    default \"\";\n")
+		conf.WriteString(fmt.Sprintf("    up \"%s\";\n  }\n", edgeToken))
+	}
+	conf.WriteString("  server {\n")
+	conf.WriteString("    listen 3000;\n")
+	conf.WriteString("    location = " + edgeProxyHealthPath + " {\n")
+	conf.WriteString("      access_log off;\n")
+	conf.WriteString("      add_header Content-Type text/plain;\n")
+	conf.WriteString("      add_header " + edgeAccessHeader + " " + policy.signature() + ";\n")
+	conf.WriteString("      return 200 'ok';\n")
+	conf.WriteString("    }\n")
+	if askRelay {
+		conf.WriteString("    location = /__relay/authz {\n")
+		conf.WriteString("      access_log off;\n")
+		conf.WriteString("      internal;\n")
+		conf.WriteString("      proxy_pass_request_body off;\n")
+		conf.WriteString("      proxy_set_header Content-Length \"\";\n")
+		conf.WriteString("      proxy_set_header Cookie $http_cookie;\n")
+		conf.WriteString("      proxy_set_header Authorization $http_authorization;\n")
+		conf.WriteString("      proxy_set_header X-Relay-Token $http_x_relay_token;\n")
+		conf.WriteString("      proxy_http_version 1.1;\n")
+		conf.WriteString("      proxy_set_header Connection \"\";\n")
+		conf.WriteString(fmt.Sprintf("      proxy_set_header Host host.docker.internal:%d;\n", relayPort))
+		conf.WriteString("      proxy_set_header X-Forwarded-For " + aclIP + ";\n")
+		conf.WriteString("      proxy_set_header X-Real-IP " + aclIP + ";\n")
+		conf.WriteString("      proxy_set_header X-Forwarded-Proto $relay_xfp;\n")
+		conf.WriteString("      proxy_set_header X-Forwarded-Host $host;\n")
+		conf.WriteString("      proxy_set_header X-Original-Uri $request_uri;\n")
+		conf.WriteString("      proxy_connect_timeout 2s;\n")
+		conf.WriteString("      proxy_read_timeout 5s;\n")
+		if !policy.needsRelay() {
+			// This proxy already enforces the policy. Without relayd the
+			// request goes straight to the slot.
+			conf.WriteString("      error_page 500 502 503 504 = @relay_down;\n")
+		}
+		conf.WriteString("      proxy_pass http://relay_control" + edgeAuthPath(app, env, branch) + ";\n")
+		conf.WriteString("    }\n")
+		conf.WriteString("    location @relay_down {\n      access_log off;\n      return 204;\n    }\n")
+		conf.WriteString("    location @relay_auth_unavailable {\n")
+		conf.WriteString("      add_header Content-Type text/plain always;\n")
+		conf.WriteString("      add_header Retry-After 5 always;\n")
+		conf.WriteString("      return 503 'access check unavailable';\n")
+		conf.WriteString("    }\n")
+		conf.WriteString("    location @relay_unauthorized {\n")
+		conf.WriteString("      add_header Content-Type text/plain always;\n")
+		conf.WriteString("      return 401 'relay login required';\n")
+		conf.WriteString("    }\n")
+	}
+	if askRelay || policy.Access == AccessPolicyIPAllowlist {
+		conf.WriteString("    location @relay_forbidden {\n")
+		conf.WriteString("      add_header Content-Type text/plain always;\n")
+		conf.WriteString("      return 403 'request blocked';\n")
+		conf.WriteString("    }\n")
+	}
+	laneHeaders := func(token string) {
+		conf.WriteString("      proxy_set_header X-Relay-Edge-Token " + token + ";\n")
+		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-App \"%s\";\n", app))
+		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-Env \"%s\";\n", env))
+		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-Branch \"%s\";\n", branch))
+	}
+	if relayPort > 0 {
 		// Browsers with cached HTML from a prior session deployment will request
 		// /__relay/presence.js even after the app is switched to a non-session
 		// traffic mode. Route it directly to relayd in all modes so it never
@@ -7489,57 +7566,77 @@ func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, 
 		conf.WriteString("      proxy_set_header Host $host;\n")
 		conf.WriteString("      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
 		conf.WriteString("      proxy_set_header X-Forwarded-Proto $relay_xfp;\n")
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Edge-Token \"%s\";\n", edgeToken))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-App \"%s\";\n", app))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-Env \"%s\";\n", env))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-Branch \"%s\";\n", branch))
+		laneHeaders(strconv.Quote(edgeToken))
 		conf.WriteString("      proxy_set_header X-Relay-Original-Uri /__relay/presence.js;\n")
+		conf.WriteString("      error_page 502 504 = @relay_quiet;\n")
 		conf.WriteString("      proxy_pass " + edgeSessionProxyURL(relayPort, "host.docker.internal", app, env, branch) + ";\n")
 		conf.WriteString("    }\n")
+		conf.WriteString("    location @relay_quiet {\n      access_log off;\n      add_header Cache-Control no-store;\n      return 204;\n    }\n")
+		if session {
+			// Heartbeats belong to relayd. The app must never see them.
+			conf.WriteString("    location = " + edgePresencePath + " {\n")
+			conf.WriteString("      access_log off;\n")
+			conf.WriteString("      proxy_set_header Host $host;\n")
+			conf.WriteString("      proxy_set_header X-Forwarded-Proto $relay_xfp;\n")
+			laneHeaders(strconv.Quote(edgeToken))
+			conf.WriteString("      proxy_set_header X-Relay-Original-Uri $request_uri;\n")
+			conf.WriteString("      error_page 502 504 = @relay_quiet;\n")
+			conf.WriteString("      proxy_pass http://relay_control/api/edge/session-proxy;\n")
+			conf.WriteString("    }\n")
+		}
 		// Any page on any app can POST {vote|rating|comment} here; Relay files
 		// it under the variant this visitor is actually being served.
 		conf.WriteString("    location = /__relay/feedback {\n")
 		conf.WriteString("      client_max_body_size 8k;\n")
 		conf.WriteString("      proxy_http_version 1.1;\n")
 		conf.WriteString("      proxy_set_header Host $host;\n")
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Edge-Token \"%s\";\n", edgeToken))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-App \"%s\";\n", app))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-Env \"%s\";\n", env))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-Branch \"%s\";\n", branch))
+		laneHeaders(strconv.Quote(edgeToken))
 		conf.WriteString("      proxy_set_header X-Relay-Variant $relay_variant;\n")
 		conf.WriteString("      proxy_set_header X-Relay-Client-IP $relay_client_ip;\n")
 		conf.WriteString(fmt.Sprintf("      proxy_pass http://host.docker.internal:%d/api/edge/feedback;\n", relayPort))
 		conf.WriteString("    }\n")
 	}
+	proxyHeaders := func() {
+		conf.WriteString("      proxy_http_version 1.1;\n")
+		conf.WriteString("      proxy_set_header Host $host;\n")
+		conf.WriteString("      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
+		conf.WriteString("      proxy_set_header X-Forwarded-Proto $relay_xfp;\n")
+		conf.WriteString("      proxy_set_header Upgrade $http_upgrade;\n")
+		conf.WriteString("      proxy_set_header Connection $connection_upgrade;\n")
+		conf.WriteString("      proxy_request_buffering off;\n")
+		conf.WriteString("      proxy_buffering off;\n")
+		conf.WriteString("      proxy_read_timeout 300s;\n")
+		conf.WriteString("      proxy_send_timeout 300s;\n")
+		conf.WriteString("      proxy_connect_timeout 5s;\n")
+	}
 	conf.WriteString("    location / {\n")
-	if authURL != "" {
+	if policy.Access == AccessPolicyIPAllowlist {
+		conf.WriteString("      if ($relay_ip_allowed != 1) {\n        return 403;\n      }\n")
+	}
+	if askRelay {
 		conf.WriteString("      auth_request /__relay/authz;\n")
+		conf.WriteString("      auth_request_set $relay_control $upstream_http_x_relay_control;\n")
+		if policy.Access == AccessPolicySignedLink {
+			conf.WriteString("      auth_request_set $relay_auth_cookie $upstream_http_set_cookie;\n")
+			conf.WriteString("      add_header Set-Cookie $relay_auth_cookie always;\n")
+		}
 		conf.WriteString("      error_page 401 = @relay_unauthorized;\n")
+		conf.WriteString("      error_page 500 = @relay_auth_unavailable;\n")
+	} else if policy.needsRelay() {
+		// relayd has no TCP address to ask, so nothing can grant access.
+		conf.WriteString("      return 503;\n")
+	}
+	if askRelay || policy.Access == AccessPolicyIPAllowlist {
 		conf.WriteString("      error_page 403 = @relay_forbidden;\n")
 	}
-	conf.WriteString("      proxy_http_version 1.1;\n")
-	conf.WriteString("      proxy_set_header Host $host;\n")
-	conf.WriteString("      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
-	conf.WriteString("      proxy_set_header X-Forwarded-Proto $relay_xfp;\n")
-	conf.WriteString("      proxy_set_header Upgrade $http_upgrade;\n")
-	conf.WriteString("      proxy_set_header Connection $connection_upgrade;\n")
-	conf.WriteString("      proxy_request_buffering off;\n")
-	conf.WriteString("      proxy_buffering off;\n")
-	conf.WriteString("      proxy_read_timeout 300s;\n")
-	conf.WriteString("      proxy_send_timeout 300s;\n")
-	conf.WriteString("      proxy_connect_timeout 5s;\n")
-	if trafficMode == "session" {
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Edge-Token \"%s\";\n", edgeToken))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-App \"%s\";\n", app))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-Env \"%s\";\n", env))
-		conf.WriteString(fmt.Sprintf("      proxy_set_header X-Relay-Lane-Branch \"%s\";\n", branch))
+	proxyHeaders()
+	if session && relayPort > 0 {
+		laneHeaders("$relay_edge_token")
 		conf.WriteString("      proxy_set_header X-Relay-Original-Uri $request_uri;\n")
 		conf.WriteString("      proxy_set_header X-Forwarded-Host $host;\n")
-		// rewrite pins the upstream path to /api/edge/session-proxy for every
-		// request; without it, nginx URI substitution would mangle sub-paths
-		// (e.g. /style.css → /api/edge/session-proxystyle.css → Go mux 404).
-		conf.WriteString("      rewrite ^ /api/edge/session-proxy break;\n")
-		conf.WriteString(fmt.Sprintf("      proxy_pass http://host.docker.internal:%d;\n", relayPort))
+		conf.WriteString("      error_page 502 = @relay_recover;\n")
+		// The map holds the complete upstream URI for either destination.
+		conf.WriteString("      proxy_pass $relay_session_target;\n")
 	} else {
 		conf.WriteString("      add_header X-Relay-Target $relay_target_slot always;\n")
 		conf.WriteString(fmt.Sprintf("      add_header X-Relay-Traffic-Mode \"%s\" always;\n", trafficMode))
@@ -7557,12 +7654,20 @@ func (s *Server) writeEdgeProxyConfig(app string, env DeployEnv, branch string, 
 		conf.WriteString("      proxy_pass http://" + variants.Upstream + ";\n")
 	}
 	conf.WriteString("    }\n")
+	if session && relayPort > 0 {
+		// relayd went away after it authorized this request. The app may have
+		// seen it already, so only reads are repeated.
+		conf.WriteString("    location @relay_recover {\n")
+		conf.WriteString("      if ($request_method !~ ^(GET|HEAD)$) {\n        return 502;\n      }\n")
+		conf.WriteString("      if ($relay_control != up) {\n        return 502;\n      }\n")
+		proxyHeaders()
+		conf.WriteString("      proxy_set_header X-Relay-Edge-Token \"\";\n")
+		conf.WriteString("      proxy_pass http://$relay_upstream$request_uri;\n")
+		conf.WriteString("    }\n")
+	}
 	conf.WriteString("  }\n")
 	conf.WriteString("}\n")
-	if err := os.WriteFile(p, []byte(conf.String()), 0644); err != nil {
-		return "", err
-	}
-	return p, nil
+	return conf.String(), nil
 }
 
 // edgeAccessLogFormat is the per-request JSON line the edge proxy writes to
@@ -7736,6 +7841,39 @@ func (s *Server) refreshLiveLaneTrafficPolicyLocked(st, previous *AppState) erro
 	return s.ensureEdgeProxyLocked(nil, st.App, st.Env, st.Branch, appNetworkName(st.App, st.Env, st.Branch), activeSlot, standbySlot, servicePort, hostPort, mode, trafficMode, st.PublicHost, st.TrafficSplitPercent, recreate)
 }
 
+func (s *Server) edgeProxySpec(app string, env DeployEnv, branch, network string, hostPort int, mode, publicHost string) ContainerSpec {
+	portBindings := []string{}
+	normMode := strings.ToLower(strings.TrimSpace(mode))
+	if normMode == "port" {
+		portBindings = []string{fmt.Sprintf("%d:3000", hostPort)}
+	} else if strings.TrimSpace(publicHost) != "" {
+		portBindings = []string{fmt.Sprintf("127.0.0.1:%d:3000", hostPort)}
+	}
+	return ContainerSpec{
+		Name:          appBaseContainerName(app, env, branch),
+		Image:         getenv("RELAY_NGINX_IMAGE", "nginx:alpine"),
+		Network:       network,
+		RestartPolicy: "always",
+		Volumes:       []string{fmt.Sprintf("%s:/etc/nginx/nginx.conf:ro", dockerPath(s.edgeProxyConfigPath(app, env, branch)))},
+		PortBindings:  portBindings,
+		ExtraHosts:    []string{"host.docker.internal:host-gateway"},
+		// Run as the nginx user (uid=101) so the master process never needs
+		// CAP_CHOWN or CAP_SETUID. nginx skips chowning temp dirs when it
+		// detects it is already running as a non-root user, and workers fork
+		// as the same uid without any setresuid() call.
+		User:             "101:101",
+		NoNewPrivileges:  true,
+		DropCapabilities: []string{"ALL"},
+		ReadOnlyRootFS:   true,
+		PIDsLimit:        128,
+		// /tmp is the only writable mount: pid file, all temp/cache paths,
+		// and client body buffers go there via the generated nginx.conf.
+		Tmpfs: []string{
+			"/tmp:rw,noexec,nosuid,size=64m,mode=1777",
+		},
+	}
+}
+
 func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env DeployEnv, branch string, networkName string, activeSlot string, standbySlot string, servicePort int, hostPort int, mode string, trafficMode string, publicHost string, splitPercent int, recreate bool) (err error) {
 	activeSlot = normalizeActiveSlot(activeSlot)
 	standbySlot = normalizeActiveSlot(standbySlot)
@@ -7770,10 +7908,23 @@ func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env
 			_ = os.WriteFile(s.edgeProxyConfigPath(app, env, branch), previousConfig, 0644)
 		}
 	}()
-	configPath, err := s.writeEdgeProxyConfig(app, env, branch, activeSlot, standbySlot, servicePort, trafficMode, splitPercent)
+	configPath := s.edgeProxyConfigPath(app, env, branch)
+	configText, err := s.renderEdgeProxyConfig(app, env, branch, activeSlot, standbySlot, servicePort, mode, trafficMode, splitPercent)
+	if err == nil {
+		err = os.WriteFile(configPath, []byte(configText), 0644)
+	}
 	if err != nil {
 		return fmt.Errorf("write edge proxy config: %w", err)
 	}
+	defer func() {
+		if err != nil {
+			return
+		}
+		s.saveLoadedEdgeConfig(app, env, branch, configText)
+		if rules, _, _ := strings.Cut(configText, "\n"); previousErr == nil && !strings.HasPrefix(string(previousConfig), rules+"\n") {
+			s.waitForEdgeAccess(containerName, strings.TrimPrefix(rules, "# relay-access "))
+		}
+	}()
 	volumes := []string{
 		fmt.Sprintf("%s:/etc/nginx/nginx.conf:ro", dockerPath(configPath)),
 	}
@@ -7783,36 +7934,8 @@ func (s *Server) ensureEdgeProxyLocked(log func(string, ...any), app string, env
 
 	if recreate || !wasRunning {
 		s.runtime.Remove(containerName)
-		portBindings := []string{}
 		normMode := strings.ToLower(strings.TrimSpace(mode))
-		if normMode == "port" {
-			portBindings = []string{fmt.Sprintf("%d:3000", hostPort)}
-		} else if strings.TrimSpace(publicHost) != "" {
-			portBindings = []string{fmt.Sprintf("127.0.0.1:%d:3000", hostPort)}
-		}
-		spec := ContainerSpec{
-			Name:          containerName,
-			Image:         getenv("RELAY_NGINX_IMAGE", "nginx:alpine"),
-			Network:       networkName,
-			RestartPolicy: "always",
-			Volumes:       volumes,
-			PortBindings:  portBindings,
-			ExtraHosts:    []string{"host.docker.internal:host-gateway"},
-			// Run as the nginx user (uid=101) so the master process never needs
-			// CAP_CHOWN or CAP_SETUID. nginx skips chowning temp dirs when it
-			// detects it is already running as a non-root user, and workers fork
-			// as the same uid without any setresuid() call.
-			User:             "101:101",
-			NoNewPrivileges:  true,
-			DropCapabilities: []string{"ALL"},
-			ReadOnlyRootFS:   true,
-			PIDsLimit:        128,
-			// /tmp is the only writable mount: pid file, all temp/cache paths,
-			// and client body buffers go there via the generated nginx.conf.
-			Tmpfs: []string{
-				"/tmp:rw,noexec,nosuid,size=64m,mode=1777",
-			},
-		}
+		spec := s.edgeProxySpec(app, env, branch, networkName, hostPort, mode, publicHost)
 		if log != nil {
 			log("runtime run edge: %s", containerName)
 		}
@@ -8500,13 +8623,19 @@ func (s *Server) ensureGlobalProxy() error {
 		setRoute(rule.Host, block)
 	}
 
-	containerName := "relay-global-proxy"
+	containerName := globalProxyName
+	configDir := filepath.Join(s.dataDir, "global-proxy")
+	markerPath := filepath.Join(configDir, "container.marker")
 	if len(routes) == 0 {
-		s.runtime.Remove(containerName)
+		// Another Relay on this Docker host may own the container. Only an
+		// installation that started it removes it.
+		if _, err := os.Stat(markerPath); err == nil {
+			s.runtime.Remove(containerName)
+			_ = os.Remove(markerPath)
+		}
 		return nil
 	}
 
-	configDir := filepath.Join(s.dataDir, "global-proxy")
 	if err := os.MkdirAll(configDir, 0755); err != nil {
 		return err
 	}
@@ -8573,7 +8702,6 @@ func (s *Server) ensureGlobalProxy() error {
 	// track what the container was last created with and force a recreate
 	// when either changes — otherwise flipping on CLOUDFLARE_API_TOKEN would
 	// silently do nothing until someone manually removes the container.
-	markerPath := filepath.Join(configDir, "container.marker")
 	desiredMarker := fmt.Sprintf("image=%s cf=%t", image, cfToken != "")
 	if s.runtime.IsRunning(containerName) {
 		if prev, _ := os.ReadFile(markerPath); string(prev) != desiredMarker {

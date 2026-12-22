@@ -181,6 +181,9 @@ function CreateLaneModal({ app, onClose, onCreated }: CreateLaneModalProps) {
               </select>
             </div>
           </div>
+          {engine === "station" && (
+            <p className="text-xs leading-relaxed text-amber-200">Station is experimental. Its databases and volumes are separate from Docker, and Relay does not copy data between the two.</p>
+          )}
         </div>
         <div className="flex items-center justify-end gap-2 p-4 pt-0">
           <button

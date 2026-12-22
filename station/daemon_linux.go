@@ -125,6 +125,9 @@ type daemonProxyReq struct {
 	AuthURL            string   `json:"auth_url,omitempty"`
 	SessionURL         string   `json:"session_url,omitempty"`
 	SessionToken       string   `json:"session_token,omitempty"`
+	AccessPolicy       string   `json:"access_policy,omitempty"`
+	IPAllowlist        string   `json:"ip_allowlist,omitempty"`
+	TrustForwarded     bool     `json:"trust_forwarded,omitempty"`
 	ClearStandby       bool     `json:"clear_standby,omitempty"`
 	ClearPublicHost    bool     `json:"clear_public_host,omitempty"`
 }
@@ -985,6 +988,9 @@ func daemonProxyStart(w http.ResponseWriter, r *http.Request) {
 		AuthURL:          strings.TrimSpace(req.AuthURL),
 		SessionURL:       strings.TrimSpace(req.SessionURL),
 		SessionToken:     strings.TrimSpace(req.SessionToken),
+		AccessPolicy:     strings.TrimSpace(req.AccessPolicy),
+		IPAllowlist:      req.IPAllowlist,
+		TrustForwarded:   req.TrustForwarded,
 	})
 	if req.StandbyWeight != nil {
 		rec.StandbyWeight = *req.StandbyWeight
@@ -1042,8 +1048,9 @@ func daemonProxySwap(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	if rec.Journal == "" {
-		// Listeners of older releases cannot confirm a generation. The client
+	if rec.Journal == "" || rec.Protocol < proxyProtocol {
+		// Listeners of older releases cannot confirm a generation or
+		// decide access policies themselves. The client
 		// replaces them through /proxy/start.
 		w.Header().Set("X-Station-Proxy", "legacy")
 		http.Error(w, "restart legacy proxy before switching", 409)
@@ -1093,6 +1100,9 @@ func applyProxySwap(rec *SlotRecord, req daemonProxyReq) {
 	if sessionToken := strings.TrimSpace(req.SessionToken); sessionToken != "" {
 		rec.SessionToken = sessionToken
 	}
+	// Always taken from the request: an absent policy means relayd decides.
+	rec.AccessPolicy = strings.TrimSpace(req.AccessPolicy)
+	rec.IPAllowlist, rec.TrustForwarded = req.IPAllowlist, req.TrustForwarded
 	applyProxyPublicHost(rec, req)
 }
 

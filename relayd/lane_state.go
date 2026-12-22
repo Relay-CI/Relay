@@ -267,22 +267,6 @@ func shouldAutoAssignPreviewHostPort(req DeployRequest, state *AppState) bool {
 	return req.HostPort == 0 || req.HostPort == state.HostPort
 }
 
-func firstAvailableHostPort(start int, span int) int {
-	if start <= 0 {
-		return 0
-	}
-	if span <= 0 {
-		span = 1
-	}
-	for offset := 0; offset < span; offset++ {
-		port := start + offset
-		if hostPortAvailable(port) {
-			return port
-		}
-	}
-	return 0
-}
-
 func hostPortAvailable(port int) bool {
 	if port <= 0 || port > 65535 {
 		return false
@@ -357,16 +341,45 @@ func (s *Server) resolvePortConflict(runtime ContainerRuntime, req *DeployReques
 			return
 		}
 	}
-	if hostPortAvailable(preferred) {
-		req.HostPort = preferred
+	// The preferred port, or else the nearest free one.
+	for port := preferred; port <= preferred+256; port++ {
+		if !s.reserveHostPort(edgeContainer, port) {
+			continue
+		}
+		if port != preferred && log != nil {
+			log("host port %d already in use; auto-assigned %d", preferred, port)
+		}
+		req.HostPort = port
 		return
 	}
-	// Port in use by something else; find nearest free one.
-	if chosen := firstAvailableHostPort(preferred+1, 256); chosen > 0 {
-		if log != nil {
-			log("host port %d already in use; auto-assigned %d", preferred, chosen)
+}
+
+// reserveHostPort keeps a free port for a lane until its deploy ends. The
+// proxy only starts listening after the build, so without this two first
+// deploys at the same time would both choose the same port.
+func (s *Server) reserveHostPort(lane string, port int) bool {
+	s.portMu.Lock()
+	defer s.portMu.Unlock()
+	if owner := s.reservedPorts[port]; owner != "" && owner != lane {
+		return false
+	}
+	if !hostPortAvailable(port) {
+		return false
+	}
+	if s.reservedPorts == nil {
+		s.reservedPorts = map[int]string{}
+	}
+	s.reservedPorts[port] = lane
+	return true
+}
+
+func (s *Server) releaseHostPorts(lane string) {
+	s.portMu.Lock()
+	defer s.portMu.Unlock()
+	for port, owner := range s.reservedPorts {
+		if owner == lane {
+			delete(s.reservedPorts, port)
 		}
-		req.HostPort = chosen
 	}
 }
 

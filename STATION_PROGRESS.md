@@ -1,6 +1,6 @@
 # Station progress and handover
 
-Updated 22 December 2026. Docker is still the default engine and Station is opt-in. Items 1 to 9 are in commit `42294d4`. Items 10 to 17 follow in the next commit on `main`. Nothing has been released, installed or deployed from it.
+Updated 22 December 2026. Docker is still the default engine and Station is opt-in. Items 1 to 9 are in commit `42294d4`. Items 10 to 17 are in `5992bd9`. Items 18 to 25 are in the next release.
 
 ## Where things are
 
@@ -57,6 +57,17 @@ Updated 22 December 2026. Docker is still the default engine and Station is opt-
 16. A Station volume in use can no longer be deleted when it is referenced by name.
 17. The dashboard shows a warning while Station still stores data in the old directory.
 
+18. **Lanes no longer depend on relayd** (`relayd/edge_policy.go`, `station/edge_policy.go`). The edge proxies decide public and IP-allowlist lanes themselves. Login and signed-link lanes answer 503 while relayd is down. Session lanes go straight to each visitor's version. `docs/scaling-and-operations.md` has the table.
+19. **Docker proxies repair themselves** (`relayd/edge_heal.go`): removed, stopped or frozen proxies, direct TCP proxies and the TLS proxy. The last working configuration is used only if it enforces the same access rules.
+20. **Access fixes**: forged `X-Real-Ip` or `X-Forwarded-For` headers no longer pass an IP allowlist, signed links work through the proxy, an unreadable policy refuses access, and a policy change waits until the running proxy enforces it.
+21. relayd stops gracefully: it closes its listener at once and lets the requests it carries finish.
+22. Two lanes deployed for the first time at the same moment no longer choose the same host port.
+23. Session lanes on Station answered "invalid lane" through relayd. Fixed.
+24. The dashboard asks before an engine switch and says that no data moves. The only remaining design findings in the source are the optional Inter and Geist fonts in Appearance. They are intentional and unchanged, like the violet status label and the tab underline.
+25. `tests/native`: validation and soak test, and a workflow that runs both on a disposable native Linux VM.
+
+Relay has no per-lane request rate limits in its edge proxies, so there were none to preserve. The webhook and login limits are in relayd.
+
 More new tests: `station/lifecycle_leak_linux_test.go`, `relayd/station_release_linux_test.go`, and a drop-policy case in `station/network_egress_linux_test.go`.
 
 ## Results, 22 December, final build (`bin\final`)
@@ -107,7 +118,7 @@ Real relayd, Docker 29.10.2 and Station daemon, on disposable lanes. relayd and 
 | Redis data after each step | kept | kept | kept |
 | relayd killed during a drain | drain resumes | drain resumes | drain resumes |
 | Edge proxy process killed | recovers by itself | recovers by itself | recovers by itself |
-| Edge proxy container removed by hand | needs a lane restart | not applicable | needs a lane restart |
+| Edge proxy container removed by hand (now repaired, see item 19) | needs a lane restart | not applicable | needs a lane restart |
 | Station daemon killed | not applicable | traffic unaffected | not applicable |
 | Every relayd and Station process killed, then started | Docker lane kept running | lane and data back | not run |
 | Lane deletion | nothing left in Docker | volume kept and named | nothing left in Docker |
@@ -120,12 +131,14 @@ Also passing on this code: the relayd suite on Windows, the Station suite in WSL
 
 ## Not done and known limits
 
-- **Traffic depends on relayd.** The HTTP edge proxies of both engines ask relayd to authorize each request. While relayd is down, lanes answer 500 (Docker) or 502 (Station). TCP lanes are not affected.
+- While relayd is down, lanes with Relay login or signed links answer 503. Session lanes keep serving, but WebSockets and streams that were open through relayd close once if it crashes.
+- relayd repairs proxies, so one that is removed while relayd is down comes back only with relayd. A crashed proxy is restarted by Docker or the Station daemon.
+- Station cannot log in to a registry, so private base images need Docker.
 - A lane can answer 409 for a moment after its deploy reports success, until the deploy releases the lane.
 - Switching engines does not copy databases. The deploy log says so.
 - The old Station directory is kept after a migration. `station storage cleanup --yes` deletes it.
 - Not available on Station, refused by relayd with an error: UDP, TURN, canary traffic, RelayDB, PROXY protocol, IP allowlist on TCP.
-- Not tested: Station on Windows end to end with these binaries, native Linux, a real host reboot (only simulated), registry pulls of private images, deploy cancellation through relayd, an upgrade on a real server.
+- Not tested: Station on Windows end to end with these binaries, a real host reboot (only simulated), registry pulls of private images on Docker, an upgrade on a real server.
 - Container records are not flushed to disk unless `STATION_FSYNC=1`. A power cut within seconds of a start can lose the record.
 - A route whose two journal slots are both damaged keeps serving but cannot switch. The next `/proxy/start` replaces it.
 
@@ -150,18 +163,17 @@ go version && docker info --format '{{.ServerVersion}} {{.CgroupVersion}}'
 # Everything, Station next to Docker
 sudo env PATH="$PATH" ENGINES=station,docker MODE=all ITERATIONS=100 DENSITY=100 \
   bash station/bench/run-native-linux.sh "$PWD/native-results"
-
-# 72-hour soak (release blocker 2), in tmux or a systemd unit
-sudo env PATH="$PATH" ENGINES=station MODE=cycle SOAK_SECONDS=259200 \
-  bash station/bench/run-native-linux.sh "$PWD/soak-results"
 ```
 
 The output directory must not exist yet, and only root can read it. To continue an interrupted run, repeat the command with `RESUME=1` and the same settings and directory. `WORKLOAD=python` or `node` measures those runtimes. Keep the whole result directory: it holds the raw samples and the report.
+
+## 72-hour soak test
+
+Follow [`tests/native/README.md`](tests/native/README.md#72-hour-soak-test). It runs without this or any other session, saves every step, and continues after an interruption. It needs approval before it runs on a production server.
 
 ## Next steps
 
 1. Run the commands above on a cloud VM with Docker, and check the firewall advice there.
 2. Test Station on Windows end to end.
-3. Run the soak test, then `chaos.py` and `chaos2.py`.
-4. Decide whether HTTP lanes should keep serving while relayd is down.
-5. Add relayd tests for cancellation and for replacing a proxy started by an older release.
+3. Run the 72-hour soak test, then `chaos.py` and `chaos2.py`.
+4. Add relayd tests for replacing a proxy started by an older release.

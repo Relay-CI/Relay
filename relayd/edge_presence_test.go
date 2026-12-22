@@ -203,7 +203,7 @@ func TestEdgeSessionHeartbeatsKeepOtherTabsAliveThenExpire(t *testing.T) {
 	}
 	// Simulate tab one closing and a missed heartbeat window; tab two's next
 	// heartbeat alone keeps this visitor on the old slot.
-	_, err := s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-time.Minute).UnixMilli(), cookie.Value)
+	_, err := s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-time.Minute).UnixMilli(), presenceID(cookie))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestEdgeSessionHeartbeatsKeepOtherTabsAliveThenExpire(t *testing.T) {
 	if old := testEdgeProxyRequest(t, s, cookie, "/", http.MethodGet, nil); !strings.Contains(old.Body.String(), "v1") {
 		t.Fatalf("remaining tab lost old version: %s", old.Body.String())
 	}
-	_, err = s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-edgePresenceTTL()-time.Second).UnixMilli(), cookie.Value)
+	_, err = s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-edgePresenceTTL()-time.Second).UnixMilli(), presenceID(cookie))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestEdgeSessionDrainRemovesIdleVersionBeforeMaximum(t *testing.T) {
 	if retired := s.sessionDrainTick("demo", EnvProd, "main", "green", "blue"); retired {
 		t.Fatal("removed version with a present visitor")
 	}
-	if _, err := s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-edgePresenceTTL()-time.Second).UnixMilli(), cookie.Value); err != nil {
+	if _, err := s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-edgePresenceTTL()-time.Second).UnixMilli(), presenceID(cookie)); err != nil {
 		t.Fatal(err)
 	}
 	if retired := s.sessionDrainTick("demo", EnvProd, "main", "green", "blue"); !retired {
@@ -338,4 +338,10 @@ func TestEdgeSessionDrainRemovesIdleVersionBeforeMaximum(t *testing.T) {
 	if err != nil || updated.StandbySlot != "" {
 		t.Fatalf("standby state not cleared: %#v, %v", updated, err)
 	}
+}
+
+// presenceID is the session part of an affinity cookie.
+func presenceID(c *http.Cookie) string {
+	id, _, _ := strings.Cut(c.Value, ".")
+	return id
 }

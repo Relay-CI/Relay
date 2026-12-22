@@ -419,6 +419,7 @@ func TestHandleEdgeAuthzAllowsIPAllowlist(t *testing.T) {
 	}
 
 	allowedReq := httptest.NewRequest(http.MethodGet, "/api/edge/authz?app=demo&env=staging&branch=main", nil)
+	allowedReq.RemoteAddr = "127.0.0.1:40000" // the lane's edge proxy
 	allowedReq.Header.Set("X-Forwarded-For", "203.0.113.25")
 	allowedRec := httptest.NewRecorder()
 	s.handleEdgeAuthz(allowedRec, allowedReq)
@@ -427,7 +428,9 @@ func TestHandleEdgeAuthzAllowsIPAllowlist(t *testing.T) {
 	}
 
 	blockedReq := httptest.NewRequest(http.MethodGet, "/api/edge/authz?app=demo&env=staging&branch=main", nil)
-	blockedReq.Header.Set("X-Forwarded-For", "198.51.100.10")
+	blockedReq.RemoteAddr = "127.0.0.1:40000"
+	blockedReq.Header.Set("X-Forwarded-For", "203.0.113.25, 198.51.100.10")
+	blockedReq.Header.Set("X-Real-Ip", "203.0.113.25") // set by the visitor
 	blockedRec := httptest.NewRecorder()
 	s.handleEdgeAuthz(blockedRec, blockedReq)
 	if blockedRec.Code != http.StatusForbidden {

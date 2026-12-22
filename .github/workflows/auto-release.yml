@@ -219,9 +219,45 @@ jobs:
     needs: [bump, build-linux, build-windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.bump.outputs.tag }}
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      # RELEASE_NOTES.md is used only when it changed since the previous
+      # release, so old notes are never published twice.
+      - name: Write release notes
+        env:
+          TAG: ${{ needs.bump.outputs.tag }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^")
+          if [ -f RELEASE_NOTES.md ] && ! git diff --quiet "$previous" "$TAG" -- RELEASE_NOTES.md; then
+            cat RELEASE_NOTES.md > body.md
+            echo >> body.md
+          fi
+          cat >> body.md <<EOF
+          ## Install
+
+          ### CLI (npm, all platforms)
+          \`\`\`bash
+          npm install -g @relay-org/relay
+          relay agent install
+          relayd
+          \`\`\`
+
+          ### Linux, manual
+          \`\`\`bash
+          curl -L https://github.com/Relay-CI/Relay/releases/download/$TAG/relay-linux-amd64.tar.gz | tar xz
+          sudo mv relayd station /usr/local/bin/
+          \`\`\`
+
+          ### Windows, manual
+          Download \`relay-windows-amd64.zip\`, extract, run \`relayd.exe\`.
+          EOF
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -232,24 +268,7 @@ jobs:
             artifacts/relay-linux-amd64/relay-linux-amd64.tar.gz
             artifacts/relay-linux-arm64/relay-linux-arm64.tar.gz
             artifacts/relay-windows-amd64/relay-windows-amd64.zip
-          body: |
-            ## Install
-
-            ### CLI (npm — all platforms)
-            ```bash
-            npm install -g @relay-org/relay
-            relay agent install
-            relayd
-            ```
-
-            ### Linux — manual
-            ```bash
-            curl -L https://github.com/Relay-CI/Relay/releases/download/${{ needs.bump.outputs.tag }}/relay-linux-amd64.tar.gz | tar xz
-            sudo mv relayd station /usr/local/bin/
-            ```
-
-            ### Windows — manual
-            Download `relay-windows-amd64.zip`, extract, run `relayd.exe`.
+          body_path: body.md
 
   # ── Step 4: Publish to npm via OIDC ────────────────────────────────────────
   publish-npm:

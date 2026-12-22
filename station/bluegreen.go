@@ -46,6 +46,10 @@ type SlotRecord struct {
 	AuthURL          string   `json:"auth_url,omitempty"`
 	SessionURL       string   `json:"session_url,omitempty"`
 	SessionToken     string   `json:"session_token,omitempty"`
+	AccessPolicy     string   `json:"access_policy,omitempty"`
+	IPAllowlist      string   `json:"ip_allowlist,omitempty"`
+	TrustForwarded   bool     `json:"trust_forwarded,omitempty"`
+	Protocol         int      `json:"protocol,omitempty"`
 
 	Upstream string `json:"upstream,omitempty"`
 	Blue     string `json:"blue,omitempty"`
@@ -338,39 +342,43 @@ func stripProxyHostPort(host string) string {
 	return host
 }
 
-func proxyAuthorizeRequest(authURL string, r *http.Request) (int, string) {
-	authURL = strings.TrimSpace(authURL)
+// proxyAuthorizeRequest asks relayd. Without a clear answer the request is
+// refused: a protected lane never opens because relayd is down.
+func proxyAuthorizeRequest(cfg *SlotRecord, r *http.Request) (int, string, http.Header) {
+	authURL := strings.TrimSpace(cfg.AuthURL)
 	if authURL == "" {
-		return http.StatusNoContent, ""
+		return http.StatusNoContent, "", nil
 	}
 	req, err := http.NewRequest(http.MethodGet, authURL, nil)
 	if err != nil {
-		return http.StatusBadGateway, "invalid relay auth url"
+		return http.StatusServiceUnavailable, "invalid relay auth url", nil
 	}
 	req.Header.Set("Cookie", r.Header.Get("Cookie"))
 	req.Header.Set("Authorization", r.Header.Get("Authorization"))
 	req.Header.Set("X-Relay-Token", r.Header.Get("X-Relay-Token"))
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		req.Header.Set("X-Forwarded-For", xff)
-	} else {
-		req.Header.Set("X-Forwarded-For", r.RemoteAddr)
+	if ip := edgeClientIP(cfg, r); ip != nil {
+		req.Header.Set("X-Forwarded-For", ip.String())
 	}
+	req.Header.Set("X-Forwarded-Proto", r.Header.Get("X-Forwarded-Proto"))
 	req.Header.Set("X-Forwarded-Host", r.Host)
 	req.Header.Set("X-Original-Uri", r.URL.RequestURI())
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {
-		return http.StatusBadGateway, "relay auth unavailable"
+		return http.StatusServiceUnavailable, "access check unavailable", nil
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return http.StatusNoContent, ""
+		return http.StatusNoContent, "", resp.Header
+	}
+	if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
+		return http.StatusServiceUnavailable, "access check unavailable", nil
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	msg := strings.TrimSpace(string(body))
 	if msg == "" {
 		msg = "request blocked"
 	}
-	return resp.StatusCode, msg
+	return resp.StatusCode, msg, nil
 }
 
 // Weighted selection is per request. Session traffic has its own pinning rules.
@@ -383,7 +391,7 @@ func validateRoute(rec *SlotRecord) error {
 	if rec.StandbyWeight > 0 && (rec.StandbyUpstream == "" || rec.StandbySlot == "" || rec.TrafficMode != "edge" || rec.Transport == "tcp") {
 		return fmt.Errorf("weighted routing requires two HTTP edge slots")
 	}
-	if rec.Transport == "tcp" && (rec.AuthURL != "" || rec.PublicHost != "" || rec.SessionURL != "") {
+	if rec.Transport == "tcp" && (rec.AuthURL != "" || rec.AccessPolicy != "" && rec.AccessPolicy != edgePolicyPublic || rec.PublicHost != "" || rec.SessionURL != "") {
 		return fmt.Errorf("TCP listeners cannot enforce HTTP access policy")
 	}
 	for _, pool := range [][]string{{rec.ActiveUpstream}, rec.ActiveUpstreams, rec.StandbyUpstreams} {
@@ -420,9 +428,9 @@ func proxyTargetForRequest(rec *SlotRecord, r *http.Request) proxyTargetMeta {
 	default:
 		if rec.TrafficMode == "session" && rec.CookieName != "" {
 			if cookie, err := r.Cookie(rec.CookieName); err == nil {
-				if normalizeProxySlot(cookie.Value) == rec.StandbySlot && rec.StandbyUpstream != "" {
+				if cookieSlot(cookie.Value) == rec.StandbySlot && rec.StandbyUpstream != "" {
 					slot = rec.StandbySlot
-				} else if normalizeProxySlot(cookie.Value) == rec.ActiveSlot {
+				} else if cookieSlot(cookie.Value) == rec.ActiveSlot {
 					slot = rec.ActiveSlot
 				}
 			}
@@ -527,6 +535,7 @@ func runProxyDaemon() {
 	}()
 
 	proxy := &httputil.ReverseProxy{
+		Transport: sessionTransport{http.DefaultTransport},
 		Director: func(req *http.Request) {
 			cfg := req.Context().Value(routeContextKey{}).(*SlotRecord)
 			meta := proxyTargetForRequest(cfg, req)
@@ -583,9 +592,16 @@ func runProxyDaemon() {
 			http.NotFound(w, r)
 			return
 		}
-		if status, msg := proxyAuthorizeRequest(cfg.AuthURL, r); status != http.StatusNoContent {
+		status, msg, granted := authorizeEdgeRequest(cfg, r)
+		if status != http.StatusNoContent {
+			if status == http.StatusServiceUnavailable {
+				w.Header().Set("Retry-After", "5")
+			}
 			http.Error(w, msg, status)
 			return
+		}
+		for _, cookie := range granted.Values("Set-Cookie") {
+			w.Header().Add("Set-Cookie", cookie)
 		}
 		proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), routeContextKey{}, cfg)))
 	})
@@ -648,6 +664,7 @@ func cmdProxyStart(cfg proxyArgs) {
 		AuthURL:         strings.TrimSpace(cfg.AuthURL),
 		SessionURL:      strings.TrimSpace(cfg.SessionURL),
 		SessionToken:    strings.TrimSpace(cfg.SessionToken),
+		Protocol:        proxyProtocol,
 	})
 	if err := saveSlotRecord(rec); err != nil {
 		die("save proxy config: %v", err)

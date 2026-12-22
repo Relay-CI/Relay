@@ -3,7 +3,9 @@ package main
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -63,29 +65,23 @@ func normalizeIPAllowlist(raw string) string {
 	return strings.Join(out, "\n")
 }
 
+// requestRemoteIP is the address access rules use. Forwarded headers count only
+// from a local proxy, and only the last hop, which that proxy added itself.
+// X-Real-Ip is ignored: proxies in front of Relay pass on a visitor's own value.
 func requestRemoteIP(r *http.Request) net.IP {
-	// Prefer X-Real-Ip (set by the trusted reverse proxy) over X-Forwarded-For.
-	// When using X-Forwarded-For, take the LAST entry — that is the address
-	// appended by the closest trusted proxy, not the client-supplied first entry
-	// which an attacker can forge to bypass IP allowlist checks.
-	candidates := []string{
-		r.Header.Get("X-Real-Ip"),
-		lastForwardedFor(r.Header.Get("X-Forwarded-For")),
-		r.RemoteAddr,
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
 	}
-	for _, candidate := range candidates {
-		candidate = strings.TrimSpace(candidate)
-		if candidate == "" {
-			continue
-		}
-		if host, _, err := net.SplitHostPort(candidate); err == nil {
-			candidate = host
-		}
-		if ip := net.ParseIP(candidate); ip != nil {
-			return ip
-		}
+	peer := net.ParseIP(strings.TrimSpace(host))
+	forwarded := lastForwardedFor(strings.Join(r.Header.Values("X-Forwarded-For"), ","))
+	if forwarded == "" || peer == nil || !peer.IsLoopback() && !peer.IsPrivate() {
+		return peer
 	}
-	return nil
+	if host, _, err := net.SplitHostPort(forwarded); err == nil {
+		forwarded = host
+	}
+	return net.ParseIP(forwarded)
 }
 
 // lastForwardedFor returns the last (rightmost) IP in an X-Forwarded-For
@@ -141,13 +137,31 @@ func (s *Server) edgeSigningSecret(app string, env DeployEnv, branch string) str
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Server) verifySignedEdgeLink(r *http.Request, app string, env DeployEnv, branch string) bool {
+// signedEdgeGrant returns the expiry and signature of a valid link for the lane,
+// from the visited URL or from the cookie an earlier visit received.
+func (s *Server) signedEdgeGrant(r *http.Request, app string, env DeployEnv, branch string) (exp, sig string, fromCookie bool) {
+	queries := []url.Values{r.URL.Query()}
+	if original, err := url.ParseRequestURI(r.Header.Get("X-Original-Uri")); err == nil {
+		queries = append(queries, original.Query()) // the edge proxy asks on behalf of this URL
+	}
+	for _, q := range queries {
+		if exp, sig = strings.TrimSpace(q.Get("relay_exp")), strings.TrimSpace(q.Get("relay_sig")); s.validEdgeSignature(app, env, branch, exp, sig) {
+			return exp, sig, false
+		}
+	}
+	if cookie, err := r.Cookie(edgeLinkCookieName(app, env, branch)); err == nil {
+		if exp, sig, _ = strings.Cut(cookie.Value, "."); s.validEdgeSignature(app, env, branch, exp, sig) {
+			return exp, sig, true
+		}
+	}
+	return "", "", false
+}
+
+func (s *Server) validEdgeSignature(app string, env DeployEnv, branch, expValue, sig string) bool {
 	secret := strings.TrimSpace(s.edgeSigningSecret(app, env, branch))
 	if secret == "" {
 		return false
 	}
-	expValue := strings.TrimSpace(r.URL.Query().Get("relay_exp"))
-	sig := strings.TrimSpace(r.URL.Query().Get("relay_sig"))
 	if expValue == "" || sig == "" {
 		return false
 	}
@@ -239,7 +253,7 @@ func (s *Server) authorizeEdgeAccess(r *http.Request, app string, env DeployEnv,
 		}
 		return http.StatusUnauthorized, "relay login required"
 	case AccessPolicySignedLink:
-		if s.verifySignedEdgeLink(r, app, env, branch) {
+		if exp, _, _ := s.signedEdgeGrant(r, app, env, branch); exp != "" {
 			return http.StatusNoContent, ""
 		}
 		return http.StatusUnauthorized, "signed link required"
@@ -261,7 +275,13 @@ func (s *Server) handleEdgeAuthz(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "app, env, branch required")
 		return
 	}
-	state, _ := s.getAppState(app, env, branch)
+	// The edge proxy tells an answer from relayd apart from an outage by this.
+	w.Header().Set(edgeControlHeader, "up")
+	state, err := s.getAppState(app, env, branch)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		httpError(w, http.StatusServiceUnavailable, "access policy unavailable")
+		return
+	}
 	accessPolicy := ""
 	ipAllowlist := ""
 	if state != nil {
@@ -272,6 +292,15 @@ func (s *Server) handleEdgeAuthz(w http.ResponseWriter, r *http.Request) {
 	if status != http.StatusNoContent {
 		httpError(w, status, msg)
 		return
+	}
+	if firstNonEmpty(normalizeAccessPolicy(accessPolicy), s.lanePolicy(env).DefaultAccessPolicy) == AccessPolicySignedLink {
+		// The page's own assets and links carry no signature.
+		if exp, sig, fromCookie := s.signedEdgeGrant(r, app, env, branch); exp != "" && !fromCookie {
+			until, _ := strconv.ParseInt(exp, 10, 64)
+			http.SetCookie(w, &http.Cookie{Name: edgeLinkCookieName(app, env, branch), Value: exp + "." + sig, Path: "/",
+				HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: time.Unix(until, 0),
+				Secure: strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")})
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -287,9 +316,11 @@ func edgeAuthProxyURL(relayPort int, app string, env DeployEnv, branch string, h
 	if relayPort <= 0 || strings.TrimSpace(host) == "" {
 		return ""
 	}
-	return fmt.Sprintf("http://%s:%d/api/edge/authz?app=%s&env=%s&branch=%s",
-		host,
-		relayPort,
+	return fmt.Sprintf("http://%s:%d%s", host, relayPort, edgeAuthPath(app, env, branch))
+}
+
+func edgeAuthPath(app string, env DeployEnv, branch string) string {
+	return fmt.Sprintf("/api/edge/authz?app=%s&env=%s&branch=%s",
 		url.QueryEscape(app),
 		url.QueryEscape(string(env)),
 		url.QueryEscape(branch),

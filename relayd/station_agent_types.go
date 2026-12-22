@@ -117,6 +117,9 @@ type agentProxyReq struct {
 	AuthURL          string   `json:"auth_url,omitempty"`
 	SessionURL       string   `json:"session_url,omitempty"`
 	SessionToken     string   `json:"session_token,omitempty"`
+	AccessPolicy     string   `json:"access_policy,omitempty"`
+	IPAllowlist      string   `json:"ip_allowlist,omitempty"`
+	TrustForwarded   bool     `json:"trust_forwarded,omitempty"`
 	ClearStandby     bool     `json:"clear_standby,omitempty"`
 	ClearPublicHost  bool     `json:"clear_public_host,omitempty"`
 }

@@ -2,7 +2,7 @@
 
 [All documentation](README.md) · [Variants and feedback](variants.md)
 
-## Scale a Docker lane
+## Scale a lane
 
 Run in your app folder:
 
@@ -30,6 +30,24 @@ Merge into `relay.config.json`, using a real health endpoint in your app:
 ```
 
 Every replacement replica must return HTTP 2xx from the configured path before its slot takes traffic. The path must be absolute, without a query or fragment. Docker and Station both support custom readiness paths. Update the Station daemon alongside relayd on WSL.
+
+## When relayd is down
+
+Apps, databases and edge proxies run on their own. If relayd crashes, restarts or is upgraded:
+
+| Lane | While relayd is down |
+| --- | --- |
+| Public, traffic mode `edge` | Keeps serving. Open WebSockets and streams continue |
+| Public, traffic mode `session` | Keeps serving each visitor from their version. Connections that were open through relayd close once and can reconnect |
+| IP allowlist | Keeps serving, and the allowlist is enforced by the proxy |
+| Relay login or signed link | Answers 503, because relayd must check each visitor. The lane is never opened |
+| TCP | Keeps serving |
+
+Deployments, the dashboard and repairs wait until relayd is back. It then resumes drains and brings every proxy up to date by itself.
+
+relayd checks the Docker edge proxies every 5 seconds and restores one that was removed, stopped or does not answer. It keeps the lane's port, routes and access policy. After a failure it waits longer before each retry, up to 5 minutes, and after 10 failures it tries every 30 minutes. Repairs are listed in the audit log as `proxy.restored` and `proxy.restore_failed`. A stopped lane stays stopped.
+
+IP allowlists use the address of the connection, or the address reported by Relay's own TLS proxy. `X-Real-Ip` and `X-Forwarded-For` from anyone else are ignored. Behind your own reverse proxy, the allowlist sees that proxy's address.
 
 ## CPU and memory
 
