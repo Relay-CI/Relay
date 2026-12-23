@@ -153,23 +153,17 @@ func TestEdgePresenceWritesAreCoalescedWithoutEarlyExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UnixMilli()
-	if err := s.touchEdgePresence("demo", EnvProd, "main", "visitor", "blue", now); err != nil {
-		t.Fatal(err)
-	}
+	s.touchEdgePresence("demo", EnvProd, "main", "visitor", "blue", now)
 	first, err := s.edgePresenceSession("demo", EnvProd, "main", "visitor")
 	if err != nil || first.LastSeen < now+edgePresenceWriteLease.Milliseconds() {
 		t.Fatalf("presence lease not reserved: %#v, %v", first, err)
 	}
-	if err := s.touchEdgePresence("demo", EnvProd, "main", "visitor", "blue", now+1000); err != nil {
-		t.Fatal(err)
-	}
+	s.touchEdgePresence("demo", EnvProd, "main", "visitor", "blue", now+1000)
 	second, err := s.edgePresenceSession("demo", EnvProd, "main", "visitor")
 	if err != nil || second.LastSeen != first.LastSeen {
 		t.Fatalf("heartbeat rewrote within lease: %#v, %v", second, err)
 	}
-	if err := s.touchEdgePresence("demo", EnvProd, "main", "visitor", "blue", first.LastSeen+1); err != nil {
-		t.Fatal(err)
-	}
+	s.touchEdgePresence("demo", EnvProd, "main", "visitor", "blue", first.LastSeen+1)
 	third, err := s.edgePresenceSession("demo", EnvProd, "main", "visitor")
 	if err != nil || third.LastSeen <= second.LastSeen {
 		t.Fatalf("presence did not renew after lease: %#v, %v", third, err)
@@ -203,7 +197,7 @@ func TestEdgeSessionHeartbeatsKeepOtherTabsAliveThenExpire(t *testing.T) {
 	}
 	// Simulate tab one closing and a missed heartbeat window; tab two's next
 	// heartbeat alone keeps this visitor on the old slot.
-	_, err := s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-time.Minute).UnixMilli(), presenceID(cookie))
+	err := setEdgePresenceSeen(s, time.Now().Add(-time.Minute).UnixMilli(), presenceID(cookie))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +208,7 @@ func TestEdgeSessionHeartbeatsKeepOtherTabsAliveThenExpire(t *testing.T) {
 	if old := testEdgeProxyRequest(t, s, cookie, "/", http.MethodGet, nil); !strings.Contains(old.Body.String(), "v1") {
 		t.Fatalf("remaining tab lost old version: %s", old.Body.String())
 	}
-	_, err = s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-edgePresenceTTL()-time.Second).UnixMilli(), presenceID(cookie))
+	err = setEdgePresenceSeen(s, time.Now().Add(-edgePresenceTTL()-time.Second).UnixMilli(), presenceID(cookie))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +313,7 @@ func TestEdgeSessionDrainRemovesIdleVersionBeforeMaximum(t *testing.T) {
 	if retired := s.sessionDrainTick("demo", EnvProd, "main", "green", "blue"); retired {
 		t.Fatal("removed version with a present visitor")
 	}
-	if _, err := s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, time.Now().Add(-edgePresenceTTL()-time.Second).UnixMilli(), presenceID(cookie)); err != nil {
+	if err := setEdgePresenceSeen(s, time.Now().Add(-edgePresenceTTL()-time.Second).UnixMilli(), presenceID(cookie)); err != nil {
 		t.Fatal(err)
 	}
 	if retired := s.sessionDrainTick("demo", EnvProd, "main", "green", "blue"); !retired {
@@ -344,4 +338,14 @@ func TestEdgeSessionDrainRemovesIdleVersionBeforeMaximum(t *testing.T) {
 func presenceID(c *http.Cookie) string {
 	id, _, _ := strings.Cut(c.Value, ".")
 	return id
+}
+
+// setEdgePresenceSeen ages a session, as if its visitor had been away.
+func setEdgePresenceSeen(s *Server, seen int64, id string) error {
+	if err := s.flushEdgePresence(); err != nil {
+		return err
+	}
+	s.forgetEdgePresence()
+	_, err := s.db.Exec(`UPDATE edge_presence SET last_seen_at=? WHERE id=?`, seen, id)
+	return err
 }

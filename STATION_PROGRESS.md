@@ -1,6 +1,6 @@
 # Station progress and handover
 
-Updated 22 December 2026. Docker is still the default engine and Station is opt-in. Items 1 to 9 are in commit `42294d4`. Items 10 to 17 are in `5992bd9`. Items 18 to 25 are in `35a050a`, released as v0.1.143. Item 26 is in `d7a94b7`, released as v0.1.144.
+Updated 23 December 2026. Docker is still the default engine and Station is opt-in. Items 1 to 9 are in commit `42294d4`. Items 10 to 17 are in `5992bd9`. Items 18 to 25 are in `35a050a`, released as v0.1.143. Item 26 is in `d7a94b7`, released as v0.1.144.
 
 ## Where things are
 
@@ -104,7 +104,7 @@ relayd, Docker 29 and Station in one privileged container on Docker Desktop's Li
 | Start to HTTP ready, median / P95 / P99 (30 runs) | 247 / 257 / 264 ms | 13.7 / 24.3 / 24.6 ms |
 | 100 containers ready / removed (one run) | 8,842 / 9,692 ms | 698 / 111 ms |
 
-Station starts much faster, but its proxy carries about half the traffic of nginx on the Docker side and uses more CPU.
+Station starts much faster, but its proxy carries about half the traffic of nginx on the Docker side and uses more CPU. (Superseded: the proxy kept only two idle connections per app. See "Application benchmark" below.)
 
 A 12-minute soak, including one hard kill and resume, ran 14 cycles and 115,951 requests with none failed, and no growth in processes, network devices, mounts or open files. That does not replace the 72-hour test. A launch of 50 containers was not measured.
 
@@ -166,6 +166,22 @@ Docker to Station to Docker to Station passes. Each engine keeps its own databas
 Storage migration (`mig.sh`), with PostgreSQL, MySQL, MongoDB and Redis written by the previous release in `/tmp/relay-native`: refused while the databases run, killed four times and resumed, 1480 files identical in both places, same content after the migration and after a simulated reboot.
 
 Also passing on this code: the relayd suite on Windows, the Station suite in WSL (49 tests) and on Windows, relayd against a real Station daemon in WSL, UI type check, lint, build, and the light and dark scan of the dashboard.
+
+## Application benchmark and speed work, 23 December (not released)
+
+`tests/appbench` runs a real application (Across) on both engines. The baseline, five repetitions on `39dd3d3` in Docker Desktop's Linux VM, is in `tests/appbench/results/2026-12-23-across-wsl2`. It led to these changes:
+
+- **Connection reuse** (`station/proxy_transport.go`, `relayd/edge_fastpath.go`): 256 idle connections per app instead of 2, closed after 4 s.
+- **Session route** (`relayd/edge_fastpath.go`, `edge_presence.go`): lane state, slot ports and presence come from memory. Every writer of `app_state` or `lane_topology` must call `edgeRoutesChanged`; a one-second expiry bounds a missed one. Presence is written in batches every 200 ms, so a crash can lose the last batch. Expired rows are deleted after a day. `docker inspect` no longer runs under the lane lock while a lane has traffic.
+- **Build layers** (`station/build_layers_linux.go`): one overlay layer per RUN replaces the copied stage cache, which was never pruned. Limit: `STATION_BUILD_CACHE_MB`, by default a tenth of the disk up to 10 GB. The first build after an upgrade is uncached, and old `stage-cache` entries are removed after it.
+- **Build CPU**: the limit of 2 CPUs is gone. Builds have a low CPU weight instead, which counts only against other Station containers.
+- **Fixes**: CORS preflights reach the app in session mode, and status and doctor ask the engine that runs the lane.
+
+First pass, one repetition, before the last session changes: small page through the Station proxy at 100 connections 1,578 to 13,171 requests/s, session mode at 25 connections 1,660 to 3,226, deploy after a code change 66 to 24 s.
+
+Tests: relayd suite on Windows, Station suite on Windows and, before the last relayd changes, as root in the sandbox (56 passed, including `TestIntegrationBuildLayers`).
+
+Open: the five-repetition run on the new code, a check of the load generator against `wrk`, a test of the benchmark's automatic abort, the relayd suite on Linux, and status and doctor on a live Station lane. A running Station proxy keeps its old code until it is replaced.
 
 ## Not done and known limits
 

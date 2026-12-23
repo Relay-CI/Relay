@@ -43,7 +43,7 @@ var persistentDirs = []string{"volumes", "snapshots", "containers", "proxies", "
 // ephemeralEntries are locks, leases and unfinished work. Everything else is
 // copied, including names this version does not know.
 var ephemeralEntries = map[string]bool{
-	"run": true, "daemon.lock": true, "proxy-locks": true, "builds": true, "build-overlays": true,
+	"run": true, "daemon.lock": true, "proxy-locks": true, "builds": true, "build-overlays": true, "build-layers": true,
 	"daemon-builds": true, "build-contexts": true, "station-builds": true, "runtime-builds": true,
 	stagingDir: true, layoutFile: true,
 }

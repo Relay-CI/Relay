@@ -244,7 +244,10 @@ func (s *Server) requestHasRelayIdentity(r *http.Request) bool {
 }
 
 func (s *Server) authorizeEdgeAccess(r *http.Request, app string, env DeployEnv, branch string, accessPolicy string, ipAllowlist string) (int, string) {
-	switch firstNonEmpty(normalizeAccessPolicy(accessPolicy), s.lanePolicy(env).DefaultAccessPolicy) {
+	if accessPolicy = normalizeAccessPolicy(accessPolicy); accessPolicy == "" {
+		accessPolicy = s.lanePolicy(env).DefaultAccessPolicy
+	}
+	switch accessPolicy {
 	case AccessPolicyPublic:
 		return http.StatusNoContent, ""
 	case AccessPolicyRelayLogin:
@@ -277,23 +280,26 @@ func (s *Server) handleEdgeAuthz(w http.ResponseWriter, r *http.Request) {
 	}
 	// The edge proxy tells an answer from relayd apart from an outage by this.
 	w.Header().Set(edgeControlHeader, "up")
-	state, err := s.getAppState(app, env, branch)
+	route, err := s.edgeRouteFor(app, env, branch)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		httpError(w, http.StatusServiceUnavailable, "access policy unavailable")
 		return
 	}
 	accessPolicy := ""
 	ipAllowlist := ""
-	if state != nil {
-		accessPolicy = state.AccessPolicy
-		ipAllowlist = state.IPAllowlist
+	if route != nil {
+		accessPolicy = route.state.AccessPolicy
+		ipAllowlist = route.state.IPAllowlist
+	}
+	if accessPolicy = normalizeAccessPolicy(accessPolicy); accessPolicy == "" {
+		accessPolicy = s.lanePolicy(env).DefaultAccessPolicy
 	}
 	status, msg := s.authorizeEdgeAccess(r, app, env, branch, accessPolicy, ipAllowlist)
 	if status != http.StatusNoContent {
 		httpError(w, status, msg)
 		return
 	}
-	if firstNonEmpty(normalizeAccessPolicy(accessPolicy), s.lanePolicy(env).DefaultAccessPolicy) == AccessPolicySignedLink {
+	if accessPolicy == AccessPolicySignedLink {
 		// The page's own assets and links carry no signature.
 		if exp, sig, fromCookie := s.signedEdgeGrant(r, app, env, branch); exp != "" && !fromCookie {
 			until, _ := strconv.ParseInt(exp, 10, 64)

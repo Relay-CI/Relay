@@ -94,6 +94,10 @@ func (s *Server) renewEdgePresence() error {
 	if err := s.ensureEdgePresenceSchema(); err != nil {
 		return err
 	}
+	if err := s.flushEdgePresence(); err != nil {
+		return err
+	}
+	defer s.forgetEdgePresence()
 	_, err := s.db.Exec(`UPDATE edge_presence SET last_seen_at=?
 		WHERE last_seen_at >= (SELECT MAX(last_seen_at) FROM edge_presence) - ?`,
 		time.Now().UnixMilli(), edgePresenceTTL().Milliseconds())

@@ -155,3 +155,18 @@ func (s *Server) pruneRuntimeArtifacts(engine string, app string, env DeployEnv,
 	}
 	return s.pruneAppImages(app, env, branch, keep...)
 }
+
+// laneContainerState describes a slot container on the engine that runs it.
+func (s *Server) laneContainerState(engine, name string) *DockerContainerState {
+	if firstNonEmptyEngine(engine) != EngineStation {
+		return dockerInspectState(name)
+	}
+	runtime := s.runtimeForEngine(engine)
+	if !runtime.ContainerExists(name) {
+		return nil
+	}
+	if runtime.IsRunning(name) {
+		return &DockerContainerState{Running: true, Status: "running"}
+	}
+	return &DockerContainerState{Status: "exited"}
+}

@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -28,6 +27,10 @@ const edgePresenceScriptPath = "/__relay/presence.js"
 // after a crash; it never expires an active visitor early.
 const edgePresenceWriteLease = 10 * time.Second
 
+// How long after its one-second freshness an address may still be used while
+// it is looked up again. Longer idle lanes look it up first.
+const edgeSlotUpstreamStale = 4 * time.Second
+
 type edgeSlotEndpointKey struct {
 	Engine string
 	Name   string
@@ -39,27 +42,47 @@ type edgeSlotEndpoint struct {
 	Expires time.Time
 }
 
-func (s *Server) edgeSlotUpstream(st *AppState, slot string) (edgeSlotEndpointKey, string) {
-	key := edgeSlotEndpointKey{firstNonEmptyEngine(st.Engine), appSlotContainerName(st.App, st.Env, st.Branch, slot), s.slotPort(st.App, st.Env, st.Branch, slot, st.ServicePort)}
+func (s *Server) edgeSlotUpstream(st *AppState, slot string, port int) (edgeSlotEndpointKey, string) {
+	key := edgeSlotEndpointKey{firstNonEmptyEngine(st.Engine), appSlotContainerName(st.App, st.Env, st.Branch, slot), port}
 	if cached, ok := s.edgeSlotUpstreams.Load(key); ok {
 		entry := cached.(edgeSlotEndpoint)
-		if time.Now().Before(entry.Expires) {
+		age := time.Since(entry.Expires)
+		if age < 0 {
+			return key, entry.Address
+		}
+		if age < edgeSlotUpstreamStale {
+			// Docker inspection launches a subprocess and the caller holds the
+			// lane lock. Look again beside the traffic. Only one request wins
+			// the swap, and a slot forgotten meanwhile stays forgotten.
+			refreshing := edgeSlotEndpoint{entry.Address, time.Now().Add(time.Second)}
+			if s.edgeSlotUpstreams.CompareAndSwap(key, entry, refreshing) {
+				go func() {
+					if address := s.resolveEdgeSlotUpstream(key); address == "" {
+						s.edgeSlotUpstreams.CompareAndDelete(key, refreshing)
+					} else {
+						s.edgeSlotUpstreams.CompareAndSwap(key, refreshing, edgeSlotEndpoint{address, time.Now().Add(time.Second)})
+					}
+				}()
+			}
 			return key, entry.Address
 		}
 	}
-	runtime := s.runtimeForEngine(st.Engine)
-	address := ""
-	if key.Engine == EngineStation {
-		address = stationSlotUpstream(runtime, key.Name, key.Port)
-	} else if port := runtime.PublishedPort(key.Name, key.Port); port > 0 {
-		address = "127.0.0.1:" + strconv.Itoa(port)
-	}
+	address := s.resolveEdgeSlotUpstream(key)
 	if address != "" {
-		// Docker inspection launches a subprocess. Coalesce it across requests
-		// while bounding staleness after an external container replacement.
 		s.edgeSlotUpstreams.Store(key, edgeSlotEndpoint{address, time.Now().Add(time.Second)})
 	}
 	return key, address
+}
+
+func (s *Server) resolveEdgeSlotUpstream(key edgeSlotEndpointKey) string {
+	runtime := s.runtimeForEngine(key.Engine)
+	if key.Engine == EngineStation {
+		return stationSlotUpstream(runtime, key.Name, key.Port)
+	}
+	if port := runtime.PublishedPort(key.Name, key.Port); port > 0 {
+		return "127.0.0.1:" + strconv.Itoa(port)
+	}
+	return ""
 }
 
 func (s *Server) forgetEdgeSlotUpstreams(name string) {
@@ -162,30 +185,11 @@ type edgePresenceSession struct {
 	LastSeen int64
 }
 
-func (s *Server) edgePresenceSession(app string, env DeployEnv, branch string, id string) (*edgePresenceSession, error) {
-	if id == "" || len(id) > 64 {
-		return nil, nil
-	}
-	var rec edgePresenceSession
-	err := s.db.QueryRow(`SELECT id,slot,last_seen_at FROM edge_presence WHERE id=? AND app=? AND env=? AND branch=?`, id, app, string(env), branch).Scan(&rec.ID, &rec.Slot, &rec.LastSeen)
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &rec, nil
-}
-
-func (s *Server) touchEdgePresence(app string, env DeployEnv, branch, id, slot string, now int64) error {
-	_, err := s.db.Exec(`INSERT INTO edge_presence(id,app,env,branch,slot,last_seen_at) VALUES(?,?,?,?,?,?)
-		ON CONFLICT(id) DO UPDATE SET last_seen_at=excluded.last_seen_at
-		WHERE edge_presence.last_seen_at<=?`, id, app, string(env), branch, slot, now+edgePresenceWriteLease.Milliseconds(), now)
-	return err
-}
-
 func (s *Server) activeOldSessions(st *AppState, now time.Time) (int, error) {
 	if err := s.ensureEdgePresenceSchema(); err != nil {
+		return 0, err
+	}
+	if err := s.flushEdgePresence(); err != nil {
 		return 0, err
 	}
 	var count int
@@ -210,19 +214,55 @@ const edgePresenceScript = `(function(){
   document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') beat(); });
 })();`
 
+// keepEdgePresence renews a session every 15 seconds until stop is called.
+func (s *Server) keepEdgePresence(app string, env DeployEnv, branch, id, slot string) (stop func()) {
+	var mu sync.Mutex
+	done := false
+	var timer *time.Timer
+	mu.Lock()
+	timer = time.AfterFunc(15*time.Second, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !done {
+			s.touchEdgePresence(app, env, branch, id, slot, time.Now().UnixMilli())
+			timer.Reset(15 * time.Second)
+		}
+	})
+	mu.Unlock()
+	return func() {
+		mu.Lock()
+		done = true
+		mu.Unlock()
+		timer.Stop()
+	}
+}
+
+const edgePresenceTag = `<script src="` + edgePresenceScriptPath + `" defer></script>`
+
 func injectEdgePresenceScript(body []byte) []byte {
-	script := []byte(`<script src="` + edgePresenceScriptPath + `" defer></script>`)
-	lower := bytes.ToLower(body)
-	if start := bytes.Index(lower, []byte("<head")); start >= 0 {
-		if end := bytes.IndexByte(lower[start:], '>'); end >= 0 {
-			at := start + end + 1
-			out := make([]byte, 0, len(body)+len(script))
-			out = append(out, body[:at]...)
-			out = append(out, script...)
-			return append(out, body[at:]...)
+	at := 0
+	if start := headTag(body); start >= 0 {
+		if end := bytes.IndexByte(body[start:], '>'); end >= 0 {
+			at = start + end + 1
 		}
 	}
-	return append(script, body...)
+	out := make([]byte, 0, len(body)+len(edgePresenceTag))
+	out = append(out, body[:at]...)
+	out = append(out, edgePresenceTag...)
+	return append(out, body[at:]...)
+}
+
+// headTag finds "<head" in any case.
+func headTag(b []byte) int {
+	for at := 0; ; at++ {
+		next := bytes.IndexByte(b[at:], '<')
+		if next < 0 || len(b)-at-next < 5 {
+			return -1
+		}
+		if at += next; bytes.EqualFold(b[at+1:at+5], []byte("head")) {
+			return at
+		}
+	}
 }
 
 func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) {
@@ -261,11 +301,12 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 			selectionLock.Unlock()
 		}
 	}()
-	st, err := s.getAppState(app, env, branch)
-	if err != nil || st == nil || st.Stopped {
+	route, err := s.edgeRouteFor(app, env, branch)
+	if err != nil || route == nil || route.state.Stopped {
 		http.Error(w, "session route unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	st := route.state
 	if uriErr != nil || !strings.HasPrefix(uri.Path, "/") {
 		http.Error(w, "invalid request URI", http.StatusBadRequest)
 		return
@@ -308,10 +349,7 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if rec.LastSeen <= now.UnixMilli() {
-			if err := s.touchEdgePresence(app, env, branch, rec.ID, slot, now.UnixMilli()); err != nil {
-				http.Error(w, "presence unavailable", http.StatusServiceUnavailable)
-				return
-			}
+			s.touchEdgePresence(app, env, branch, rec.ID, slot, now.UnixMilli())
 		}
 		s.setEdgePresenceCookie(w, r, cookieName, rec.ID, slot)
 		w.Header().Set("Cache-Control", "no-store")
@@ -326,16 +364,13 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if rec == nil || rec.ID != id || rec.LastSeen <= now.UnixMilli() {
-		if err := s.touchEdgePresence(app, env, branch, id, slot, now.UnixMilli()); err != nil {
-			http.Error(w, "presence unavailable", http.StatusServiceUnavailable)
-			return
-		}
+		s.touchEdgePresence(app, env, branch, id, slot, now.UnixMilli())
 	}
 	s.setEdgePresenceCookie(w, r, cookieName, id, slot)
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Relay-Target", slot)
 	w.Header().Set("X-Relay-Traffic-Mode", firstNonEmpty(st.TrafficMode, "edge"))
-	endpointKey, upstream := s.edgeSlotUpstream(st, slot)
+	endpointKey, upstream := s.edgeSlotUpstream(st, slot, firstNonZero(route.ports[slot], firstNonZero(st.ServicePort, 3000)))
 	if upstream == "" {
 		http.Error(w, "slot unavailable", http.StatusBadGateway)
 		return
@@ -346,21 +381,10 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 	locked = false
 	// A long upload or streaming response is activity too. Keep its session
 	// fresh even if the browser's background tab cannot run a timer.
-	requestDone := make(chan struct{})
-	defer close(requestDone)
-	go func() {
-		ticker := time.NewTicker(15 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-requestDone:
-				return
-			case <-ticker.C:
-				_ = s.touchEdgePresence(app, env, branch, id, slot, time.Now().UnixMilli())
-			}
-		}
-	}()
+	defer s.keepEdgePresence(app, env, branch, id, slot)()
 	proxy := &httputil.ReverseProxy{
+		Transport:     edgeTransport,
+		BufferPool:    &edgeCopyBuffers,
 		FlushInterval: -1,
 		Director: func(req *http.Request) {
 			req.URL.Scheme = "http"
@@ -412,11 +436,15 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 				resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Range") != "" {
 				return nil
 			}
+			// The tag is added exactly once, so a known length stays known.
 			resp.Header.Del("Content-Length")
+			if resp.ContentLength >= 0 {
+				resp.ContentLength += int64(len(edgePresenceTag))
+				resp.Header.Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+			}
 			resp.Header.Del("ETag")
 			resp.Header.Del("Content-MD5")
 			resp.Header.Del("Digest")
-			resp.ContentLength = -1
 			resp.Body = &edgePresenceBody{ReadCloser: resp.Body}
 			return nil
 		},
@@ -435,8 +463,8 @@ type edgePresenceBody struct {
 	scan     []byte
 	pending  []byte
 	inserted bool
+	atEnd    bool // no usable <head>, the tag goes behind the page
 	readErr  error
-	buffer   [4096]byte
 }
 
 func (b *edgePresenceBody) Read(p []byte) (int, error) {
@@ -450,15 +478,24 @@ func (b *edgePresenceBody) Read(p []byte) (int, error) {
 		if b.inserted {
 			return b.ReadCloser.Read(p)
 		}
-		n, err := b.ReadCloser.Read(b.buffer[:])
+		n, err := b.ReadCloser.Read(p)
 		b.readErr = err
-		b.scan = append(b.scan, b.buffer[:n]...)
-		start := bytes.Index(bytes.ToLower(b.scan), []byte("<head"))
+		if b.atEnd {
+			if err != nil {
+				b.pending, b.inserted = []byte(edgePresenceTag), true
+			}
+			if n > 0 {
+				return n, nil
+			}
+			continue
+		}
+		b.scan = append(b.scan, p[:n]...)
+		start := headTag(b.scan)
 		if start >= 0 && bytes.IndexByte(b.scan[start:], '>') >= 0 {
 			b.pending = injectEdgePresenceScript(b.scan)
 			b.scan, b.inserted = nil, true
 		} else if err != nil {
-			b.pending = append(b.scan, []byte(`<script src="`+edgePresenceScriptPath+`" defer></script>`)...)
+			b.pending = append(b.scan, edgePresenceTag...)
 			b.scan, b.inserted = nil, true
 		} else if start >= 0 && len(b.scan) < 32*1024 {
 			if start > 0 {
@@ -467,7 +504,7 @@ func (b *edgePresenceBody) Read(p []byte) (int, error) {
 			}
 		} else if start >= 0 {
 			// A malformed/oversized tag must not grow memory without bound.
-			b.pending, b.scan, b.inserted = b.scan, nil, true
+			b.pending, b.scan, b.atEnd = b.scan, nil, true
 		} else if len(b.scan) > 5 {
 			at := len(b.scan) - 5
 			b.pending = b.scan[:at]
@@ -581,6 +618,8 @@ func (s *Server) sessionDrainTick(app string, env DeployEnv, branch, active, old
 			return false
 		}
 	}
+	_ = s.flushEdgePresence()
+	s.forgetEdgePresence()
 	_, _ = s.db.Exec(`DELETE FROM edge_presence WHERE app=? AND env=? AND branch=? AND slot=?`, app, string(env), branch, old)
 	return true
 }

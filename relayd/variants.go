@@ -899,6 +899,7 @@ func (s *Server) stopLaneVariants(app string, env DeployEnv, branch string, dele
 	}
 	if deleteRows {
 		_, _ = s.db.Exec(`DELETE FROM lane_topology WHERE app=? AND env=? AND branch=?`, app, string(env), branch)
+		s.edgeRoutesChanged()
 	}
 }
 

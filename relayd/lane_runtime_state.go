@@ -76,6 +76,7 @@ func (s *Server) updateLaneTopology(app string, env DeployEnv, branch string, se
 	if s == nil || s.db == nil {
 		return nil
 	}
+	defer s.edgeRoutesChanged()
 	if _, err := s.db.Exec(`INSERT OR IGNORE INTO lane_topology (app, env, branch) VALUES (?, ?, ?)`, app, string(env), branch); err != nil {
 		return err
 	}

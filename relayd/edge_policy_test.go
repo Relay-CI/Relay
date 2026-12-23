@@ -122,9 +122,7 @@ func TestSessionsSurviveARelaydOutage(t *testing.T) {
 	}
 	down := time.Now().Add(-2 * edgePresenceTTL())
 	for id, at := range map[string]time.Time{"live": down, "gone": down.Add(-edgePresenceTTL() - time.Minute)} {
-		if err := s.touchEdgePresence("demo", EnvProd, "main", id, "blue", at.UnixMilli()); err != nil {
-			t.Fatal(err)
-		}
+		s.touchEdgePresence("demo", EnvProd, "main", id, "blue", at.UnixMilli())
 	}
 	if err := s.renewEdgePresence(); err != nil {
 		t.Fatal(err)

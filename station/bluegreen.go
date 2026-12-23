@@ -362,7 +362,7 @@ func proxyAuthorizeRequest(cfg *SlotRecord, r *http.Request) (int, string, http.
 	req.Header.Set("X-Forwarded-Proto", r.Header.Get("X-Forwarded-Proto"))
 	req.Header.Set("X-Forwarded-Host", r.Host)
 	req.Header.Set("X-Original-Uri", r.URL.RequestURI())
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := proxyAuthClient.Do(req)
 	if err != nil {
 		return http.StatusServiceUnavailable, "access check unavailable", nil
 	}
@@ -535,7 +535,8 @@ func runProxyDaemon() {
 	}()
 
 	proxy := &httputil.ReverseProxy{
-		Transport: sessionTransport{http.DefaultTransport},
+		Transport:  sessionTransport{proxyTransport},
+		BufferPool: &proxyBuffers,
 		Director: func(req *http.Request) {
 			cfg := req.Context().Value(routeContextKey{}).(*SlotRecord)
 			meta := proxyTargetForRequest(cfg, req)

@@ -34,6 +34,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -405,6 +406,9 @@ type Server struct {
 	edgeTokenKey          []byte
 	edgePresenceMu        sync.Mutex
 	edgePresenceReady     bool
+	edgePresence          edgePresenceStore
+	edgeRoutes            sync.Map // lane -> *edgeRoute
+	edgeRouteGeneration   atomic.Uint64
 	edgeSlotUpstreams     sync.Map // edgeSlotEndpointKey -> edgeSlotEndpoint
 	corsOrigins           map[string]struct{}
 	allowAllCORS          bool
@@ -956,16 +960,16 @@ func (s *Server) buildDoctorReport() doctorReport {
 
 	// Per-app lane health
 	appRows, appErr := s.db.Query(
-		`SELECT app, env, branch, COALESCE(active_slot,''), COALESCE(stopped,0), COALESCE(mode,'')
+		`SELECT app, env, branch, COALESCE(active_slot,''), COALESCE(stopped,0), COALESCE(mode,''), COALESCE(engine,'')
 		 FROM app_state ORDER BY app, env, branch`,
 	)
 	if appErr == nil {
 		defer appRows.Close()
 		for appRows.Next() {
 			var lane appDoctorLane
-			var serviceMode string
+			var serviceMode, engine string
 			var stopped int
-			if err := appRows.Scan(&lane.App, &lane.Env, &lane.Branch, &lane.ActiveSlot, &stopped, &serviceMode); err != nil {
+			if err := appRows.Scan(&lane.App, &lane.Env, &lane.Branch, &lane.ActiveSlot, &stopped, &serviceMode, &engine); err != nil {
 				continue
 			}
 			if stopped != 0 {
@@ -975,12 +979,13 @@ func (s *Server) buildDoctorReport() doctorReport {
 				continue
 			}
 
+			runtime := s.runtimeForEngine(engine)
 			edgeName := appBaseContainerName(lane.App, DeployEnv(lane.Env), lane.Branch)
 			if directMode(serviceMode) {
 				lane.EdgeStatus = "not applicable"
-			} else if s.runtime.IsRunning(edgeName) {
+			} else if runtime.IsRunning(edgeName) {
 				lane.EdgeStatus = "running"
-			} else if s.runtime.ContainerExists(edgeName) {
+			} else if runtime.ContainerExists(edgeName) {
 				lane.EdgeStatus = "stopped"
 				lane.Issues = append(lane.Issues, "Edge router container is not running")
 			} else {
@@ -990,10 +995,10 @@ func (s *Server) buildDoctorReport() doctorReport {
 
 			if lane.ActiveSlot != "" {
 				slotName := appSlotContainerName(lane.App, DeployEnv(lane.Env), lane.Branch, lane.ActiveSlot)
-				if s.runtime.IsRunning(slotName) {
+				if runtime.IsRunning(slotName) {
 					lane.SlotStatus = "running"
-				} else if s.runtime.ContainerExists(slotName) {
-					if cst := dockerInspectState(slotName); cst != nil {
+				} else if runtime.ContainerExists(slotName) {
+					if cst := s.laneContainerState(engine, slotName); cst != nil {
 						lane.SlotStatus = cst.Status
 						lane.OOMKilled = cst.OOMKilled
 						lane.ExitCode = cst.ExitCode
@@ -1066,7 +1071,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := s.db.Query(
-		`SELECT app, env, branch, COALESCE(active_slot,''), COALESCE(stopped,0), COALESCE(mode,'')
+		`SELECT app, env, branch, COALESCE(active_slot,''), COALESCE(stopped,0), COALESCE(mode,''), COALESCE(engine,'')
 		 FROM app_state ORDER BY app, env, branch`,
 	)
 	if err != nil {
@@ -1078,24 +1083,25 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	var entries []appEntry
 	for rows.Next() {
 		var e appEntry
-		var serviceMode string
+		var serviceMode, engine string
 		var stopped int
-		if err := rows.Scan(&e.App, &e.Env, &e.Branch, &e.ActiveSlot, &stopped, &serviceMode); err != nil {
+		if err := rows.Scan(&e.App, &e.Env, &e.Branch, &e.ActiveSlot, &stopped, &serviceMode, &engine); err != nil {
 			continue
 		}
 		e.Stopped = stopped != 0
 
+		runtime := s.runtimeForEngine(engine)
 		edgeName := appBaseContainerName(e.App, DeployEnv(e.Env), e.Branch)
-		e.EdgeRunning = s.runtime.IsRunning(edgeName)
+		e.EdgeRunning = runtime.IsRunning(edgeName)
 
 		if e.ActiveSlot != "" {
 			slotName := appSlotContainerName(e.App, DeployEnv(e.Env), e.Branch, e.ActiveSlot)
 			si := &slotInfo{
 				Slot:      e.ActiveSlot,
 				Container: slotName,
-				Running:   s.runtime.IsRunning(slotName),
+				Running:   runtime.IsRunning(slotName),
 			}
-			if cst := dockerInspectState(slotName); cst != nil {
+			if cst := s.laneContainerState(engine, slotName); cst != nil {
 				si.Status = cst.Status
 				si.OOMKilled = cst.OOMKilled
 				si.ExitCode = cst.ExitCode
@@ -1768,6 +1774,7 @@ func (s *Server) appLaneHasActiveWork(app string, env DeployEnv, branch string) 
 }
 
 func (s *Server) deleteLaneData(app string, env DeployEnv, branch string) (map[string]int64, []string, error) {
+	defer s.edgeRoutesChanged()
 	app = strings.TrimSpace(app)
 	branch = strings.TrimSpace(branch)
 	if !validDeployTarget(app, env, branch) {
@@ -2145,6 +2152,7 @@ func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteProjectData(app string) (map[string]int64, []string, error) {
+	defer s.edgeRoutesChanged()
 	app = strings.TrimSpace(app)
 	if app == "" {
 		return nil, nil, fmt.Errorf("app required")
@@ -2728,6 +2736,7 @@ func main() {
 	if err := httpServer.ListenAndServe(); err != nil {
 		if errors.Is(err, http.ErrServerClosed) {
 			<-stopped
+			_ = s.flushEdgePresence()
 			return
 		}
 		if strings.Contains(strings.ToLower(err.Error()), "address already in use") {
@@ -5581,6 +5590,7 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 					_ = s.saveAppState(previousState)
 				} else {
 					_, _ = s.db.Exec(`DELETE FROM app_state WHERE app=? AND env=? AND branch=?`, st.App, string(st.Env), st.Branch)
+					s.edgeRoutesChanged()
 				}
 				// Put the proxy back in step with the restored lane settings.
 				_ = s.ensureGlobalProxy()
@@ -8824,6 +8834,7 @@ func (s *Server) repairLegacyAppHostPortsFromRuntime() (int, error) {
 	}
 
 	repaired := 0
+	defer s.edgeRoutesChanged()
 	for _, candidate := range candidates {
 		runtime := s.runtimeForEngine(candidate.engine)
 		if runtime == nil {
@@ -10134,11 +10145,13 @@ func pbkdf2HMACSHA256(password, salt []byte, iter int) []byte {
 
 func (s *Server) withCORS(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Session proxy is a transparent reverse proxy for user apps.
-		// Injecting relay's dashboard CSP onto app responses breaks them.
-		if r.URL.Path != "/api/edge/session-proxy" {
-			setControlSecurityHeaders(w, r)
+		// Session proxy is a transparent reverse proxy for user apps. Relay's
+		// CSP and CORS rules are the dashboard's, and preflights are the app's.
+		if r.URL.Path == "/api/edge/session-proxy" {
+			next.ServeHTTP(w, r)
+			return
 		}
+		setControlSecurityHeaders(w, r)
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
 		s.corsMu.RLock()
 		allowAll := s.allowAllCORS

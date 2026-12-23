@@ -1,0 +1,33 @@
+{
+  "name": "across",
+  "files": ["backend/Dockerfile", "backend/go.mod", "backend/go.sum", "backend/signalling", "backend/migrations", "web-client", "relay.json", "relay.config.json"],
+  "env": {"LISTEN_ADDR": ":8080", "STUN_URLS": "none"},
+  "service_port": 8080,
+  "ready": "/healthz",
+  "ready_status": 204,
+  "binary": "/usr/local/bin/across",
+  "database": "db",
+  "mem_limit": "256m",
+  "code_file": ["backend/signalling/bench_release.go", "package main\n\nconst benchRelease = \"%s\"\n"],
+  "users": 2000,
+  "reset_sql": "DELETE FROM messages WHERE id NOT LIKE 'seed-%'; DELETE FROM call_history WHERE id NOT LIKE 'seed-%'; DELETE FROM sessions WHERE expires_at < '2099-01-01';",
+  "http": {
+    "static_page":   {"path": "/", "sweep": [1, 10, 25, 50, 100]},
+    "profile":       {"path": "/v1/me", "auth": true, "sweep": [1, 10, 25, 50, 100, 200]},
+    "send_message":  {"path": "/v1/conversations/{conv}/messages", "auth": true, "method": "POST", "body": "{\"kind\":\"text\",\"body\":\"benchmark message\"}", "sweep": [1, 25, 100], "reset": true},
+    "health_db":     {"path": "/healthz", "expect": 204, "sweep": [25]},
+    "conversations": {"path": "/v1/conversations", "auth": true, "sweep": [25]},
+    "messages":      {"path": "/v1/conversations/{conv}/messages?limit=50", "auth": true, "sweep": [25]},
+    "script_40k":    {"path": "/app/client.js", "sweep": [25]},
+    "download_35m":  {"path": "/downloads/across-0.2.1.apk", "sweep": [4]},
+    "login":         {"path": "/v1/login", "method": "POST", "body": "{\"username\":\"{user}\",\"password\":\"bench-password-1\"}", "xff": true, "sweep": [4], "paths": ["direct"], "reset": true},
+    "login_paced":   {"path": "/v1/login", "method": "POST", "body": "{\"username\":\"{user}\",\"password\":\"bench-password-1\"}", "rate": 1.1, "seconds": 5, "sweep": [1], "paths": ["full"], "modes": ["session"], "reset": true},
+    "profile_500rps": {"path": "/v1/me", "auth": true, "rate": 500, "sweep": [25]}
+  },
+  "scenarios": {
+    "websocket":  {"args": ["ws", "-pairs", "25", "-first", "1001"], "reset": true},
+    "signalling": {"args": ["call", "-pairs", "10", "-first", "1101"], "reset": true},
+    "webrtc":     {"args": ["call", "-pairs", "2", "-rtc", "-first", "1201"], "reset": true}
+  },
+  "hold": "100,500,1000,2000"
+}

@@ -728,6 +728,7 @@ func (s *Server) analyticsHostsForSelection(app string, env DeployEnv, branch st
 }
 
 func (s *Server) saveAppState(st *AppState) error {
+	defer s.edgeRoutesChanged()
 	_, err := s.db.Exec(
 		`INSERT OR REPLACE INTO app_state
 		(app, env, branch, repo_url, project_root, build_context, dockerfile, engine, current_image, previous_image, mode, host_port, host_port_explicit, service_port, public_host, public_hosts, active_slot, standby_slot, drain_until, traffic_mode, access_policy, ip_allowlist, repo_hash, expires_at, webhook_secret, notification_webhooks, traffic_split_percent, rollout_min_requests, rollout_error_percent, rollout_assess_seconds, rollout_started_at, rollout_deploy_id, rollout_status, stopped, cpu_limit, mem_limit, resource_mode, volumes, buildpack_kind, git_token, updated_at)
@@ -747,6 +748,7 @@ func (s *Server) saveAppState(st *AppState) error {
 // touching the columns actually being changed makes the two writers
 // commutative instead of last-write-wins.
 func (s *Server) saveRolloutGraduation(st *AppState) error {
+	defer s.edgeRoutesChanged()
 	_, err := s.db.Exec(
 		`UPDATE app_state SET traffic_split_percent=?, rollout_started_at=?, rollout_status=?, updated_at=?
 		 WHERE app=? AND env=? AND branch=?`,
@@ -759,6 +761,7 @@ func (s *Server) saveRolloutGraduation(st *AppState) error {
 // saveRolloutRollback is saveRolloutGraduation's counterpart for rollbackCanary
 // — same rationale, scoped to the columns a rollback actually changes.
 func (s *Server) saveRolloutRollback(st *AppState) error {
+	defer s.edgeRoutesChanged()
 	_, err := s.db.Exec(
 		`UPDATE app_state SET active_slot=?, standby_slot=?, drain_until=?, traffic_split_percent=?, rollout_started_at=?, rollout_status=?, current_image=?, repo_hash=?, updated_at=?
 		 WHERE app=? AND env=? AND branch=?`,
