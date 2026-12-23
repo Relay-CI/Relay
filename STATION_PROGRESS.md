@@ -169,6 +169,8 @@ Also passing on this code: the relayd suite on Windows, the Station suite in WSL
 
 ## Application benchmark and speed work, 23 December (not released)
 
+The code is in `89cd48b`. That commit skipped CI, so the commit after it, which changes only this file, runs CI on the same code. Do not skip CI again. A push to `main` that changes only `.md` files runs CI and does not release.
+
 `tests/appbench` runs a real application (Across) on both engines. The baseline, five repetitions on `39dd3d3` in Docker Desktop's Linux VM, is in `tests/appbench/results/2026-12-23-across-wsl2`. It led to these changes:
 
 - **Connection reuse** (`station/proxy_transport.go`, `relayd/edge_fastpath.go`): 256 idle connections per app instead of 2, closed after 4 s.
