@@ -207,3 +207,42 @@ func TestSessionPreflightReachesTheApp(t *testing.T) {
 		t.Fatalf("preflight answered by Relay: %d %v", w.Code, w.Header())
 	}
 }
+
+func BenchmarkEdgeSessionToken(b *testing.B) {
+	s := &Server{dataDir: b.TempDir()}
+	token, err := s.edgeSessionToken("demo", EnvProd, "main")
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if got, err := s.edgeSessionToken("demo", EnvProd, "main"); err != nil || got != token {
+				b.Error("wrong lane token")
+			}
+		}
+	})
+}
+
+func TestEdgeTokenCacheLaneIsolation(t *testing.T) {
+	s := &Server{dataDir: t.TempDir()}
+	other := &Server{dataDir: t.TempDir()}
+	seen := map[string]string{}
+	for i := 0; i < 2*len(s.edgeTokens); i++ {
+		branch := fmt.Sprintf("release-%d", i)
+		token, err := s.edgeSessionToken("demo", EnvProd, branch)
+		if err != nil || token == "" || seen[token] != "" {
+			t.Fatalf("token reused for %s and %s: %v", branch, seen[token], err)
+		}
+		seen[token] = branch
+	}
+	for token, branch := range seen {
+		if got, err := s.edgeSessionToken("demo", EnvProd, branch); err != nil || got != token {
+			t.Fatal("lane token changed after eviction")
+		}
+		if got, err := other.edgeSessionToken("demo", EnvProd, branch); err != nil || got == token {
+			t.Fatal("token reused across servers")
+		}
+	}
+}

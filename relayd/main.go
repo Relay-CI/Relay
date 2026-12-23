@@ -403,6 +403,7 @@ type Server struct {
 	caddyLogsDir          string
 	httpAddr              string
 	edgeTokenMu           sync.Mutex
+	edgeTokens            [128]atomic.Pointer[laneToken]
 	edgeTokenKey          []byte
 	edgePresenceMu        sync.Mutex
 	edgePresenceReady     bool
@@ -6668,7 +6669,9 @@ func (s *Server) runDeploy(job DeployJob) {
 		log("selected buildpack: %s", pack.Name())
 
 		var err error
-		plan, err = pack.Plan(req, projectRootDir, cfg)
+		planReq := req
+		planReq.Engine = engine
+		plan, err = pack.Plan(planReq, projectRootDir, cfg)
 		if err != nil {
 			end := time.Now()
 			d.Status = StatusFailed
@@ -7840,7 +7843,10 @@ func (s *Server) runSlotContainer(log func(string, ...any), app string, env Depl
 }
 
 func (s *Server) edgeProxyLock(app string, env DeployEnv, branch string) *sync.Mutex {
-	key := fmt.Sprintf("%s__%s__%s", app, env, branch)
+	key := app + "__" + string(env) + "__" + branch
+	if lock, ok := s.edgeProxyLocks.Load(key); ok {
+		return lock.(*sync.Mutex)
+	}
 	lock, _ := s.edgeProxyLocks.LoadOrStore(key, &sync.Mutex{})
 	return lock.(*sync.Mutex)
 }

@@ -1,5 +1,9 @@
 # Relay documentation
 
+[Relay](https://relayd.run) · [Get started](https://relayd.run/get-started) · [Documentation](https://relayd.run/docs)
+
+The guides below are the local copies for this checkout.
+
 Relay deploys apps on your own server. The `relay` CLI runs on your computer; the `relayd` agent runs on the machine that builds and hosts your apps.
 
 ## Learn and deploy
@@ -8,7 +12,7 @@ Relay deploys apps on your own server. The `relay` CLI runs on your computer; th
 | --- | --- |
 | Deploy an app for the first time | [First deployment](getting-started.md) |
 | Deploy a multi-service project | [Application stacks](stacks.md) |
-| Compare Station and Docker startup | [Station measurements](station-performance.md) |
+| Compare Station builds and startup times | [Station measurements](station-performance.md) |
 | Understand the configuration files | [Configuration guide](configuration.md) |
 | Fix a connection, build, or routing problem | [Troubleshooting](troubleshooting.md) |
 | Find a CLI command or flag | [CLI reference](../relay-client/README.md) |

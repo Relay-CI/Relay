@@ -81,3 +81,14 @@ func TestProxyTCPGenerationDrain(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveProxyRouteGeneration(t *testing.T) {
+	old := prepareProxyRoute(&SlotRecord{TrafficMode: "session", PublicHost: "App.Example:443", SessionURL: "http://old:8080/edge?app=a", SessionToken: "old"})
+	next := prepareProxyRoute(&SlotRecord{TrafficMode: "session", SessionURL: "http://new:8080/edge?app=b", SessionToken: "new"})
+	if old.publicHost != "app.example" || old.session.Host != "old:8080" || old.session.RawQuery != "app=a" || old.SessionToken != "old" || next.session.Host != "new:8080" || next.SessionToken != "new" {
+		t.Fatal("route generation mixed session details")
+	}
+	if prepareProxyRoute(&SlotRecord{TrafficMode: "edge", SessionURL: old.SessionURL}).session != nil {
+		t.Fatal("edge route retained a session endpoint")
+	}
+}

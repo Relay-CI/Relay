@@ -16,6 +16,7 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -32,10 +33,9 @@ import (
 	"time"
 )
 
-// ociPullMu serialises concurrent pulls of the same image so two builds
-// starting at the same time don't corrupt the shared rootfs cache.
-// A single mutex is sufficient: pulls are I/O-bound and infrequent.
-var ociPullMu sync.Mutex
+// Bound concurrent registry traffic across builds in this process. Cached
+// images are immutable after publication and don't need a download slot.
+var ociPullSlot = make(chan struct{}, 1)
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -121,7 +121,7 @@ type ociClient struct {
 }
 
 // newOCIClient parses an image reference and creates an authenticated client.
-func newOCIClient(image string) (*ociClient, error) {
+func newOCIClient(ctx context.Context, image string) (*ociClient, error) {
 	registry, repo, tag := parseImageRef(image)
 	c := &ociClient{
 		registry: registry,
@@ -129,7 +129,7 @@ func newOCIClient(image string) (*ociClient, error) {
 		tag:      tag,
 		http:     &http.Client{Timeout: 5 * time.Minute},
 	}
-	if err := c.fetchToken(); err != nil {
+	if err := c.fetchToken(ctx); err != nil {
 		return nil, fmt.Errorf("auth %s: %w", image, err)
 	}
 	return c, nil
@@ -167,7 +167,7 @@ func parseImageRef(image string) (registry, repo, tag string) {
 // fetchToken gets an anonymous bearer token from Docker Hub auth service.
 // For private registries without this auth endpoint the token stays empty
 // and requests are sent unauthenticated (works for public ghcr.io images).
-func (c *ociClient) fetchToken() error {
+func (c *ociClient) fetchToken(ctx context.Context) error {
 	if c.registry != "registry-1.docker.io" {
 		// Try Docker-compatible token endpoint; skip if unavailable.
 		return nil
@@ -176,7 +176,11 @@ func (c *ociClient) fetchToken() error {
 		"https://auth.docker.io/token?service=registry.docker.io&scope=repository:%s:pull",
 		url.QueryEscape(c.repo),
 	)
-	resp, err := c.http.Get(authURL)
+	req, err := http.NewRequestWithContext(ctx, "GET", authURL, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return err
 	}
@@ -194,9 +198,9 @@ func (c *ociClient) fetchToken() error {
 	return nil
 }
 
-func (c *ociClient) get(path string, accepts ...string) (*http.Response, error) {
+func (c *ociClient) getContext(ctx context.Context, path string, accepts ...string) (*http.Response, error) {
 	u := fmt.Sprintf("https://%s%s", c.registry, path)
-	req, err := http.NewRequest("GET", u, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -215,20 +219,30 @@ func (c *ociClient) get(path string, accepts ...string) (*http.Response, error) 
 // directory and a BuildManifest with CMD/env/port from the image config.
 // If the image is already cached, it returns immediately.
 //
-// Pull is serialised by ociPullMu to prevent two concurrent builds from
+// Pull is serialised by ociPullSlot to prevent two concurrent builds from
 // corrupting the shared cache when they both pull the same base image.
 // On failure the partial rootfs is removed so subsequent calls retry cleanly.
-func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest *BuildManifest, err error) {
+func PullImage(image string, logf func(string, ...any)) (string, *BuildManifest, error) {
+	return pullImage(context.Background(), image, logf)
+}
+
+func pullImage(ctx context.Context, image string, logf func(string, ...any)) (rootfs string, manifest *BuildManifest, err error) {
 	if _, digest, ok := strings.Cut(image, "@"); ok && !validDigest(digest) {
 		return "", nil, fmt.Errorf("invalid image digest")
 	}
 	rootfs = ociRootfsDir(image)
 
-	ociPullMu.Lock()
-	defer ociPullMu.Unlock()
-
-	// Re-check inside the lock: another goroutine may have completed the pull.
-	if ociImageCached(image) {
+	cached := ociImageCached(image)
+	if !cached {
+		select {
+		case ociPullSlot <- struct{}{}:
+			defer func() { <-ociPullSlot }()
+		case <-ctx.Done():
+			return "", nil, ctx.Err()
+		}
+		cached = ociImageCached(image)
+	}
+	if cached {
 		logf("image %s: cached", image)
 		manifest, err = loadManifest(rootfs)
 		if err != nil {
@@ -251,12 +265,12 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 	defer os.RemoveAll(staging)
 	rootfs = staging
 
-	client, err := newOCIClient(image)
+	client, err := newOCIClient(ctx, image)
 	if err != nil {
 		return "", nil, err
 	}
 
-	mf, err := client.fetchManifest()
+	mf, err := client.fetchManifest(ctx)
 	if err != nil {
 		return "", nil, fmt.Errorf("manifest: %w", err)
 	}
@@ -266,38 +280,23 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 	}
 
 	logf("image %s: %d layer(s)", image, len(mf.Layers))
-	for i, layer := range mf.Layers {
-		if layer == nil || !validDigest(layer.Digest) {
-			return "", nil, fmt.Errorf("invalid layer descriptor")
-		}
-		logf("  layer %d/%d  %s  %.1fMB", i+1, len(mf.Layers),
-			layer.Digest[:19], float64(layer.Size)/(1024*1024))
-		if err := client.extractLayer(layer.Digest, rootfs); err != nil {
-			return "", nil, fmt.Errorf("layer %s: %w", layer.Digest[:12], err)
-		}
+	cfg, err := client.pullLayers(ctx, mf, rootfs, logf)
+	if err != nil {
+		return "", nil, err
 	}
 
-	// Parse image config for CMD/ENV/EXPOSE.
 	manifest = &BuildManifest{Env: map[string]string{}}
-	if mf.Config != nil {
-		cfg, cfgErr := client.fetchConfig(mf.Config.Digest)
-		if cfgErr != nil {
-			return "", nil, cfgErr
-		}
-		{
-			manifest.Cmd = cfg.Config.Cmd
-			manifest.Entrypoint = cfg.Config.Entrypoint
-			manifest.User = cfg.Config.User
-			manifest.WorkDir = cfg.Config.WorkingDir
-			for _, e := range cfg.Config.Env {
-				k, v := parseEnv(e)
-				manifest.Env[k] = v
-			}
-			for port := range cfg.Config.ExposedPorts {
-				fmt.Sscanf(strings.Split(port, "/")[0], "%d", &manifest.Port)
-				break
-			}
-		}
+	manifest.Cmd = cfg.Config.Cmd
+	manifest.Entrypoint = cfg.Config.Entrypoint
+	manifest.User = cfg.Config.User
+	manifest.WorkDir = cfg.Config.WorkingDir
+	for _, e := range cfg.Config.Env {
+		k, v := parseEnv(e)
+		manifest.Env[k] = v
+	}
+	for port := range cfg.Config.ExposedPorts {
+		fmt.Sscanf(strings.Split(port, "/")[0], "%d", &manifest.Port)
+		break
 	}
 
 	// Save manifest alongside rootfs so cached loads work.
@@ -313,7 +312,7 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 		return "", nil, err
 	}
 	if err = os.Rename(rootfs, final); err != nil {
-		// ociPullMu only covers this process. Every image build is a process of
+		// ociPullSlot only covers this process. Every image build is a process of
 		// its own, so another one may have published the same image meanwhile.
 		if !ociImageCached(image) {
 			return "", nil, err
@@ -330,9 +329,9 @@ func PullImage(image string, logf func(string, ...any)) (rootfs string, manifest
 
 // fetchManifest retrieves the image manifest. Handles multi-arch image indexes
 // by selecting the native Linux entry automatically.
-func (c *ociClient) fetchManifest() (*ociManifest, error) {
+func (c *ociClient) fetchManifest(ctx context.Context) (*ociManifest, error) {
 	path := fmt.Sprintf("/v2/%s/manifests/%s", c.repo, c.tag)
-	resp, err := c.get(path,
+	resp, err := c.getContext(ctx, path,
 		"application/vnd.docker.distribution.manifest.v2+json",
 		"application/vnd.oci.image.manifest.v1+json",
 		"application/vnd.docker.distribution.manifest.list.v2+json",
@@ -365,7 +364,7 @@ func (c *ociClient) fetchManifest() (*ociManifest, error) {
 				}
 				c.indexSeen = true
 				c.tag = entry.Digest
-				return c.fetchManifest()
+				return c.fetchManifest(ctx)
 			}
 		}
 		return nil, fmt.Errorf("no linux/%s manifest in image index", runtime.GOARCH)
@@ -378,9 +377,9 @@ func (c *ociClient) fetchManifest() (*ociManifest, error) {
 }
 
 // fetchConfig retrieves and parses the image config blob.
-func (c *ociClient) fetchConfig(digest string) (*ociConfig, error) {
+func (c *ociClient) fetchConfig(ctx context.Context, digest string) (*ociConfig, error) {
 	path := fmt.Sprintf("/v2/%s/blobs/%s", c.repo, digest)
-	resp, err := c.get(path)
+	resp, err := c.getContext(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -392,20 +391,81 @@ func (c *ociClient) fetchConfig(digest string) (*ociConfig, error) {
 	return &cfg, decodeDescriptor(resp.Body, digest, &cfg)
 }
 
-// extractLayer downloads a layer blob and extracts it into destDir.
-// Supports gzip-compressed tar (the standard) and uncompressed tar.
-// Applies OCI whiteout semantics: files named .wh.<name> delete <name>.
-func (c *ociClient) extractLayer(digest, destDir string) error {
-	if !validDigest(digest) {
-		return fmt.Errorf("invalid layer digest")
+// Fetch the config and up to three distinct blobs concurrently. Only the
+// caller extracts files, in manifest order, including repeated layers.
+// A failed pull cancels outstanding requests before removing its staging tree.
+func (c *ociClient) pullLayers(parent context.Context, mf *ociManifest, rootfs string, logf func(string, ...any)) (*ociConfig, error) {
+	type blob struct {
+		digest, path string
+		ready        chan struct{}
 	}
-	// Check per-layer cache first to avoid re-downloading on re-pull.
-	layerCacheFile := filepath.Join(ociCacheDir(), "layers", digest[7:]) // strip "sha256:"
-	if _, err := os.Stat(layerCacheFile); err != nil {
-		if err := c.downloadLayer(digest, layerCacheFile); err != nil {
-			return err
+	blobs := make(map[string]*blob)
+	jobs := make(chan *blob, len(mf.Layers))
+	for _, layer := range mf.Layers {
+		if layer == nil || !validDigest(layer.Digest) {
+			return nil, fmt.Errorf("invalid layer descriptor")
+		}
+		if blobs[layer.Digest] != nil {
+			continue
+		}
+		b := &blob{digest: layer.Digest, path: filepath.Join(ociCacheDir(), "layers", layer.Digest[7:]), ready: make(chan struct{})}
+		blobs[b.digest] = b
+		jobs <- b
+	}
+	close(jobs)
+	ctx, cancel := context.WithCancelCause(parent)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel(nil)
+	var cfg *ociConfig
+	var cfgErr error
+	configReady := make(chan struct{})
+	wg.Go(func() {
+		cfg, cfgErr = c.fetchConfig(ctx, mf.Config.Digest)
+		if cfgErr != nil {
+			cancel(cfgErr)
+		}
+		close(configReady)
+	})
+	for range min(3, len(blobs)) {
+		wg.Go(func() {
+			for b := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				_, err := os.Stat(b.path)
+				if os.IsNotExist(err) {
+					err = c.downloadLayer(ctx, b.digest, b.path)
+				}
+				if err != nil {
+					cancel(fmt.Errorf("layer %s: %w", b.digest[:12], err))
+					return
+				}
+				close(b.ready)
+			}
+		})
+	}
+	for i, layer := range mf.Layers {
+		b := blobs[layer.Digest]
+		logf("  layer %d/%d  %s  %.1fMB", i+1, len(mf.Layers), b.digest[:19], float64(layer.Size)/(1024*1024))
+		select {
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		case <-b.ready:
+		}
+		if err := context.Cause(ctx); err != nil {
+			return nil, err
+		}
+		if err := extractCachedLayer(b.digest, b.path, rootfs); err != nil {
+			return nil, fmt.Errorf("layer %s: %w", b.digest[:12], err)
 		}
 	}
+	<-configReady
+	return cfg, cfgErr
+}
+
+// Verify the same open file we extract, even on cache hits.
+func extractCachedLayer(digest, layerCacheFile, destDir string) error {
 	f, err := os.Open(layerCacheFile)
 	if err != nil {
 		return err
@@ -424,12 +484,12 @@ func (c *ociClient) extractLayer(digest, destDir string) error {
 	return applyLayerFile(f, destDir)
 }
 
-func (c *ociClient) downloadLayer(digest, destFile string) error {
+func (c *ociClient) downloadLayer(ctx context.Context, digest, destFile string) error {
 	if err := os.MkdirAll(filepath.Dir(destFile), 0755); err != nil {
 		return err
 	}
 	path := fmt.Sprintf("/v2/%s/blobs/%s", c.repo, digest)
-	resp, err := c.get(path)
+	resp, err := c.getContext(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -447,9 +507,10 @@ func (c *ociClient) downloadLayer(digest, destFile string) error {
 	defer os.Remove(tmp)
 	h := sha256.New()
 	_, err = io.Copy(f, io.TeeReader(resp.Body, h))
-	f.Close()
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
 	if err != nil {
-		_ = os.Remove(tmp)
 		return err
 	}
 
@@ -515,6 +576,7 @@ func applyTar(tr *tar.Reader, destDir string) error {
 		return err
 	}
 	defer root.Close()
+	buf := make([]byte, 32*1024)
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -576,7 +638,8 @@ func applyTar(tr *tar.Reader, destDir string) error {
 				if err != nil {
 					return err
 				}
-				_, writeErr := io.Copy(f, tr)
+				// Avoid allocating a new transfer buffer for every small file.
+				_, writeErr := io.CopyBuffer(struct{ io.Writer }{f}, tr, buf)
 				closeErr := f.Close()
 				if writeErr != nil {
 					return writeErr

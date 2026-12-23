@@ -2,7 +2,9 @@
 
 # relayd — Relay Agent
 
-`relayd` is the local deployment agent for Relay-CI. It receives deploy requests over HTTP, builds app artifacts from simple buildpacks (Next.js, Vite, Expo Web, Sprint UI, Bun, Node, Go, .NET, Python, Ruby, Java, Rust, C/C++, WASM Static, Static), runs lanes with Docker or the experimental Vessel backend, stores deploy history in SQLite, and exposes logs + a fast sync-based deploy flow (no GitHub required).
+[Relay](https://relayd.run) · [Agent reference](https://relayd.run/docs/agent) · [All docs](https://relayd.run/docs)
+
+`relayd` is the local deployment agent for Relay-CI. It receives deploy requests over HTTP, builds app artifacts from simple buildpacks (Next.js, Vite, Expo Web, Sprint UI, Bun, Node, Go, .NET, Python, Ruby, Java, Rust, C/C++, WASM Static, Static), runs lanes with Docker or the experimental Station runtime, stores deploy history in SQLite, and exposes logs + a fast sync-based deploy flow (no GitHub required).
 
 ## Features
 

@@ -151,3 +151,27 @@ CMD ["serve"]
 		t.Fatalf("%d layers over the budget", len(left))
 	}
 }
+
+func TestFinalStageSkipsOnlyTailHashes(t *testing.T) {
+	src := t.TempDir()
+	file := filepath.Join(src, "asset")
+	if err := os.WriteFile(file, []byte("first"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cp := DFInstruction{Kind: DFCopy, Srcs: []string{"asset"}, Dest: "/asset"}
+	stage := DFStage{Instructions: []DFInstruction{cp, {Kind: DFRun, Shell: "true"}, cp}}
+	final := instructionKeys(stage, src, nil, true)
+	intermediate := instructionKeys(stage, src, nil, false)
+	if final[1] == "" || final[1] != intermediate[1] || final[2] != "" || intermediate[2] == "" {
+		t.Fatalf("unexpected keys %q %q", final, intermediate)
+	}
+	if err := os.WriteFile(file, []byte("second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if instructionKeys(stage, src, nil, true)[1] == final[1] {
+		t.Fatal("ignored input before RUN")
+	}
+	if instructionKeys(DFStage{Instructions: []DFInstruction{cp}}, src, nil, true)[0] != "" {
+		t.Fatal("hashed COPY-only output")
+	}
+}

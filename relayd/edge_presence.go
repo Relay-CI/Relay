@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -94,7 +95,26 @@ func (s *Server) forgetEdgeSlotUpstreams(name string) {
 	})
 }
 
+type tokenLane struct {
+	app    string
+	env    DeployEnv
+	branch string
+}
+type laneToken struct {
+	lane  tokenLane
+	token string
+}
+
+var laneSeed = maphash.MakeSeed()
+
+// The signing key lives for the server lifetime. Bound the cache even for
+// unknown lanes and compare the entire lane on every hit. Collisions evict.
 func (s *Server) edgeSessionToken(app string, env DeployEnv, branch string) (string, error) {
+	lane := tokenLane{app, env, branch}
+	entry := &s.edgeTokens[maphash.Comparable(laneSeed, lane)%uint64(len(s.edgeTokens))]
+	if cached := entry.Load(); cached != nil && cached.lane == lane {
+		return cached.token, nil
+	}
 	s.edgeTokenMu.Lock()
 	defer s.edgeTokenMu.Unlock()
 	// The key is kept outside the app-state API and survives a restart. A
@@ -125,7 +145,9 @@ func (s *Server) edgeSessionToken(app string, env DeployEnv, branch string) (str
 	s.edgeTokenKey = key
 	mac := hmac.New(sha256.New, key)
 	_, _ = io.WriteString(mac, app+"\x00"+string(env)+"\x00"+branch)
-	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
+	token := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	entry.Store(&laneToken{lane, token})
+	return token, nil
 }
 
 func edgeSessionProxyURL(port int, host string, app string, env DeployEnv, branch string) string {
@@ -266,9 +288,12 @@ func headTag(b []byte) int {
 }
 
 func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) {
-	app := firstNonEmpty(r.Header.Get("X-Relay-Lane-App"), r.URL.Query().Get("app"))
-	env := normalizeDeployEnv(firstNonEmpty(r.Header.Get("X-Relay-Lane-Env"), r.URL.Query().Get("env")))
-	branch := firstNonEmpty(r.Header.Get("X-Relay-Lane-Branch"), r.URL.Query().Get("branch"))
+	app, rawEnv, branch := r.Header.Get("X-Relay-Lane-App"), r.Header.Get("X-Relay-Lane-Env"), r.Header.Get("X-Relay-Lane-Branch")
+	if strings.TrimSpace(app) == "" || strings.TrimSpace(rawEnv) == "" || strings.TrimSpace(branch) == "" {
+		q := r.URL.Query()
+		app, rawEnv, branch = firstNonEmpty(app, q.Get("app")), firstNonEmpty(rawEnv, q.Get("env")), firstNonEmpty(branch, q.Get("branch"))
+	}
+	env := normalizeDeployEnv(rawEnv)
 	if !validDeployTarget(app, env, branch) {
 		http.Error(w, "invalid lane", http.StatusBadRequest)
 		return
@@ -312,7 +337,7 @@ func (s *Server) handleEdgeSessionProxy(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	now := time.Now()
-	cookieName := edgeCookieName(app, env, branch)
+	cookieName := route.cookieName
 	id := ""
 	if cookie, cookieErr := r.Cookie(cookieName); cookieErr == nil {
 		id, _, _ = strings.Cut(cookie.Value, ".")

@@ -1,6 +1,6 @@
 # Relay Docs Site
 
-This folder contains the Relay documentation and marketing site built with Next.js (App Router). Open `/docs` for the documentation index or `/get-started` for the first deployment guide.
+This folder contains the Relay documentation and marketing site built with Next.js (App Router). Visit [relayd.run](https://relayd.run), browse the [documentation](https://relayd.run/docs), or follow the [first deployment guide](https://relayd.run/get-started).
 
 ## Local development
 

@@ -1031,6 +1031,12 @@ func (b *GoBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConfig) 
 	}
 	runImg := getenv("RELAY_GO_RUN_IMAGE", "gcr.io/distroless/base-debian12")
 	port := firstNonZero(req.ServicePort, 8080)
+	// Station's explicit mounts are private to one build. Its regular
+	// dependency layer and compiler cache survive the next source edit.
+	runPrefix := "RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build "
+	if req.Engine == EngineStation && req.BuildCmd == "" && req.InstallCmd == "" {
+		runPrefix = "RUN "
+	}
 	install := firstNonEmpty(req.InstallCmd, "go mod download")
 	build := firstNonEmpty(req.BuildCmd, `CGO_ENABLED=0 GOOS=linux go build `+flags+`-trimpath -ldflags="-s -w" -o /out/app `+target)
 	start := firstNonEmpty(req.StartCmd, "/app/app")
@@ -1056,9 +1062,9 @@ func (b *GoBuildpack) Plan(req DeployRequest, repoDir string, cfg *RelayConfig) 
 			df := fmt.Sprintf(`FROM %s AS builder
 WORKDIR /src
 COPY %s ./
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build %s
+%s%s
 COPY %s .
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build %s
+%s%s
 FROM %s
 WORKDIR /app
 COPY --from=builder /out/app /app/app
@@ -1066,7 +1072,7 @@ COPY --from=builder /out/app /app/app
 EXPOSE %d
 USER 65532:65532
 ENTRYPOINT ["/app/app"]
-`, firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg), modFiles, install, firstNonEmpty(prefix, "."), build, firstNonEmpty(cfgStr(cfg, "RunImage"), runImg), assets.String(), port, port)
+`, firstNonEmpty(cfgStr(cfg, "BuildImage"), buildImg), modFiles, runPrefix, install, firstNonEmpty(prefix, "."), runPrefix, build, firstNonEmpty(cfgStr(cfg, "RunImage"), runImg), assets.String(), port, port)
 			return os.WriteFile(filepath.Join(repoDir, "Dockerfile"), []byte(df), 0644)
 		},
 		// Verify is not performed on host; docker build will fail if build step fails.

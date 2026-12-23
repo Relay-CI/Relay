@@ -414,7 +414,10 @@ func validateRoute(rec *SlotRecord) error {
 }
 func proxyTargetForRequest(rec *SlotRecord, r *http.Request) proxyTargetMeta {
 	slot := rec.ActiveSlot
-	override := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("__relay_target")))
+	var override string
+	if r.URL.RawQuery != "" {
+		override = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("__relay_target")))
+	}
 	if override == "" && rec.StandbyWeight > 0 && rec.StandbyUpstream != "" && (weightedCursor.Add(37)%100) < uint64(rec.StandbyWeight) {
 		slot = rec.StandbySlot
 	}
@@ -453,6 +456,22 @@ func proxyTargetForRequest(rec *SlotRecord, r *http.Request) proxyTargetMeta {
 
 type routeContextKey struct{}
 
+// Publish the parsed URL with its record so an in-flight request always uses
+// the session token and endpoint from the same route generation.
+type liveProxyRoute struct {
+	*SlotRecord
+	publicHost string
+	session    *url.URL
+}
+
+func prepareProxyRoute(rec *SlotRecord) *liveProxyRoute {
+	route := &liveProxyRoute{SlotRecord: rec, publicHost: stripProxyHostPort(rec.PublicHost)}
+	if rec.TrafficMode == "session" && rec.SessionURL != "" {
+		route.session, _ = url.Parse(rec.SessionURL)
+	}
+	return route
+}
+
 func runProxyDaemon() {
 	if len(os.Args) < 3 {
 		fmt.Fprintln(os.Stderr, "proxy daemon: missing app name")
@@ -480,8 +499,8 @@ func runProxyDaemon() {
 		log.Fatal(err)
 	}
 	defer listener.Close()
-	var current atomic.Pointer[SlotRecord]
-	current.Store(rec)
+	var current atomic.Pointer[liveProxyRoute]
+	current.Store(prepareProxyRoute(rec))
 	var reloadMu sync.Mutex
 	reload := func(expected uint64, candidate *SlotRecord) bool {
 		reloadMu.Lock()
@@ -489,12 +508,12 @@ func runProxyDaemon() {
 		active := current.Load()
 		if candidate != nil {
 			if expected == active.Generation {
-				return reflect.DeepEqual(active, candidate)
+				return reflect.DeepEqual(active.SlotRecord, candidate)
 			}
 			if candidate.App != app || candidate.PID != os.Getpid() || candidate.ProxyPort != active.ProxyPort || candidate.Transport != active.Transport || candidate.Journal == "" || candidate.Journal != active.Journal || expected != candidate.Generation || expected <= active.Generation {
 				return false
 			}
-			current.Store(candidate)
+			current.Store(prepareProxyRoute(candidate))
 			return true
 		}
 		if expected != 0 && active.Generation >= expected {
@@ -505,7 +524,7 @@ func runProxyDaemon() {
 			return false
 		}
 		if fresh.Generation > active.Generation || fresh.Generation == 0 && active.Generation == 0 {
-			current.Store(fresh)
+			current.Store(prepareProxyRoute(fresh))
 		}
 		return expected == 0 || current.Load().Generation == expected
 	}
@@ -538,14 +557,13 @@ func runProxyDaemon() {
 		Transport:  sessionTransport{proxyTransport},
 		BufferPool: &proxyBuffers,
 		Director: func(req *http.Request) {
-			cfg := req.Context().Value(routeContextKey{}).(*SlotRecord)
-			meta := proxyTargetForRequest(cfg, req)
-			original := req.URL.RequestURI()
+			cfg := req.Context().Value(routeContextKey{}).(*liveProxyRoute)
+			meta := proxyTargetForRequest(cfg.SlotRecord, req)
 			ctx := context.WithValue(req.Context(), proxyTargetKey{}, meta)
 			*req = *req.WithContext(ctx)
 			if cfg.TrafficMode == "session" && cfg.SessionURL != "" {
-				target, err := url.Parse(cfg.SessionURL)
-				if err == nil {
+				if target := cfg.session; target != nil {
+					original := req.URL.RequestURI()
 					req.URL.Scheme, req.URL.Host, req.URL.Path, req.URL.RawQuery = target.Scheme, target.Host, target.Path, target.RawQuery
 					req.URL.RawPath = ""
 					req.Header.Set("X-Relay-Original-Uri", original)
@@ -569,7 +587,7 @@ func runProxyDaemon() {
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			meta, _ := resp.Request.Context().Value(proxyTargetKey{}).(proxyTargetMeta)
-			cfg := resp.Request.Context().Value(routeContextKey{}).(*SlotRecord)
+			cfg := resp.Request.Context().Value(routeContextKey{}).(*liveProxyRoute)
 			resp.Header.Del("X-Powered-By")
 			if cfg.TrafficMode != "session" || cfg.SessionURL == "" {
 				resp.Header.Set("X-Relay-Target", meta.Slot)
@@ -589,11 +607,11 @@ func runProxyDaemon() {
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		cfg := current.Load()
-		if cfg.PublicHost != "" && stripProxyHostPort(r.Host) != stripProxyHostPort(cfg.PublicHost) {
+		if cfg.PublicHost != "" && stripProxyHostPort(r.Host) != cfg.publicHost {
 			http.NotFound(w, r)
 			return
 		}
-		status, msg, granted := authorizeEdgeRequest(cfg, r)
+		status, msg, granted := authorizeEdgeRequest(cfg.SlotRecord, r)
 		if status != http.StatusNoContent {
 			if status == http.StatusServiceUnavailable {
 				w.Header().Set("Retry-After", "5")
@@ -611,7 +629,7 @@ func runProxyDaemon() {
 	// only a local edge proxy should reach the app). Default: all addresses.
 	log.Printf("[proxy:%s] listening on %s active=%s standby=%s traffic=%s host=%s", app, addr, rec.ActiveUpstream, rec.StandbyUpstream, rec.TrafficMode, rec.PublicHost)
 	if rec.Transport == "tcp" {
-		if err := serveStationTCP(listener, func() *SlotRecord { return current.Load() }); err != nil {
+		if err := serveStationTCP(listener, func() *SlotRecord { return current.Load().SlotRecord }); err != nil {
 			log.Fatal(err)
 		}
 		return

@@ -1,5 +1,7 @@
 # relay-mcp
 
+[Relay](https://relayd.run) · [MCP setup](https://relayd.run/docs/mcp) · [All docs](https://relayd.run/docs)
+
 Model Context Protocol server for [Relay](https://github.com/Relay-CI/Relay). Connect Cursor, Claude Desktop, VS Code, or another MCP-aware client to inspect and operate a Relay agent.
 
 The client launches this package as a **local stdio process**. That process connects to `relayd` over HTTP/HTTPS or a local Unix socket. It does not upload your app source: use `relay deploy --stream` in your app folder, then inspect the deployment through MCP.

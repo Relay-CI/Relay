@@ -373,3 +373,25 @@ func TestGoBuildpackModuleWithoutChecksums(t *testing.T) {
 		t.Fatal(string(df))
 	}
 }
+
+func TestGoBuildpackStationCache(t *testing.T) {
+	dir := t.TempDir()
+	mustWriteTestFile(t, filepath.Join(dir, "go.mod"), "module demo\n\ngo 1.25.0\n")
+	for _, req := range []DeployRequest{{Engine: EngineDocker}, {Engine: EngineStation}, {Engine: EngineStation, BuildCmd: "go build ./cmd"}} {
+		plan, err := (&GoBuildpack{}).Plan(req, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := plan.WriteDockerfile(dir); err != nil {
+			t.Fatal(err)
+		}
+		df, err := os.ReadFile(filepath.Join(dir, "Dockerfile"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantMounts := req.Engine == EngineDocker || req.BuildCmd != ""
+		if strings.Contains(string(df), "--mount=") != wantMounts || (!wantMounts && (!strings.Contains(string(df), "RUN go mod download\n") || !strings.Contains(string(df), "RUN CGO_ENABLED=0 GOOS=linux go build "))) {
+			t.Fatal(string(df))
+		}
+	}
+}

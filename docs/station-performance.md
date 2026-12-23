@@ -1,5 +1,41 @@
 # Station performance and compatibility
 
+[Relay](https://relayd.run) · [Get started](https://relayd.run/get-started) · [Agent reference](https://relayd.run/docs/agent)
+
+## Cold builds and source edits
+
+Station downloads up to three image layers at once, checks their digests and extracts them in order. During an uncached `RUN`, Station can fetch the next stage's independent base image while the current stage installs dependencies or compiles.
+
+For Go projects, keep the module files ahead of the source copy so a code edit can reuse downloaded modules. Relay generates this layout for the default Station Go buildpack. For a custom Dockerfile, this example assumes a root Go module with a committed `go.sum` and a main package in the project root.
+
+```dockerfile
+FROM golang:1.25-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -o /out/app .
+FROM alpine:3.22
+COPY --from=build /out/app /app
+USER 65532:65532
+ENTRYPOINT ["/app"]
+```
+
+Look for `[build] reusing Go compiler cache` after editing source. Station saves the first successful compile's cache when a simple `go build` ends an intermediate stage running as root with the default cache path. Later builds use private copies of changed cache files. A changed dependency layer, build command, or base image starts a new cache. Explicit cache mounts remain private to one build. The compiler cache shares the `STATION_BUILD_CACHE_MB` budget with build layers.
+
+### Across measurements on December 23, 2026
+
+On Docker Desktop with four CPUs and a 5 GB memory limit, three cold builds per version started with separate, empty Station state directories. Each timing covers `station build-dockerfile` through image creation, including public registry and Go module downloads. Network speed varied between runs.
+
+| Cold build | Median | Individual times |
+| --- | ---: | --- |
+| Before parallel downloads | 66.61 s | 66.61, 88.43, 57.87 s |
+| With parallel downloads | 50.68 s | 50.68, 48.20, 97.19 s |
+
+All six binaries had the same SHA-256 digest. The median fell by 24%, though the slowest run used parallel downloads. Three runs per version give a local comparison with substantial variation.
+
+In a separate [warm deployment test](../STATION_PROGRESS.md#go-rebuilds-on-docker-desktop), five Go edits took 2.35 s at the median and five asset-only edits took 1.13 s. Those timings include rollout and readiness.
+
 ## Choosing an engine
 
 Use `relay deploy --engine station` for one lane. Set `RELAY_DEFAULT_ENGINE=station` on relayd to try Station as the default on a test server. Existing lane settings and explicit CLI or project engine choices still take precedence. To let the agent decide, omit the engine from both local configuration files. Docker remains the default without this setting.

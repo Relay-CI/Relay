@@ -73,13 +73,18 @@ func BuildDockerfile(ctx context.Context, dockerfilePath, contextDir, outDir str
 
 	for i, stage := range df.Stages {
 		isFinal := i == len(df.Stages)-1
-		m, workspace, err := buildStage(i, stage, isFinal, sctx)
-		if workspace != nil {
-			defer workspace.Close() //nolint:gocritic
+		sctx.nextImage = ""
+		if !isFinal {
+			next := df.Stages[i+1].Image
+			if !strings.EqualFold(next, "scratch") && !strings.EqualFold(next, stage.Name) && next != fmt.Sprint(i) && stageDirs[strings.ToLower(next)] == "" {
+				sctx.nextImage = next
+			}
 		}
+		m, workspace, err := buildStage(i, stage, isFinal, sctx)
 		if err != nil {
 			return nil, fmt.Errorf("stage %d (%s): %w", i, stage.Image, err)
 		}
+		defer workspace.Close() //nolint:gocritic
 		for _, name := range []string{fmt.Sprint(i), strings.ToLower(stage.Name)} {
 			if name != "" {
 				stageDirs[name], sctx.stages[name] = workspace.rootfs, workspace
@@ -99,6 +104,7 @@ func BuildDockerfile(ctx context.Context, dockerfilePath, contextDir, outDir str
 
 // stageCtx carries the shared context passed to every stage execution.
 type stageCtx struct {
+	nextImage  string // independent base of the following stage
 	ctx        context.Context
 	outDir     string
 	stageDirs  map[string]string
@@ -173,9 +179,10 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (_ *BuildMan
 		}
 	}
 	// Files up to the last RUN whose inputs are unchanged come from layers.
-	keys, cached := make([]string, len(stage.Instructions)), 0
+	var keys []string
+	cached := 0
 	if workspace.overlay != nil {
-		keys = instructionKeys(stage, ctx.contextDir, ctx.stageDirs)
+		keys = instructionKeys(stage, ctx.contextDir, ctx.stageDirs, isFinal)
 		if cached, err = workspace.overlay.restore(stage, keys); err != nil {
 			return nil, nil, err
 		}
@@ -195,8 +202,37 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (_ *BuildMan
 		if step >= cached {
 			ctx.logf("[build] stage %d step %d/%d: %s", idx, step+1, len(stage.Instructions), ins.Kind)
 		}
+		// Overlap the next base pull with a slow install or compile. Never
+		// fetch an alias, or contact a registry for a fully cached build.
+		if ins.Kind == DFRun && ctx.nextImage != "" {
+			next := ctx.nextImage
+			ctx.nextImage = ""
+			if !ociImageCached(next) {
+				ctx.logf("[build] fetching next base %s during RUN", next)
+				pullCtx, cancel := context.WithCancel(ctx.ctx)
+				done := make(chan error, 1)
+				go func() {
+					_, _, err := pullImage(pullCtx, next, func(string, ...any) {})
+					done <- err
+				}()
+				defer func() {
+					if result != nil {
+						cancel()
+					}
+					err := <-done
+					cancel()
+					if result == nil && err != nil {
+						result = fmt.Errorf("pull next base %s: %w", next, err)
+					}
+				}()
+			}
+		}
 		var execErr error
-		workdir, execErr = execInstruction(ctx.ctx, ins, rootfs, workdir, m, ctx.stageDirs, ctx.contextDir, ctx.logw)
+		stepCtx := ctx.ctx
+		if !isFinal && workspace.overlay != nil && step == len(stage.Instructions)-1 && ins.Kind == DFRun && keys[step] != "" {
+			stepCtx = withGoBuildCache(stepCtx, stage, ctx.contextDir, workspace.overlay.id, m)
+		}
+		workdir, execErr = execInstruction(stepCtx, ins, rootfs, workdir, m, ctx.stageDirs, ctx.contextDir, ctx.logw)
 		if execErr != nil {
 			return nil, nil, execErr
 		}
@@ -232,7 +268,7 @@ func prepareStageRootfs(idx int, stage DFStage, stageDir string, ctx stageCtx) (
 	if strings.EqualFold(stage.Image, "scratch") {
 		return emptyBuildManifest(), &stageWorkspace{rootfs: stageDir}, nil
 	}
-	baseRootfs, baseManifest, err := resolveStageBase(idx, stage, ctx.stageDirs, ctx.logf)
+	baseRootfs, baseManifest, err := resolveStageBase(ctx.ctx, idx, stage, ctx.stageDirs, ctx.logf)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -255,13 +291,13 @@ func prepareStageRootfs(idx int, stage DFStage, stageDir string, ctx stageCtx) (
 
 // resolveStageBase returns the rootfs directory and manifest for a stage's
 // FROM instruction without copying the files yet.
-func resolveStageBase(idx int, stage DFStage, stageDirs map[string]string, logf func(string, ...any)) (string, *BuildManifest, error) {
+func resolveStageBase(ctx context.Context, idx int, stage DFStage, stageDirs map[string]string, logf func(string, ...any)) (string, *BuildManifest, error) {
 	if prev, ok := stageDirs[strings.ToLower(stage.Image)]; ok {
 		logf("[build] stage %d: base = stage %s", idx, stage.Image)
 		m, _ := loadManifest(prev)
 		return prev, m, nil
 	}
-	rootfs, m, err := PullImage(stage.Image, logf)
+	rootfs, m, err := pullImage(ctx, stage.Image, logf)
 	if err != nil {
 		return "", nil, fmt.Errorf("pull %s: %w", stage.Image, err)
 	}
@@ -398,6 +434,11 @@ func execRun(ctx context.Context, ins DFInstruction, stageDir, workdir string, m
 		}
 	default:
 		return fmt.Errorf("STATION_BUILD_NETWORK must be none or bridge")
+	}
+	if dir, ok := ctx.Value(goCacheKey{}).(string); ok {
+		if finish := mountGoCache(dir, rec, logw); finish != nil {
+			defer func() { finish(result == nil) }()
+		}
 	}
 	defer os.RemoveAll(filepath.Join(runBaseDir(), "etc", id))
 	// PID 1 exits destroy its PID namespace, closing descendant log pipes.

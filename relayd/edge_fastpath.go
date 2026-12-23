@@ -44,6 +44,7 @@ type edgeRoute struct {
 	generation uint64
 	expires    time.Time
 	state      *AppState // shared, read only
+	cookieName string
 	ports      map[string]int
 }
 
@@ -63,7 +64,7 @@ func (s *Server) edgeRouteFor(app string, env DeployEnv, branch string) (*edgeRo
 		s.edgeRoutes.Delete(key)
 		return nil, err
 	}
-	route := &edgeRoute{generation: generation, expires: time.Now().Add(time.Second), state: st, ports: map[string]int{}}
+	route := &edgeRoute{cookieName: edgeCookieName(app, env, branch), generation: generation, expires: time.Now().Add(time.Second), state: st, ports: map[string]int{}}
 	for _, slot := range []string{st.ActiveSlot, st.StandbySlot} {
 		if slot = normalizeActiveSlot(slot); slot != "" {
 			route.ports[slot] = s.slotPort(app, env, branch, slot, st.ServicePort)

@@ -196,6 +196,16 @@ Checks: the relayd and Station suites pass in CI on Linux, `TestIntegrationBuild
 
 Open: status and doctor on a live Station lane, and any run on native Linux. A running Station proxy keeps its old code until it is replaced.
 
+### Go rebuilds on Docker Desktop
+
+Station now saves the Go compiler cache separately when an intermediate Linux stage ends with a simple root `RUN go build` using the default cache path. The first successful compile populates it. Later builds get private overlay mounts, so their writes disappear when the step finishes. The project path, build instructions, network setting and parent layer determine which cache is available. It counts against `STATION_BUILD_CACHE_MB`. A zero budget disables reuse. Explicit cache mounts and existing cache directories keep their previous behavior.
+
+The final stage also skips hashing files copied after the last `RUN`. It still copies the current files on every build.
+
+On this PC, one paired Across rebuild with `--phases rebuild --reps 1` took 2.96 s on Station and 40.57 s on Docker. Each served 6,000 health probes without a failure. A separate Station-only run changed a startup message on every deploy and verified each marker in the running binary. The five deploys took 1.95, 3.29, 2.35, 2.35 and 4.80 s, measured from the deploy request to readiness without the continuous probes. The median was 2.35 s. These are warm rebuilds. A cold build still downloads dependencies and compiles them.
+
+Five asset-only deploys took 1.13 s at the median. Each reused the compiled layer and the new file was verified in the running container.
+
 ## Not done and known limits
 
 - While relayd is down, lanes with Relay login or signed links answer 503. Session lanes keep serving, but WebSockets and streams that were open through relayd close once if it crashes.

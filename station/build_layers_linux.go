@@ -147,16 +147,8 @@ func (o *buildOverlay) commit(key string) error {
 	if err := o.unmount(); err != nil {
 		return err
 	}
-	meta := buildLayer{ID: randID(), Boot: bootID(), Bytes: treeBytes(o.upper)}
-	staged := filepath.Dir(o.upper)
 	_ = os.RemoveAll(o.work)
-	data, err := json.Marshal(meta)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(staged, "layer.json"), data, 0600)
-	}
-	if err == nil {
-		err = os.Rename(staged, dir)
-	}
+	meta, err := publishBuildLayer(filepath.Dir(o.upper), dir)
 	if err != nil {
 		// Another build published the same step, or the cache is not writable.
 		// This build goes on with its own files.
@@ -166,6 +158,18 @@ func (o *buildOverlay) commit(key string) error {
 	}
 	o.lowers, o.id = append(o.lowers, filepath.Join(dir, "fs")), meta.ID
 	return o.mount()
+}
+
+func publishBuildLayer(staged, dir string) (buildLayer, error) {
+	meta := buildLayer{ID: randID(), Boot: bootID(), Bytes: treeBytes(filepath.Join(staged, "fs"))}
+	data, err := json.Marshal(meta)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(staged, "layer.json"), data, 0600)
+	}
+	if err == nil {
+		err = os.Rename(staged, dir)
+	}
+	return meta, err
 }
 
 // freeze makes the finished stage read only, so later stages can share it.
@@ -248,15 +252,23 @@ func baseLayerID(image, rootfs string) string {
 // instructionKeys returns one cache key per instruction, covering it and all
 // before it. Copied files count by content. Keys are empty from the first
 // instruction whose input cannot be determined.
-func instructionKeys(stage DFStage, contextDir string, stageDirs map[string]string) []string {
+func instructionKeys(stage DFStage, contextDir string, stageDirs map[string]string, final bool) []string {
 	keys := make([]string, len(stage.Instructions))
+	// Only intermediate stages need a tail identity for later FROM steps.
+	// Skip reading final assets and binaries just to hash them a second time.
+	steps := stage.Instructions
+	if final {
+		for len(steps) > 0 && steps[len(steps)-1].Kind != DFRun {
+			steps = steps[:len(steps)-1]
+		}
+	}
 	scope, err := filepath.Abs(contextDir)
 	if err != nil {
 		return keys
 	}
 	// Layers are not shared between applications.
 	key := hashStrings("layers-v1", scope, os.Getenv("STATION_BUILD_NETWORK"))
-	for i, ins := range stage.Instructions {
+	for i, ins := range steps {
 		h := sha256.New()
 		fmt.Fprintf(h, "%s:", key)
 		if err := json.NewEncoder(h).Encode(ins); err != nil {

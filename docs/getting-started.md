@@ -1,5 +1,7 @@
 # Deploy your first app
 
+[Read this guide on relayd.run](https://relayd.run/get-started) · [Browse the documentation](https://relayd.run/docs)
+
 This guide installs the published CLI and agent binaries. You do not need Go unless you want to build the agent from source.
 
 [All documentation](README.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md)

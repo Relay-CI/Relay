@@ -1,5 +1,7 @@
 # relay — Relay CLI
 
+[Relay](https://relayd.run) · [CLI reference](https://relayd.run/docs/cli) · [All docs](https://relayd.run/docs)
+
 [![npm](https://img.shields.io/npm/v/@relay-org/relay)](https://www.npmjs.com/package/@relay-org/relay)
 [![license](https://img.shields.io/npm/l/@relay-org/relay)](LICENSE)
 

@@ -1,24 +1,27 @@
 # Relay
 
+[Relay](https://relayd.run) · [Get started](https://relayd.run/get-started) · [Documentation](https://relayd.run/docs)
+
 Self-hosted deployment platform — sync changed files, auto-detect buildpacks, roll out containers. No GitHub Actions, no cloud platform required.
 
 | Component     | What it does                                                                 |
 | ------------- | ---------------------------------------------------------------------------- |
 | **`relay`**   | Node.js CLI — deploy from any machine                                        |
 | **`relayd`**  | Go agent — runs on your server, builds images, manages containers            |
-| **`station`** | Experimental Go runtime — keep this secondary until the stable release lands |
+| **`station`** | Experimental runtime for building and running apps on Linux and WSL2        |
 
 ---
 
 ## Start here
 
-New to Relay? Read the [first deployment guide](docs/getting-started.md). It separates the commands you run on the server from those you run in your app folder.
+New to Relay? Read the [first deployment guide](https://relayd.run/get-started). It separates the commands you run on the server from those you run in your app folder.
 
-- [Documentation index](docs/README.md): choose a guide by task.
-- [Configuration files](docs/configuration.md): understand `.relay.json`, `relay.config.json`, `relay.json`, and `.relayignore`.
-- [Troubleshooting](docs/troubleshooting.md): connection, build, routing, and login checks.
-- [CLI reference](relay-client/README.md) and [agent reference](relayd/README.md): detailed commands and server settings.
-- [Docs website](site/README.md): run and maintain the `/site` documentation locally.
+- [Documentation index](https://relayd.run/docs): choose a guide by task.
+- [Configuration files](https://relayd.run/docs#config-model): understand `.relay.json`, `relay.config.json`, `relay.json`, and `.relayignore`.
+- [Troubleshooting](https://relayd.run/docs#troubleshooting): connection, build, routing, and login checks.
+- [CLI reference](https://relayd.run/docs/cli) and [agent reference](https://relayd.run/docs/agent): detailed commands and server settings.
+- [Station performance](docs/station-performance.md) covers cold builds, rebuilds and launch times.
+- [Repository guides](docs/README.md) and [site development](site/README.md) are available locally.
 
 A **lane** is an isolated deployment target identified by project, environment, and branch. For example, `my-app / staging / main` and `my-app / prod / main` are separate lanes.
 
