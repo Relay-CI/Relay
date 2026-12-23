@@ -766,7 +766,7 @@ async function runSetupWizard(args, cfgPath, missingFields = []) {
   let useSocket = Boolean(socket && !url);
   if (needConn) {
     const connRaw = await prompt(
-      `Connection type  ${c.dim}[socket = local Unix socket,  https = remote / token]${c.reset}`,
+      `Connection type  ${c.dim}[socket = local Unix socket,  http/https = remote / token]${c.reset}`,
       useSocket ? "socket" : "https",
     );
     useSocket = connRaw.toLowerCase().startsWith("s");
@@ -1631,11 +1631,11 @@ ${c.bold}USAGE${c.reset}
 
 ${c.bold}TRANSPORT FLAGS${c.reset} (global, apply to all commands)
   --socket <path>          Unix socket path  [env: RELAY_SOCKET]
-  --url    <url>           HTTPS base URL     [env: RELAY_URL,   default: https://127.0.0.1:8080]
+  --url    <url>           HTTP(S) base URL   [env: RELAY_URL,   default: https://127.0.0.1:8080]
   --token  <token>         Auth token        [env: RELAY_TOKEN] (not needed with --socket)
 
 ${c.bold}COMMANDS${c.reset}
-  ${c.cyan}login${c.reset} [hostname]             Sign in over HTTPS (--no-browser prints the link)
+  ${c.cyan}login${c.reset} [hostname or URL]      Sign in (--no-browser prints the link)
   ${c.cyan}logout${c.reset}                       End the current session
   ${c.cyan}init${c.reset}                         Write .relay.json with current flag values
     --engine <docker|station>    Runtime engine (default: docker)

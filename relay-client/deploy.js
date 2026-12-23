@@ -34,10 +34,10 @@ function loadCommandConfig(cli = {}) {
 function serverUrl(value) {
   const raw = String(value || "").trim();
   if (!raw || raw === "true" || /[\s\\?#]/.test(raw))
-    throw new Error("Enter a Relay server hostname or HTTPS URL.");
+    throw new Error("Enter a Relay server hostname or HTTP(S) URL.");
   const url = new URL(raw.includes("://") ? raw : "https://" + raw);
-  if (url.protocol !== "https:" || url.username || url.password)
-    throw new Error("Relay requires HTTPS without embedded credentials. Use --url https://your-server or --socket.");
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
+    throw new Error("Use an HTTP or HTTPS URL without embedded credentials, or --socket.");
   return normalizeServerUrl(url.href);
 }
 

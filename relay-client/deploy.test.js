@@ -61,9 +61,11 @@ test("project URL resolves the login token saved for that server", (t) => {
 
 const { serverUrl, deploymentHost } = require("./deploy");
 
-test("HTTPS server selection preserves prefixes and rejects plaintext", () => {
+test("server URLs default to HTTPS and allow explicit HTTP", () => {
   assert.equal(serverUrl("Admin.Example.com:9090/relay/"), "https://admin.example.com:9090/relay");
-  assert.throws(() => resolveTransport({url:"http://example.com", token:"x"}), /HTTPS/);
+  assert.equal(resolveTransport({url:"http://example.com:8080/relay/", token:"x"}).baseUrl, "http://example.com:8080/relay");
+  assert.throws(() => serverUrl("ftp://example.com"), /HTTP/);
+  assert.throws(() => serverUrl("http://user:pass@example.com"), /credentials/);
   assert.throws(() => serverUrl("https://user:pass@example.com"), /credentials/);
 });
 
