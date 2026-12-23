@@ -179,11 +179,22 @@ The code is in `89cd48b`. That commit skipped CI, so the commit after it, which 
 - **Build CPU**: the limit of 2 CPUs is gone. Builds have a low CPU weight instead, which counts only against other Station containers.
 - **Fixes**: CORS preflights reach the app in session mode, and status and doctor ask the engine that runs the lane.
 
-First pass, one repetition, before the last session changes: small page through the Station proxy at 100 connections 1,578 to 13,171 requests/s, session mode at 25 connections 1,660 to 3,226, deploy after a code change 66 to 24 s.
+Medians of five repetitions, before (`2026-12-23-across-wsl2`) and after (`2026-12-23-across-wsl2-after`). The machine was about 8% slower in the second run, measured directly on the app, and the numbers are not corrected for it.
 
-Tests: relayd suite on Windows, Station suite on Windows and, before the last relayd changes, as root in the sandbox (56 passed, including `TestIntegrationBuildLayers`).
+| | Docker before | Docker after | Station before | Station after |
+|---|---:|---:|---:|---:|
+| Small page, edge proxy, 100 connections, requests/s | 5,655 | 5,193 | 1,578 | 11,449 |
+| Small page, full route, edge mode, 100 connections | 3,519 | 3,024 | 1,228 | 5,559 |
+| Small page, full route, session mode, 25 connections | 1,064 | 1,963 | 1,660 | 3,226 |
+| Account request (database), session mode, 25 connections | 472 | 492 | 579 | 592 |
+| Deploy after a code change, s | 39.1 | 37.0 | 66.3 | 26.9 |
+| Redeploy without a code change, s | 7.3 | 6.4 | 1.9 | 1.1 |
 
-Open: the five-repetition run on the new code, a check of the load generator against `wrk`, a test of the benchmark's automatic abort, the relayd suite on Linux, and status and doctor on a live Station lane. A running Station proxy keeps its old code until it is replaced.
+Not better: WebSocket round trips in edge mode are 5 to 8% slower on Station than on Docker, requests that wait for the database gain little, and 35 MB downloads in session mode on Docker vary between 6 and 17 per second in both runs.
+
+Checks: the relayd and Station suites pass in CI on Linux, `TestIntegrationBuildLayers` and the other root tests passed in the sandbox (56), the load generator is within 2 to 11% of `wrk`, and the benchmark's memory guard aborts and cleans up.
+
+Open: status and doctor on a live Station lane, and any run on native Linux. A running Station proxy keeps its old code until it is replaced.
 
 ## Not done and known limits
 

@@ -1,0 +1,69 @@
+{
+ "binary": {
+  "docker": "ad62f930185381a54513d0c50bd9f55dd60fc0366c0ffec7b6bc1dd1018e10e7",
+  "station": "ad62f930185381a54513d0c50bd9f55dd60fc0366c0ffec7b6bc1dd1018e10e7"
+ },
+ "database_version": {
+  "docker": "17.12 (Debian 17.12-1.pgdg13+1)",
+  "station": "17.12 (Debian 17.12-1.pgdg13+1)"
+ },
+ "database_settings": {
+  "docker": "fsync=on,jit=on,max_connections=100,shared_buffers=16384,synchronous_commit=on,wal_sync_method=fdatasync,work_mem=4096",
+  "station": "fsync=on,jit=on,max_connections=100,shared_buffers=16384,synchronous_commit=on,wal_sync_method=fdatasync,work_mem=4096"
+ },
+ "rows": {
+  "docker": "2000/200000",
+  "station": "2000/200000"
+ },
+ "memory_max": {
+  "docker": "268435456",
+  "station": "268435456"
+ },
+ "cpu_max": {
+  "docker": "max 100000",
+  "station": "max 100000"
+ },
+ "pids_max": {
+  "docker": "256",
+  "station": "256"
+ },
+ "cpus": {
+  "docker": "0-3",
+  "station": "0-3"
+ },
+ "seccomp": {
+  "docker": "2",
+  "station": "2"
+ },
+ "kernel": "6.18.58.1-microsoft-standard-WSL2",
+ "docker": "29.10.2",
+ "station": "station dev (commit=unknown built=unknown os=linux arch=amd64)",
+ "args": {
+  "work": "/work/run",
+  "app": "/work/app.json",
+  "source": "/work/source",
+  "reps": 5,
+  "seconds": 2.0,
+  "only": "(full|edge)/(static_page|profile$|script|health_db|download|websocket)|direct/(static_page|health_db)",
+  "phases": "idle,session,edge,lifecycle,rebuild",
+  "server_cpus": "0-3",
+  "load_cpus": "4-11",
+  "min_free_mb": 700,
+  "max_memory_pressure": 20,
+  "canary": [],
+  "canary_factor": 1.5
+ },
+ "cpu": "AMD Ryzen 9 5900HX with Radeon Graphics",
+ "storage": {
+  "docker": [
+   "overlay",
+   "/",
+   "overlay"
+  ],
+  "station": [
+   "overlay",
+   "/",
+   "overlay"
+  ]
+ }
+}

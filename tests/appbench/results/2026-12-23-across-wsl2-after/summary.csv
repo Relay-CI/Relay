@@ -1,0 +1,689 @@
+kind,mode,path,name,connections,metric,unit,repetitions,docker,station,docker_cv,station_cv,difference_percent,low,high,verdict
+http,session,direct,static_page,1,Requests/s,1/s,5,2923.555,2966.789,7.3186,6.7751,1.4781,-1.6009,4.6535,equivalent
+http,session,direct,static_page,10,Requests/s,1/s,5,22735.706,22052.318,14.581,13.8871,3.7708,-4.7929,13.1048,unclear
+http,session,direct,static_page,25,Requests/s,1/s,5,26797.415,27484.775,14.201,16.899,2.7398,-3.6096,9.5073,unclear
+http,session,direct,static_page,50,Requests/s,1/s,5,26910.706,27169.61,10.1337,5.9301,4.6231,-4.8431,15.031,unclear
+http,session,direct,static_page,100,Requests/s,1/s,5,27456.389,29020.681,11.7833,12.5825,5.1421,3.0796,7.2459,Station
+http,session,direct,health_db,25,Requests/s,1/s,5,2202.928,2368.053,19.3799,10.4222,13.6001,-0.0446,29.1075,unclear
+http,session,direct,static_page,1,"P50 latency, ms",ms,5,0.328,0.322,5.8262,5.3165,-1.7468,-4.3134,0.8887,equivalent
+http,session,direct,static_page,10,"P50 latency, ms",ms,5,0.369,0.375,11.8517,10.8784,-3.2521,-9.1936,3.0783,unclear
+http,session,direct,static_page,25,"P50 latency, ms",ms,5,0.747,0.731,12.4683,14.8504,-3.2979,-7.3176,0.8961,equivalent
+http,session,direct,static_page,50,"P50 latency, ms",ms,5,1.386,1.337,9.4912,4.4764,-4.6849,-13.9717,5.6045,unclear
+http,session,direct,static_page,100,"P50 latency, ms",ms,5,2.563,2.467,11.0686,12.7465,-2.02,-5.8019,1.9138,equivalent
+http,session,direct,health_db,25,"P50 latency, ms",ms,5,2.391,1.22,32.955,22.5128,-33.8987,-56.9523,1.5011,unclear
+http,session,direct,static_page,1,"P99 latency, ms",ms,5,0.566,0.582,20.0998,19.4076,0.929,-5.6759,7.9964,equivalent
+http,session,direct,static_page,10,"P99 latency, ms",ms,5,1.521,1.62,36.753,21.251,-5.9282,-22.8117,14.6483,unclear
+http,session,direct,static_page,25,"P99 latency, ms",ms,5,3.664,3.618,24.4795,31.9678,0.4207,-9.8675,11.8833,unclear
+http,session,direct,static_page,50,"P99 latency, ms",ms,5,7.777,7.719,12.3528,10.1948,-2.5149,-9.5153,5.0271,unclear
+http,session,direct,static_page,100,"P99 latency, ms",ms,5,16.269,15.284,15.7403,16.422,-8.2624,-10.7259,-5.731,Station
+http,session,direct,health_db,25,"P99 latency, ms",ms,5,70.656,67.21,19.3855,14.3473,-3.5031,-13.3034,7.405,unclear
+http,session,direct,static_page,1,"Server CPU per 1,000 requests, ms",ms,5,333.865,330.1185,6.6791,7.3782,-2.3663,-5.3199,0.6794,equivalent
+http,session,direct,static_page,10,"Server CPU per 1,000 requests, ms",ms,5,142.5363,146.2676,16.0779,13.7123,-3.9655,-11.4844,4.1921,unclear
+http,session,direct,static_page,25,"Server CPU per 1,000 requests, ms",ms,5,137.4942,135.0162,14.4117,18.5925,-3.4441,-9.3441,2.8399,unclear
+http,session,direct,static_page,50,"Server CPU per 1,000 requests, ms",ms,5,139.4189,137.9685,9.9849,5.5684,-4.7945,-13.7031,5.0338,unclear
+http,session,direct,static_page,100,"Server CPU per 1,000 requests, ms",ms,5,140.3478,130.8498,13.7916,14.3926,-5.5293,-6.6758,-4.3687,Station
+http,session,direct,health_db,25,"Server CPU per 1,000 requests, ms",ms,5,1722.5644,1564.4678,20.823,10.2923,-12.4263,-23.6936,0.5048,unclear
+http,session,direct,static_page,1,Average latency,ms,5,0.341,0.336,7.1797,6.8022,-1.5141,-4.5786,1.6488,equivalent
+http,session,direct,static_page,1,P95 latency,ms,5,0.451,0.435,14.5572,13.6668,-1.5555,-7.2923,4.5364,equivalent
+http,session,direct,static_page,1,Maximum latency,ms,5,1.138,1.148,15.1949,105.7639,16.5263,-57.6107,220.3257,unclear
+http,session,direct,static_page,1,TTFB P50,ms,5,0.27,0.263,6.7353,5.9585,-2.0461,-4.9434,0.9395,equivalent
+http,session,direct,static_page,1,TTFB P95,ms,5,0.376,0.361,14.5351,13.659,-1.8982,-8.1169,4.7414,equivalent
+http,session,direct,static_page,1,Throughput,Mbit/s,5,162.316,164.716,7.3185,6.7751,1.4781,-1.6007,4.6532,equivalent
+http,session,direct,static_page,1,"Engine CPU per 1,000 requests",ms,5,0.0,0.0,141.4205,0,,,,no data
+http,session,direct,static_page,1,"App CPU per 1,000 requests",ms,5,333.7286,325.5821,7.9094,7.0749,-1.9346,-5.6098,1.8837,equivalent
+http,session,direct,static_page,1,"relayd CPU per 1,000 requests",ms,5,0.1629,0.1998,128.2948,126.5146,45.7814,-98.3867,13073.0853,unclear
+http,session,direct,static_page,1,Server CPU used,cores,5,0.9859,0.9777,0.8421,0.791,-0.9205,-2.7045,0.8961,equivalent
+http,session,direct,static_page,10,Average latency,ms,5,0.439,0.453,16.6885,13.7959,-3.6397,-11.584,5.0185,unclear
+http,session,direct,static_page,10,P95 latency,ms,5,0.903,0.949,24.4153,18.1068,-4.358,-16.1924,9.1475,unclear
+http,session,direct,static_page,10,Maximum latency,ms,5,9.324,11.817,8.2233,29.4601,27.6797,-12.7168,86.7725,unclear
+http,session,direct,static_page,10,TTFB P50,ms,5,0.334,0.339,11.9657,10.6482,-3.1056,-8.9956,3.1655,equivalent
+http,session,direct,static_page,10,TTFB P95,ms,5,0.798,0.835,23.5783,17.5676,-4.8648,-16.2143,8.022,unclear
+http,session,direct,static_page,10,Throughput,Mbit/s,5,1262.286,1224.345,14.581,13.8871,3.7708,-4.7929,13.1047,unclear
+http,session,direct,static_page,10,"Engine CPU per 1,000 requests",ms,5,0.0,0.0,164.5088,0,,,,no data
+http,session,direct,static_page,10,"App CPU per 1,000 requests",ms,5,142.508,146.0752,16.0085,13.8829,-4.0061,-11.6054,4.2465,unclear
+http,session,direct,static_page,10,"relayd CPU per 1,000 requests",ms,5,0.018,0.5564,199.0572,99.884,311.8011,-72.3261,6027.7924,unclear
+http,session,direct,static_page,10,Server CPU used,cores,5,3.2382,3.2241,0.6241,0.4527,-0.349,-1.0848,0.3922,equivalent
+http,session,direct,static_page,25,Average latency,ms,5,0.931,0.908,15.0302,19.4808,-2.6393,-8.702,3.826,equivalent
+http,session,direct,static_page,25,P95 latency,ms,5,2.241,2.164,18.9642,25.9619,-2.2792,-10.6922,6.9263,unclear
+http,session,direct,static_page,25,Maximum latency,ms,5,11.943,10.648,40.825,30.5379,-4.3604,-45.4434,67.6596,unclear
+http,session,direct,static_page,25,TTFB P50,ms,5,0.702,0.686,12.3531,14.5642,-3.3676,-7.1216,0.5382,equivalent
+http,session,direct,static_page,25,TTFB P95,ms,5,2.062,1.977,19.4605,25.7684,-3.1113,-10.7821,5.219,unclear
+http,session,direct,static_page,25,Throughput,Mbit/s,5,1487.792,1525.955,14.201,16.899,2.7398,-3.6095,9.5074,unclear
+http,session,direct,static_page,25,"Engine CPU per 1,000 requests",ms,5,0.1848,0.0,98.1774,0,,,,no data
+http,session,direct,static_page,25,"App CPU per 1,000 requests",ms,5,137.2965,134.8954,14.7411,18.5921,-3.1215,-8.8166,2.9294,equivalent
+http,session,direct,static_page,25,"relayd CPU per 1,000 requests",ms,5,0.0237,0.0108,135.3818,67.8973,-86.5819,-99.4455,224.6732,unclear
+http,session,direct,static_page,25,Server CPU used,cores,5,3.6911,3.6651,0.6846,1.1079,-0.806,-2.1161,0.5216,equivalent
+http,session,direct,static_page,50,Average latency,ms,5,1.854,1.837,9.9891,5.7745,-4.3933,-12.9607,5.0174,unclear
+http,session,direct,static_page,50,P95 latency,ms,5,4.987,4.901,10.9113,8.3731,-4.9646,-13.3825,4.2715,unclear
+http,session,direct,static_page,50,Maximum latency,ms,5,16.507,20.393,24.4297,13.0776,14.0866,-5.6242,37.9143,unclear
+http,session,direct,static_page,50,TTFB P50,ms,5,1.319,1.279,9.3846,4.4591,-4.4193,-13.5818,5.7147,unclear
+http,session,direct,static_page,50,TTFB P95,ms,5,4.832,4.72,11.0162,8.0683,-4.9149,-13.3418,4.3314,unclear
+http,session,direct,static_page,50,Throughput,Mbit/s,5,1494.082,1508.457,10.1337,5.9302,4.6231,-4.8431,15.031,unclear
+http,session,direct,static_page,50,"Engine CPU per 1,000 requests",ms,5,0.1587,0.0,107.9882,0,,,,no data
+http,session,direct,static_page,50,"App CPU per 1,000 requests",ms,5,139.3583,137.1021,10.0483,5.6513,-4.9995,-13.8649,4.7784,unclear
+http,session,direct,static_page,50,"relayd CPU per 1,000 requests",ms,5,0.0145,0.626,201.1171,58.2965,864.8087,-55.2073,20681.4101,unclear
+http,session,direct,static_page,50,Server CPU used,cores,5,3.7753,3.7619,0.488,0.7583,-0.3915,-1.0037,0.2245,equivalent
+http,session,direct,static_page,100,Average latency,ms,5,3.633,3.436,13.3929,14.31,-4.8511,-6.6555,-3.0118,Station
+http,session,direct,static_page,100,P95 latency,ms,5,10.813,9.938,14.8232,15.5028,-8.0738,-10.5441,-5.5352,Station
+http,session,direct,static_page,100,Maximum latency,ms,5,31.442,30.612,37.2726,19.9286,-7.5276,-27.2099,17.4768,unclear
+http,session,direct,static_page,100,TTFB P50,ms,5,2.49,2.405,10.9133,12.7398,-1.799,-5.6387,2.197,equivalent
+http,session,direct,static_page,100,TTFB P95,ms,5,10.716,9.874,14.7737,15.0099,-8.302,-10.6994,-5.8402,Station
+http,session,direct,static_page,100,Throughput,Mbit/s,5,1524.379,1611.228,11.7833,12.5825,5.1421,3.0796,7.2459,Station
+http,session,direct,static_page,100,"Engine CPU per 1,000 requests",ms,5,0.7517,0.0,36.5016,0,,,,no data
+http,session,direct,static_page,100,"App CPU per 1,000 requests",ms,5,138.58,130.8345,13.6786,14.3839,-4.5724,-5.6135,-3.5198,Station
+http,session,direct,static_page,100,"relayd CPU per 1,000 requests",ms,5,0.6679,0.0204,33.779,44.7968,-97.3153,-98.2325,-95.9221,Station
+http,session,direct,static_page,100,Server CPU used,cores,5,3.843,3.8042,0.8565,0.2768,-0.669,-2.0323,0.7133,equivalent
+http,session,direct,health_db,25,Average latency,ms,5,11.098,10.322,19.8122,10.412,-11.8279,-21.9496,-0.3937,Station
+http,session,direct,health_db,25,P95 latency,ms,5,57.029,49.543,18.5294,12.8378,-5.3134,-14.9798,5.4521,unclear
+http,session,direct,health_db,25,Maximum latency,ms,5,105.937,104.254,15.5717,14.678,1.0942,-5.1318,7.7288,equivalent
+http,session,direct,health_db,25,TTFB P50,ms,5,2.337,1.185,33.106,23.3754,-34.4635,-57.7845,1.7406,unclear
+http,session,direct,health_db,25,TTFB P95,ms,5,57.013,49.525,18.5258,12.8396,-5.3599,-15.0215,5.4002,unclear
+http,session,direct,health_db,25,Throughput,Mbit/s,5,0,0,0,0,,,,no data
+http,session,direct,health_db,25,"Engine CPU per 1,000 requests",ms,5,66.0415,0.0,21.9587,0,,,,no data
+http,session,direct,health_db,25,"App CPU per 1,000 requests",ms,5,502.0478,451.7027,18.1186,8.9773,-14.0902,-23.2303,-3.8619,Station
+http,session,direct,health_db,25,"relayd CPU per 1,000 requests",ms,5,0.1117,7.621,39.7084,69.7757,2623.0016,115.4826,34309.9058,Docker
+http,session,direct,health_db,25,Server CPU used,cores,5,3.7954,3.7639,0.9413,1.4398,-0.5214,-2.0001,0.9796,equivalent
+http,session,full,static_page,1,Requests/s,1/s,5,433.49,588.934,20.0339,14.0453,42.7919,24.3769,63.9334,Station
+http,session,full,static_page,10,Requests/s,1/s,5,1633.806,2808.998,12.7284,17.802,74.7696,59.0574,92.0338,Station
+http,session,full,static_page,25,Requests/s,1/s,5,1963.223,3225.987,9.3826,10.0968,72.4097,58.7414,87.2548,Station
+http,session,full,static_page,50,Requests/s,1/s,5,2120.283,3776.172,8.3182,8.5612,75.8753,57.2965,96.6484,Station
+http,session,full,static_page,100,Requests/s,1/s,5,2167.353,3919.835,7.7415,10.1475,76.9545,63.2248,91.839,Station
+http,session,full,profile,1,Requests/s,1/s,5,369.432,471.221,15.2239,7.9204,25.5422,12.1157,40.5766,Station
+http,session,full,profile,10,Requests/s,1/s,5,519.729,717.017,24.0839,12.148,31.6233,-2.6365,77.9381,unclear
+http,session,full,profile,25,Requests/s,1/s,5,491.832,591.534,10.5441,8.1841,22.0859,7.2824,38.932,Station
+http,session,full,profile,50,Requests/s,1/s,5,453,557.898,12.6752,16.969,27.3175,19.1583,36.0355,Station
+http,session,full,profile,100,Requests/s,1/s,5,449.582,570.415,16.7413,12.2424,29.5348,16.3395,44.2267,Station
+http,session,full,profile,200,Requests/s,1/s,5,444.302,526.444,9.1038,13.0247,18.4919,3.574,35.5583,Station
+http,session,full,health_db,25,Requests/s,1/s,5,742.356,973.585,21.5395,18.3899,35.8198,27.5537,44.6216,Station
+http,session,full,script_40k,25,Requests/s,1/s,5,1695.31,2815.13,13.3915,11.8834,74.9143,60.5148,90.6056,Station
+http,session,full,download_35m,4,Requests/s,1/s,5,6.569,25.962,51.5247,6.7497,199.3072,71.8482,421.3019,Station
+http,session,full,static_page,1,"P50 latency, ms",ms,5,2.2,1.569,18.9055,9.9651,-30.728,-39.188,-21.0911,Station
+http,session,full,static_page,10,"P50 latency, ms",ms,5,5.669,3.228,11.3461,15.2134,-44.1428,-48.2823,-39.6719,Station
+http,session,full,static_page,25,"P50 latency, ms",ms,5,11.835,6.942,8.8504,8.7534,-42.8666,-46.774,-38.6723,Station
+http,session,full,static_page,50,"P50 latency, ms",ms,5,21.817,12.338,7.8271,7.9572,-43.0993,-47.8988,-37.8577,Station
+http,session,full,static_page,100,"P50 latency, ms",ms,5,42.329,23.196,7.2546,10.3875,-43.5308,-48.849,-37.6598,Station
+http,session,full,profile,1,"P50 latency, ms",ms,5,2.428,1.909,13.0916,6.9901,-20.9026,-28.179,-12.8889,Station
+http,session,full,profile,10,"P50 latency, ms",ms,5,12.98,8.174,23.9029,16.0106,-31.8659,-47.5278,-11.5292,Station
+http,session,full,profile,25,"P50 latency, ms",ms,5,27.678,22.166,14.6354,14.9801,-25.0734,-43.6202,-0.4254,Station
+http,session,full,profile,50,"P50 latency, ms",ms,5,59.864,33.775,11.8265,23.3714,-41.6377,-54.0832,-25.819,Station
+http,session,full,profile,100,"P50 latency, ms",ms,5,71.082,43.247,38.7624,17.4647,-41.6116,-59.1717,-16.4992,Station
+http,session,full,profile,200,"P50 latency, ms",ms,5,66.315,40.747,13.9538,28.2898,-40.0866,-57.8648,-14.8071,Station
+http,session,full,health_db,25,"P50 latency, ms",ms,5,20.241,13.525,19.7142,20.6595,-36.2887,-44.3154,-27.105,Station
+http,session,full,script_40k,25,"P50 latency, ms",ms,5,13.442,8.221,12.0342,10.0891,-43.4278,-47.5993,-38.9242,Station
+http,session,full,download_35m,4,"P50 latency, ms",ms,5,307.517,137.125,31.5403,8.4919,-45.6357,-61.7711,-22.69,Station
+http,session,full,static_page,1,"P99 latency, ms",ms,5,4.183,3.519,41.153,28.1712,-24.1567,-39.7827,-4.4757,Station
+http,session,full,static_page,10,"P99 latency, ms",ms,5,13.696,8.913,15.6511,23.6816,-36.4469,-46.6234,-24.3302,Station
+http,session,full,static_page,25,"P99 latency, ms",ms,5,29.164,19.134,7.2308,12.7783,-37.567,-46.0123,-27.8006,Station
+http,session,full,static_page,50,"P99 latency, ms",ms,5,52.402,29.295,13.3838,15.0134,-41.8425,-53.5703,-27.1524,Station
+http,session,full,static_page,100,"P99 latency, ms",ms,5,98.922,59.817,7.5419,11.8929,-39.568,-45.0517,-33.537,Station
+http,session,full,profile,1,"P99 latency, ms",ms,5,4.501,4.159,47.6701,21.0895,-24.4398,-45.8392,5.4146,unclear
+http,session,full,profile,10,"P99 latency, ms",ms,5,51.51,43.56,54.3693,15.2543,-21.7215,-55.46,37.5734,unclear
+http,session,full,profile,25,"P99 latency, ms",ms,5,138.342,120.709,33.0749,40.5579,-6.6931,-48.3576,68.5857,unclear
+http,session,full,profile,50,"P99 latency, ms",ms,5,317.874,260.228,14.93,18.6581,-15.661,-26.7035,-2.9548,Station
+http,session,full,profile,100,"P99 latency, ms",ms,5,606.067,548.114,15.3144,17.0264,-5.2002,-22.86,16.5024,unclear
+http,session,full,profile,200,"P99 latency, ms",ms,5,1047.012,929.051,11.5379,9.4484,-8.5865,-28.3408,16.6134,unclear
+http,session,full,health_db,25,"P99 latency, ms",ms,5,98.332,84.897,44.1093,22.2897,-22.5079,-37.7309,-3.5633,Station
+http,session,full,script_40k,25,"P99 latency, ms",ms,5,35.101,21.311,18.1683,14.8954,-39.6349,-48.5818,-29.1313,Station
+http,session,full,download_35m,4,"P99 latency, ms",ms,5,764.642,221.127,40.4491,9.9626,-73.455,-84.6867,-53.9853,Station
+http,session,full,static_page,1,"Server CPU per 1,000 requests, ms",ms,5,4103.4853,2569.4945,21.4863,11.5203,-40.2616,-48.5396,-30.6519,Station
+http,session,full,static_page,10,"Server CPU per 1,000 requests, ms",ms,5,2146.1862,1188.7205,11.4562,16.0151,-45.1407,-49.7715,-40.0829,Station
+http,session,full,static_page,25,"Server CPU per 1,000 requests, ms",ms,5,1841.8835,1057.3227,8.2047,9.3853,-44.9617,-49.5701,-39.9321,Station
+http,session,full,static_page,50,"Server CPU per 1,000 requests, ms",ms,5,1738.6702,916.8308,8.2896,9.1275,-46.1181,-51.8979,-39.644,Station
+http,session,full,static_page,100,"Server CPU per 1,000 requests, ms",ms,5,1716.0608,939.5714,6.905,10.1358,-45.6093,-49.5877,-41.317,Station
+http,session,full,profile,1,"Server CPU per 1,000 requests, ms",ms,5,4484.5167,3058.769,13.3561,7.5399,-32.1843,-38.9693,-24.6449,Station
+http,session,full,profile,10,"Server CPU per 1,000 requests, ms",ms,5,7178.4873,5192.1775,27.7634,12.2824,-24.4608,-44.0803,2.0424,unclear
+http,session,full,profile,25,"Server CPU per 1,000 requests, ms",ms,5,7879.541,6493.3561,10.4408,8.4132,-18.3892,-28.4699,-6.8879,Station
+http,session,full,profile,50,"Server CPU per 1,000 requests, ms",ms,5,8586.5663,6878.8849,13.0565,16.9296,-22.0265,-26.9451,-16.7767,Station
+http,session,full,profile,100,"Server CPU per 1,000 requests, ms",ms,5,8599.2426,6808.8801,17.6455,12.5646,-23.0129,-30.75,-14.4113,Station
+http,session,full,profile,200,"Server CPU per 1,000 requests, ms",ms,5,8791.5838,7406.1598,9.0786,14.0089,-15.7185,-25.8747,-4.1707,Station
+http,session,full,health_db,25,"Server CPU per 1,000 requests, ms",ms,5,5120.4268,3940.1026,25.6143,19.4043,-26.8148,-31.9808,-21.2565,Station
+http,session,full,script_40k,25,"Server CPU per 1,000 requests, ms",ms,5,2162.1001,1216.1124,12.4158,11.0692,-45.7753,-50.5498,-40.5399,Station
+http,session,full,download_35m,4,"Server CPU per 1,000 requests, ms",ms,5,356179.9301,142644.1425,22.1263,5.9053,-55.829,-66.5269,-41.712,Station
+http,session,full,static_page,1,Average latency,ms,5,2.303,1.696,21.2065,12.2552,-29.9634,-38.9974,-19.5915,Station
+http,session,full,static_page,1,P95 latency,ms,5,3.31,2.522,33.135,22.9995,-29.7343,-42.1862,-14.6006,Station
+http,session,full,static_page,1,Maximum latency,ms,5,6.142,4.709,44.9308,21.0123,-18.4222,-52.4827,40.053,unclear
+http,session,full,static_page,1,TTFB P50,ms,5,2.068,1.452,18.6222,9.9605,-31.9203,-40.1226,-22.5945,Station
+http,session,full,static_page,1,TTFB P95,ms,5,3.136,2.371,32.6812,23.4958,-30.6421,-42.2574,-16.6904,Station
+http,session,full,static_page,1,Throughput,Mbit/s,5,24.241,32.933,20.0337,14.0452,42.7913,24.3777,63.9309,Station
+http,session,full,static_page,1,"Engine CPU per 1,000 requests",ms,5,1245.5758,643.0082,22.2286,10.5354,-50.8339,-58.2362,-42.1195,Station
+http,session,full,static_page,1,"App CPU per 1,000 requests",ms,5,475.4185,437.3302,20.8802,14.6457,-12.5407,-23.3968,-0.146,Station
+http,session,full,static_page,1,"relayd CPU per 1,000 requests",ms,5,1579.368,744.7896,20.1298,11.3814,-55.4538,-61.2148,-48.8371,Station
+http,session,full,static_page,1,Server CPU used,cores,5,1.784,1.5239,0.3057,0.9564,-14.6927,-15.9458,-13.4209,Station
+http,session,full,static_page,10,Average latency,ms,5,6.105,3.554,12.3825,16.8804,-42.6926,-47.7693,-37.1223,Station
+http,session,full,static_page,10,P95 latency,ms,5,10.52,6.461,15.011,22.3731,-39.2876,-47.9333,-29.2062,Station
+http,session,full,static_page,10,Maximum latency,ms,5,20.554,16.456,21.3298,34.6745,-30.1525,-48.3206,-5.5975,Station
+http,session,full,static_page,10,TTFB P50,ms,5,5.361,2.954,11.6741,14.8784,-45.3235,-48.9526,-41.4363,Station
+http,session,full,static_page,10,TTFB P95,ms,5,10.051,6.125,15.1822,21.9223,-40.7467,-48.5549,-31.7534,Station
+http,session,full,static_page,10,Throughput,Mbit/s,5,91.362,157.079,12.7285,17.802,74.7692,59.0573,92.0332,Station
+http,session,full,static_page,10,"Engine CPU per 1,000 requests",ms,5,741.2818,285.4177,10.5996,16.8896,-62.5545,-66.2124,-58.5007,Station
+http,session,full,static_page,10,"App CPU per 1,000 requests",ms,5,240.0082,203.0366,12.8799,15.1547,-16.0111,-22.005,-9.5566,Station
+http,session,full,static_page,10,"relayd CPU per 1,000 requests",ms,5,710.6424,329.5422,10.5363,15.3192,-54.7096,-58.5353,-50.531,Station
+http,session,full,static_page,10,Server CPU used,cores,5,3.5103,3.3393,1.1174,1.141,-4.1343,-4.9773,-3.2839,Station
+http,session,full,static_page,25,Average latency,ms,5,12.664,7.707,8.8154,9.6549,-41.8751,-46.4403,-36.9207,Station
+http,session,full,static_page,25,P95 latency,ms,5,23.009,14.451,9.6575,11.7671,-40.6793,-46.6785,-34.0051,Station
+http,session,full,static_page,25,Maximum latency,ms,5,43.695,29.862,15.4492,15.0004,-34.0919,-51.9592,-9.5792,Station
+http,session,full,static_page,25,TTFB P50,ms,5,11.23,6.366,8.7048,8.9393,-44.8051,-48.5531,-40.7842,Station
+http,session,full,static_page,25,TTFB P95,ms,5,22.188,13.529,9.5153,12.0664,-41.6985,-47.6798,-35.0335,Station
+http,session,full,static_page,25,Throughput,Mbit/s,5,109.783,180.397,9.3826,10.0968,72.4096,58.7418,87.2541,Station
+http,session,full,static_page,25,"Engine CPU per 1,000 requests",ms,5,658.8886,251.0943,7.7348,10.068,-63.0955,-65.6805,-60.3158,Station
+http,session,full,static_page,25,"App CPU per 1,000 requests",ms,5,198.089,172.6851,8.4332,8.8422,-16.9268,-24.5755,-8.5024,Station
+http,session,full,static_page,25,"relayd CPU per 1,000 requests",ms,5,606.5843,281.1794,7.9947,8.5866,-55.2365,-59.1057,-51.0011,Station
+http,session,full,static_page,25,Server CPU used,cores,5,3.6346,3.468,1.0693,0.9431,-5.1093,-6.2131,-3.9924,Station
+http,session,full,static_page,50,Average latency,ms,5,23.283,13.127,8.343,9.0942,-42.8827,-48.8799,-36.1818,Station
+http,session,full,static_page,50,P95 latency,ms,5,41.823,23.76,9.3018,10.902,-42.0809,-50.4271,-32.3294,Station
+http,session,full,static_page,50,Maximum latency,ms,5,74.816,41.813,18.2681,14.2836,-43.4664,-58.2726,-23.4066,Station
+http,session,full,static_page,50,TTFB P50,ms,5,20.475,10.99,7.5711,7.5248,-46.0774,-50.107,-41.7223,Station
+http,session,full,static_page,50,TTFB P95,ms,5,40.118,22.315,8.9283,10.7966,-43.3692,-50.7822,-34.8397,Station
+http,session,full,static_page,50,Throughput,Mbit/s,5,118.566,211.164,8.3181,8.5613,75.875,57.2962,96.6482,Station
+http,session,full,static_page,50,"Engine CPU per 1,000 requests",ms,5,616.0989,214.1238,8.5058,10.2358,-64.3094,-68.7272,-59.2675,Station
+http,session,full,static_page,50,"App CPU per 1,000 requests",ms,5,188.0311,148.0893,8.6391,8.0627,-19.8499,-28.2049,-10.5227,Station
+http,session,full,static_page,50,"relayd CPU per 1,000 requests",ms,5,564.0234,245.2965,7.4742,9.9273,-55.9808,-60.4272,-51.0348,Station
+http,session,full,static_page,50,Server CPU used,cores,5,3.693,3.5073,0.5549,1.1055,-5.2544,-6.1222,-4.3784,Station
+http,session,full,static_page,100,Average latency,ms,5,45.132,25.192,7.2459,10.6202,-42.9362,-47.4211,-38.0687,Station
+http,session,full,static_page,100,P95 latency,ms,5,79.688,46.878,7.1228,10.9684,-40.2242,-44.5886,-35.516,Station
+http,session,full,static_page,100,Maximum latency,ms,5,132.355,85.715,13.5529,8.5798,-40.2192,-48.0014,-31.2723,Station
+http,session,full,static_page,100,TTFB P50,ms,5,39.804,19.62,7.0531,10.0462,-48.6434,-53.7084,-43.0242,Station
+http,session,full,static_page,100,TTFB P95,ms,5,75.769,41.042,6.6932,11.9372,-43.8592,-49.2019,-37.9546,Station
+http,session,full,static_page,100,Throughput,Mbit/s,5,121.198,219.197,7.7413,10.1475,76.9547,63.2248,91.8395,Station
+http,session,full,static_page,100,"Engine CPU per 1,000 requests",ms,5,591.925,225.1628,6.6063,11.6025,-62.3491,-65.6186,-58.7687,Station
+http,session,full,static_page,100,"App CPU per 1,000 requests",ms,5,181.6144,143.9144,6.3621,8.798,-18.8937,-22.928,-14.6481,Station
+http,session,full,static_page,100,"relayd CPU per 1,000 requests",ms,5,559.8794,232.4771,7.0782,9.6552,-57.4764,-61.0645,-53.5578,Station
+http,session,full,static_page,100,Server CPU used,cores,5,3.7562,3.6008,0.9366,1.7593,-3.7502,-5.2496,-2.2271,Station
+http,session,full,profile,1,Average latency,ms,5,2.704,2.12,14.2205,7.8408,-20.3496,-28.8765,-10.8005,Station
+http,session,full,profile,1,P95 latency,ms,5,3.579,3.119,21.7857,16.1127,-15.1624,-31.2494,4.6888,unclear
+http,session,full,profile,1,Maximum latency,ms,5,6.327,5.331,37.8058,26.2538,-17.5697,-43.2171,19.6621,unclear
+http,session,full,profile,1,TTFB P50,ms,5,2.345,1.841,12.921,6.7342,-21.3583,-28.4782,-13.5296,Station
+http,session,full,profile,1,TTFB P95,ms,5,3.506,3.006,21.9096,16.1131,-15.5569,-31.0399,3.4023,unclear
+http,session,full,profile,1,Throughput,Mbit/s,5,0.139,0.177,15.0618,7.9695,25.4206,12.0828,40.3456,Station
+http,session,full,profile,1,"Engine CPU per 1,000 requests",ms,5,1228.2503,652.9081,12.5242,7.9122,-47.177,-51.9149,-41.9724,Station
+http,session,full,profile,1,"App CPU per 1,000 requests",ms,5,809.3446,730.0987,12.5402,6.2293,-5.7618,-15.3072,4.8596,unclear
+http,session,full,profile,1,"relayd CPU per 1,000 requests",ms,5,1464.4834,717.883,12.3479,9.0771,-53.34,-57.5812,-48.6749,Station
+http,session,full,profile,1,Server CPU used,cores,5,1.6731,1.427,1.2068,0.6578,-14.8494,-16.2468,-13.4287,Station
+http,session,full,profile,10,Average latency,ms,5,19.017,13.79,27.3842,12.5374,-24.0134,-43.7657,2.6768,unclear
+http,session,full,profile,10,P95 latency,ms,5,43.158,34.26,25.6119,14.6035,-17.1715,-38.2285,11.0635,unclear
+http,session,full,profile,10,Maximum latency,ms,5,73.986,62.983,66.4432,12.5223,-19.6131,-57.7738,53.0342,unclear
+http,session,full,profile,10,TTFB P50,ms,5,12.825,8.068,23.7867,16.0101,-32.0713,-47.6767,-11.8116,Station
+http,session,full,profile,10,TTFB P95,ms,5,43.044,34.194,25.632,14.6114,-17.1878,-38.2179,11.0008,unclear
+http,session,full,profile,10,Throughput,Mbit/s,5,0.196,0.27,24.2279,12.1399,31.608,-2.8633,78.3122,unclear
+http,session,full,profile,10,"Engine CPU per 1,000 requests",ms,5,1086.0123,435.7246,29.3824,14.3031,-58.0455,-69.6086,-42.0831,Station
+http,session,full,profile,10,"App CPU per 1,000 requests",ms,5,1166.63,930.6524,23.8329,10.1871,-18.4218,-36.8594,5.3997,unclear
+http,session,full,profile,10,"relayd CPU per 1,000 requests",ms,5,1057.2406,469.6835,29.1042,14.6294,-52.7507,-66.5341,-33.2903,Station
+http,session,full,profile,10,Server CPU used,cores,5,3.7314,3.7073,0.4423,0.3519,-0.5768,-1.1768,0.0268,equivalent
+http,session,full,profile,25,Average latency,ms,5,49.505,41.081,10.0948,8.3727,-17.9836,-28.0997,-6.4442,Station
+http,session,full,profile,25,P95 latency,ms,5,115.174,103.009,12.2858,5.9468,-13.5436,-23.8579,-1.832,Station
+http,session,full,profile,25,Maximum latency,ms,5,181.457,166.712,32.5932,52.1237,-1.574,-50.747,96.692,unclear
+http,session,full,profile,25,TTFB P50,ms,5,27.574,22.049,14.6251,14.9563,-25.1379,-43.6609,-0.525,Station
+http,session,full,profile,25,TTFB P95,ms,5,115.06,102.9,12.3078,5.9587,-13.5456,-23.8695,-1.8217,Station
+http,session,full,profile,25,Throughput,Mbit/s,5,0.187,0.225,10.5345,8.1149,22.0936,7.493,38.6774,Station
+http,session,full,profile,25,"Engine CPU per 1,000 requests",ms,5,1084.4484,484.0302,12.3406,7.6473,-56.662,-61.4186,-51.3189,Station
+http,session,full,profile,25,"App CPU per 1,000 requests",ms,5,1285.3002,1090.9322,9.4333,8.7031,-13.2198,-24.9038,0.2819,unclear
+http,session,full,profile,25,"relayd CPU per 1,000 requests",ms,5,1027.5452,519.3398,13.722,8.3871,-52.0111,-57.8494,-45.3641,Station
+http,session,full,profile,25,Server CPU used,cores,5,3.8459,3.8412,0.7069,0.9447,-0.3735,-0.8716,0.1271,equivalent
+http,session,full,profile,50,Average latency,ms,5,103.578,84.556,10.5167,15.8102,-20.4807,-26.2861,-14.2181,Station
+http,session,full,profile,50,P95 latency,ms,5,244.674,214.909,13.8562,16.0279,-17.4017,-22.2947,-12.2007,Station
+http,session,full,profile,50,Maximum latency,ms,5,410.617,411.715,14.5361,19.1017,-3.0858,-18.4425,15.1626,unclear
+http,session,full,profile,50,TTFB P50,ms,5,59.794,33.606,11.7746,23.3927,-41.7173,-54.1603,-25.8966,Station
+http,session,full,profile,50,TTFB P95,ms,5,244.578,214.839,13.8657,16.0261,-17.4138,-22.3084,-12.2108,Station
+http,session,full,profile,50,Throughput,Mbit/s,5,0.173,0.213,12.722,17.0924,27.4074,18.9904,36.4199,Station
+http,session,full,profile,50,"Engine CPU per 1,000 requests",ms,5,1099.5904,519.4375,15.9531,16.8089,-56.9561,-59.9195,-53.7736,Station
+http,session,full,profile,50,"App CPU per 1,000 requests",ms,5,1362.3393,1143.6991,11.398,15.5439,-18.1801,-23.453,-12.5441,Station
+http,session,full,profile,50,"relayd CPU per 1,000 requests",ms,5,1105.1652,582.7918,14.9505,19.17,-50.7,-54.3894,-46.7122,Station
+http,session,full,profile,50,Server CPU used,cores,5,3.899,3.8717,0.547,0.8967,-0.736,-1.3751,-0.0928,equivalent
+http,session,full,profile,100,Average latency,ms,5,184.357,154.4,13.1275,12.6315,-19.3545,-25.1418,-13.1196,Station
+http,session,full,profile,100,P95 latency,ms,5,487.792,399.711,15.7267,15.9908,-12.7606,-24.5121,0.8203,unclear
+http,session,full,profile,100,Maximum latency,ms,5,702.306,803.904,14.2676,10.6995,4.2715,-5.5891,15.1619,unclear
+http,session,full,profile,100,TTFB P50,ms,5,71.018,42.945,38.8015,17.4938,-41.7199,-59.2522,-16.6442,Station
+http,session,full,profile,100,TTFB P95,ms,5,487.716,399.578,15.7316,16.0018,-12.7656,-24.5245,0.8253,unclear
+http,session,full,profile,100,Throughput,Mbit/s,5,0.172,0.219,16.5786,12.2477,29.7674,16.2449,44.8629,Station
+http,session,full,profile,100,"Engine CPU per 1,000 requests",ms,5,1130.9926,496.2339,18.5767,14.0172,-58.2342,-62.4946,-53.49,Station
+http,session,full,profile,100,"App CPU per 1,000 requests",ms,5,1415.3231,1130.5468,16.1571,11.6198,-19.3574,-26.1279,-11.9663,Station
+http,session,full,profile,100,"relayd CPU per 1,000 requests",ms,5,1112.7955,535.3812,20.7969,13.9687,-54.996,-61.6628,-47.1698,Station
+http,session,full,profile,100,Server CPU used,cores,5,3.8902,3.8833,0.664,0.6896,-0.2726,-1.0435,0.5042,equivalent
+http,session,full,profile,200,Average latency,ms,5,330.241,276.015,9.5241,14.6217,-16.9027,-28.6379,-3.2377,Station
+http,session,full,profile,200,P95 latency,ms,5,805.287,720.605,8.1247,16.466,-7.9302,-26.4537,15.2586,unclear
+http,session,full,profile,200,Maximum latency,ms,5,1345.433,1271.972,13.7496,12.3312,-4.3181,-21.8913,17.2088,unclear
+http,session,full,profile,200,TTFB P50,ms,5,66.203,40.649,14.0187,28.3856,-40.1437,-57.9572,-14.7827,Station
+http,session,full,profile,200,TTFB P95,ms,5,805.192,720.488,8.1248,16.47,-7.9315,-26.4581,15.2622,unclear
+http,session,full,profile,200,Throughput,Mbit/s,5,0.174,0.207,9.6863,13.495,19.4597,3.4416,37.9582,Station
+http,session,full,profile,200,"Engine CPU per 1,000 requests",ms,5,1122.5502,494.6076,10.0729,15.3371,-53.3082,-59.0084,-46.8153,Station
+http,session,full,profile,200,"App CPU per 1,000 requests",ms,5,1409.3518,1232.1224,7.8825,12.7903,-12.3312,-23.6906,0.7191,unclear
+http,session,full,profile,200,"relayd CPU per 1,000 requests",ms,5,1125.3917,561.4974,10.169,16.2268,-49.1022,-56.441,-40.5269,Station
+http,session,full,profile,200,Server CPU used,cores,5,3.9054,3.8862,0.7821,0.4136,-0.1347,-1.0017,0.7399,equivalent
+http,session,full,health_db,25,Average latency,ms,5,32.805,25.149,25.2742,19.4798,-26.2247,-30.9481,-21.1782,Station
+http,session,full,health_db,25,P95 latency,ms,5,81.238,68.446,33.8312,19.9868,-19.8655,-30.8046,-7.197,Station
+http,session,full,health_db,25,Maximum latency,ms,5,125.677,109.017,35.7382,26.6059,-23.2205,-35.485,-8.6244,Station
+http,session,full,health_db,25,TTFB P50,ms,5,20.161,13.466,19.7971,20.6341,-36.3513,-44.4043,-27.1318,Station
+http,session,full,health_db,25,TTFB P95,ms,5,81.186,68.377,33.8295,19.9692,-19.8719,-30.8246,-7.1849,Station
+http,session,full,health_db,25,Throughput,Mbit/s,5,0,0,0,0,,,,no data
+http,session,full,health_db,25,"Engine CPU per 1,000 requests",ms,5,833.1834,317.7217,28.3842,19.3077,-63.5131,-67.1229,-59.507,Station
+http,session,full,health_db,25,"App CPU per 1,000 requests",ms,5,815.3378,689.9605,20.7166,17.0971,-20.0668,-24.3812,-15.5062,Station
+http,session,full,health_db,25,"relayd CPU per 1,000 requests",ms,5,823.4222,362.0872,30.4013,21.8831,-56.3467,-60.2977,-52.0025,Station
+http,session,full,health_db,25,Server CPU used,cores,5,3.816,3.796,0.4818,0.7596,-0.6159,-1.9752,0.7622,equivalent
+http,session,full,script_40k,25,Average latency,ms,5,14.633,8.839,12.832,11.2378,-42.5864,-47.2413,-37.5209,Station
+http,session,full,script_40k,25,P95 latency,ms,5,27.566,16.044,16.1862,14.609,-41.7915,-47.8093,-35.0799,Station
+http,session,full,script_40k,25,Maximum latency,ms,5,45.593,34.747,21.69,12.0937,-28.6214,-39.1549,-16.2643,Station
+http,session,full,script_40k,25,TTFB P50,ms,5,12.447,7.361,12.1183,9.9839,-44.8636,-49.1607,-40.2033,Station
+http,session,full,script_40k,25,TTFB P95,ms,5,26.602,15.319,15.8586,14.9022,-43.2421,-48.0461,-37.9939,Station
+http,session,full,script_40k,25,Throughput,Mbit/s,5,547.599,909.309,13.3915,11.8834,74.9142,60.5147,90.6055,Station
+http,session,full,script_40k,25,"Engine CPU per 1,000 requests",ms,5,825.2217,291.7312,11.6858,11.3094,-65.9162,-68.7023,-62.882,Station
+http,session,full,script_40k,25,"App CPU per 1,000 requests",ms,5,190.8783,164.4657,13.6722,10.4865,-15.8728,-23.7804,-7.1448,Station
+http,session,full,script_40k,25,"relayd CPU per 1,000 requests",ms,5,654.611,295.7624,12.7329,11.6003,-55.7242,-60.1111,-50.855,Station
+http,session,full,script_40k,25,Server CPU used,cores,5,3.665,3.4649,0.6332,1.0352,-5.1538,-5.8885,-4.4134,Station
+http,session,full,download_35m,4,Average latency,ms,5,410.929,146.932,35.1045,6.3891,-58.2382,-72.8437,-35.7774,Station
+http,session,full,download_35m,4,P95 latency,ms,5,764.642,209.287,44.0645,7.8174,-75.1325,-86.2633,-54.9824,Station
+http,session,full,download_35m,4,Maximum latency,ms,5,764.642,221.127,40.4491,9.9626,-73.455,-84.6867,-53.9853,Station
+http,session,full,download_35m,4,TTFB P50,ms,5,19.682,11.205,81.7395,13.2718,-48.3322,-81.6373,45.3794,unclear
+http,session,full,download_35m,4,TTFB P95,ms,5,46.198,25.467,63.9667,6.8938,-56.2213,-79.1157,-8.2292,Station
+http,session,full,download_35m,4,Throughput,Mbit/s,5,1847.81,7303.01,51.5235,6.7494,199.3111,71.8541,421.2974,Station
+http,session,full,download_35m,4,"Engine CPU per 1,000 requests",ms,5,160342.1678,24940.048,20.3202,6.7125,-83.3954,-87.3813,-78.1505,Station
+http,session,full,download_35m,4,"App CPU per 1,000 requests",ms,5,9219.8077,4842.0641,29.9417,8.7815,-51.522,-64.1409,-34.4624,Station
+http,session,full,download_35m,4,"relayd CPU per 1,000 requests",ms,5,37072.1416,38870.3071,16.0084,5.8788,13.4228,-8.7816,41.0322,unclear
+http,session,full,download_35m,4,Server CPU used,cores,5,2.355,3.7033,25.373,1.0533,32.2027,-2.3001,78.8901,unclear
+http,edge,edge,static_page,1,Requests/s,1/s,5,1397.549,1577.209,5.4479,3.2311,12.6363,6.9235,18.6543,Station
+http,edge,edge,static_page,10,Requests/s,1/s,5,4275.933,8999.883,5.6216,6.8354,124.5526,107.3899,143.1355,Station
+http,edge,edge,static_page,25,Requests/s,1/s,5,4849.471,10475.741,4.4954,11.3247,119.6758,84.0757,162.161,Station
+http,edge,edge,static_page,50,Requests/s,1/s,5,4895.049,11357.383,6.2926,5.2804,131.0895,110.0125,154.2817,Station
+http,edge,edge,static_page,100,Requests/s,1/s,5,5192.581,11449.22,6.0335,8.5651,122.6015,99.2068,148.7437,Station
+http,edge,edge,profile,1,Requests/s,1/s,5,888.439,948.176,4.058,6.5105,5.7187,-2.4912,14.6199,unclear
+http,edge,edge,profile,10,Requests/s,1/s,5,832.9,1068.422,13.6699,13.5181,31.3307,15.1235,49.8195,Station
+http,edge,edge,profile,25,Requests/s,1/s,5,756.274,956.525,6.442,6.7929,27.1852,12.7319,43.4916,Station
+http,edge,edge,profile,50,Requests/s,1/s,5,688.828,978.764,9.4261,12.4486,38.7004,28.3364,49.9014,Station
+http,edge,edge,profile,100,Requests/s,1/s,5,641.964,883.269,11.6176,14.7726,33.791,19.4783,49.8183,Station
+http,edge,edge,profile,200,Requests/s,1/s,5,539.094,705.31,10.4009,20.5485,28.0562,10.1339,48.895,Station
+http,edge,edge,health_db,25,Requests/s,1/s,5,888.582,1338.239,13.0634,14.0547,49.9322,34.2437,67.4541,Station
+http,edge,edge,script_40k,25,Requests/s,1/s,5,3570.77,9207.177,7.7552,15.8099,151.3605,118.505,189.1562,Station
+http,edge,edge,download_35m,4,Requests/s,1/s,5,11.669,69.718,41.2413,23.506,560.839,150.4365,1643.7877,Station
+http,edge,edge,static_page,1,"P50 latency, ms",ms,5,0.673,0.617,3.9121,2.2138,-9.8081,-13.3506,-6.1207,Station
+http,edge,edge,static_page,10,"P50 latency, ms",ms,5,2.076,0.91,4.5531,6.951,-57.5782,-60.7242,-54.1802,Station
+http,edge,edge,static_page,25,"P50 latency, ms",ms,5,4.63,1.872,4.4427,10.1132,-58.1967,-64.68,-50.5233,Station
+http,edge,edge,static_page,50,"P50 latency, ms",ms,5,9.258,3.59,5.9923,2.9935,-60.564,-63.4857,-57.4084,Station
+http,edge,edge,static_page,100,"P50 latency, ms",ms,5,18.17,7.431,6.265,9.026,-58.5782,-62.9324,-53.7124,Station
+http,edge,edge,profile,1,"P50 latency, ms",ms,5,1.069,1.017,2.248,3.5828,-4.8853,-8.3439,-1.2962,Station
+http,edge,edge,profile,10,"P50 latency, ms",ms,5,6.166,4.425,14.353,13.6723,-30.4294,-38.1643,-21.7269,Station
+http,edge,edge,profile,25,"P50 latency, ms",ms,5,15.005,10.276,11.1065,3.9101,-34.046,-40.9538,-26.33,Station
+http,edge,edge,profile,50,"P50 latency, ms",ms,5,27.167,15.065,11.3412,14.4808,-46.7273,-54.1681,-38.0785,Station
+http,edge,edge,profile,100,"P50 latency, ms",ms,5,32.265,15.197,35.7034,15.0127,-48.3284,-68.7364,-14.5987,Station
+http,edge,edge,profile,200,"P50 latency, ms",ms,5,33.606,14.719,15.1736,26.1785,-53.1387,-69.4826,-28.0416,Station
+http,edge,edge,health_db,25,"P50 latency, ms",ms,5,12.312,6.05,11.6413,16.1148,-53.6079,-58.5458,-48.0818,Station
+http,edge,edge,script_40k,25,"P50 latency, ms",ms,5,6.386,2.253,8.44,15.9982,-63.608,-68.0185,-58.5893,Station
+http,edge,edge,download_35m,4,"P50 latency, ms",ms,5,198.601,54.992,104.1697,26.1668,-76.7977,-92.039,-32.377,Station
+http,edge,edge,static_page,1,"P99 latency, ms",ms,5,1.224,0.999,23.4375,15.4604,-19.3148,-27.8054,-9.8257,Station
+http,edge,edge,static_page,10,"P99 latency, ms",ms,5,7.355,3.796,11.761,12.9127,-48.4523,-54.7794,-41.2398,Station
+http,edge,edge,static_page,25,"P99 latency, ms",ms,5,15.262,9.81,9.428,18.5551,-44.2795,-53.4239,-33.3399,Station
+http,edge,edge,static_page,50,"P99 latency, ms",ms,5,28.697,15.856,4.3761,10.6771,-45.9013,-53.3994,-37.1968,Station
+http,edge,edge,static_page,100,"P99 latency, ms",ms,5,46.469,27.214,6.2149,11.2325,-39.8691,-47.5025,-31.1258,Station
+http,edge,edge,profile,1,"P99 latency, ms",ms,5,1.874,1.751,17.3499,27.3,-9.5791,-33.83,23.5596,unclear
+http,edge,edge,profile,10,"P99 latency, ms",ms,5,41.304,36.798,21.1613,17.0485,-14.2819,-21.6633,-6.205,Station
+http,edge,edge,profile,25,"P99 latency, ms",ms,5,108.975,101.008,12.1239,10.9382,-9.2576,-24.7293,9.3941,unclear
+http,edge,edge,profile,50,"P99 latency, ms",ms,5,239.184,202.834,11.0038,33.8386,-3.5239,-27.0055,27.5115,unclear
+http,edge,edge,profile,100,"P99 latency, ms",ms,5,492.781,431.941,12.195,22.5489,-10.0263,-29.6415,15.0574,unclear
+http,edge,edge,profile,200,"P99 latency, ms",ms,5,896.675,894.349,11.8965,21.3443,-0.6886,-14.2999,15.0846,unclear
+http,edge,edge,health_db,25,"P99 latency, ms",ms,5,106.022,85.338,26.6616,18.1134,-21.0944,-35.6488,-3.2481,Station
+http,edge,edge,script_40k,25,"P99 latency, ms",ms,5,20.095,10.105,9.0483,29.0162,-45.942,-56.8094,-32.3401,Station
+http,edge,edge,download_35m,4,"P99 latency, ms",ms,5,516.753,79.384,42.2747,32.2562,-83.7669,-92.1903,-66.258,Station
+http,edge,edge,static_page,1,"Server CPU per 1,000 requests, ms",ms,5,1453.2,890.8615,5.6063,3.5306,-38.4255,-41.4265,-35.2707,Station
+http,edge,edge,static_page,10,"Server CPU per 1,000 requests, ms",ms,5,837.6458,363.6686,5.8091,6.6809,-58.6531,-61.9665,-55.051,Station
+http,edge,edge,static_page,25,"Server CPU per 1,000 requests, ms",ms,5,772.6573,332.1701,4.5011,11.4112,-57.0268,-63.8941,-48.8535,Station
+http,edge,edge,static_page,50,"Server CPU per 1,000 requests, ms",ms,5,760.4025,313.9782,6.7348,3.3633,-58.5058,-61.9866,-54.7063,Station
+http,edge,edge,static_page,100,"Server CPU per 1,000 requests, ms",ms,5,730.4922,322.2531,5.458,8.0613,-56.1912,-60.661,-51.2135,Station
+http,edge,edge,profile,1,"Server CPU per 1,000 requests, ms",ms,5,1967.1137,1403.5931,4.0984,6.3455,-29.1214,-34.6758,-23.0946,Station
+http,edge,edge,profile,10,"Server CPU per 1,000 requests, ms",ms,5,4439.7927,3493.8755,14.1732,13.6835,-23.4988,-33.0076,-12.6404,Station
+http,edge,edge,profile,25,"Server CPU per 1,000 requests, ms",ms,5,5118.6824,4071.6708,7.2334,6.861,-21.3438,-30.2493,-11.3014,Station
+http,edge,edge,profile,50,"Server CPU per 1,000 requests, ms",ms,5,5742.2864,4002.6413,9.5289,14.2228,-27.9474,-33.4534,-21.9859,Station
+http,edge,edge,profile,100,"Server CPU per 1,000 requests, ms",ms,5,6139.245,4464.3147,13.7036,15.6473,-25.2226,-33.1986,-16.2943,Station
+http,edge,edge,profile,200,"Server CPU per 1,000 requests, ms",ms,5,7298.81,5592.992,11.2948,24.999,-22.1295,-33.1428,-9.302,Station
+http,edge,edge,health_db,25,"Server CPU per 1,000 requests, ms",ms,5,4309.4397,2882.3793,11.8615,13.1525,-33.1241,-40.181,-25.2346,Station
+http,edge,edge,script_40k,25,"Server CPU per 1,000 requests, ms",ms,5,1037.902,371.497,8.6445,19.1983,-62.9157,-67.7417,-57.3678,Station
+http,edge,edge,download_35m,4,"Server CPU per 1,000 requests, ms",ms,5,218820.8933,46070.6065,30.7083,27.8701,-76.4074,-85.3369,-62.0401,Station
+http,edge,edge,static_page,1,Average latency,ms,5,0.715,0.633,5.5618,3.3229,-11.2113,-15.6895,-6.4953,Station
+http,edge,edge,static_page,1,P95 latency,ms,5,0.956,0.779,9.7817,7.1296,-14.1455,-22.1398,-5.3305,Station
+http,edge,edge,static_page,1,Maximum latency,ms,5,3.877,2.675,52.7381,42.7104,-25.4074,-71.1343,92.7565,unclear
+http,edge,edge,static_page,1,TTFB P50,ms,5,0.593,0.538,4.0767,2.207,-10.8159,-14.4313,-7.0476,Station
+http,edge,edge,static_page,1,TTFB P95,ms,5,0.859,0.681,9.4721,6.9335,-16.4685,-23.4381,-8.8645,Station
+http,edge,edge,static_page,1,Throughput,Mbit/s,5,77.592,87.567,5.4478,3.2311,12.6363,6.9237,18.6541,Station
+http,edge,edge,static_page,1,"Engine CPU per 1,000 requests",ms,5,712.6684,556.1762,5.7875,2.5642,-21.8302,-26.1882,-17.2149,Station
+http,edge,edge,static_page,1,"App CPU per 1,000 requests",ms,5,474.0301,330.514,5.9221,3.4175,-30.2727,-34.0014,-26.3334,Station
+http,edge,edge,static_page,1,"relayd CPU per 1,000 requests",ms,5,266.3588,4.0765,4.753,128.5705,-99.2101,-99.9166,-92.5195,Station
+http,edge,edge,static_page,1,Server CPU used,cores,5,2.0306,1.4053,0.5777,0.5323,-30.6518,-31.2143,-30.0848,Station
+http,edge,edge,static_page,10,Average latency,ms,5,2.334,1.11,5.743,6.6923,-55.4438,-58.8445,-51.762,Station
+http,edge,edge,static_page,10,P95 latency,ms,5,4.772,2.26,9.4161,7.2402,-55.5616,-60.0691,-50.5453,Station
+http,edge,edge,static_page,10,Maximum latency,ms,5,17.9,14.098,23.946,19.267,-13.9531,-45.4338,35.6898,unclear
+http,edge,edge,static_page,10,TTFB P50,ms,5,1.949,0.765,3.8676,6.8479,-61.6208,-64.4637,-58.5504,Station
+http,edge,edge,static_page,10,TTFB P95,ms,5,4.46,1.949,9.358,7.5139,-58.8702,-63.1285,-54.12,Station
+http,edge,edge,static_page,10,Throughput,Mbit/s,5,237.4,499.674,5.6217,6.8354,124.5525,107.3897,143.1355,Station
+http,edge,edge,static_page,10,"Engine CPU per 1,000 requests",ms,5,451.2254,206.7555,5.9628,6.287,-56.3191,-59.8515,-52.4759,Station
+http,edge,edge,static_page,10,"App CPU per 1,000 requests",ms,5,254.8785,156.8412,4.9486,6.7329,-41.7839,-45.8414,-37.4224,Station
+http,edge,edge,static_page,10,"relayd CPU per 1,000 requests",ms,5,131.4721,1.3961,7.0436,108.3412,-99.6815,-99.9789,-95.1933,Station
+http,edge,edge,static_page,10,Server CPU used,cores,5,3.5741,3.3305,1.2615,0.8421,-7.1714,-8.1366,-6.1961,Station
+http,edge,edge,static_page,25,Average latency,ms,5,5.138,2.383,4.5299,11.9348,-54.3978,-61.7672,-45.6078,Station
+http,edge,edge,static_page,25,P95 latency,ms,5,10.575,5.591,6.3266,17.246,-49.4742,-58.765,-38.0902,Station
+http,edge,edge,static_page,25,Maximum latency,ms,5,30.887,24.468,14.0041,22.2497,-30.0467,-42.5342,-14.8457,Station
+http,edge,edge,static_page,25,TTFB P50,ms,5,4.459,1.502,4.7075,9.3809,-65.2153,-70.4958,-58.9897,Station
+http,edge,edge,static_page,25,TTFB P95,ms,5,10.359,4.85,6.3259,17.395,-54.2313,-63.1014,-43.229,Station
+http,edge,edge,static_page,25,Throughput,Mbit/s,5,269.243,581.613,4.4954,11.3247,119.6757,84.0754,162.1612,Station
+http,edge,edge,static_page,25,"Engine CPU per 1,000 requests",ms,5,421.5175,192.3325,4.4525,12.4808,-54.3846,-61.9742,-45.2802,Station
+http,edge,edge,static_page,25,"App CPU per 1,000 requests",ms,5,235.4053,137.957,4.9568,10.3981,-40.4352,-50.0976,-28.902,Station
+http,edge,edge,static_page,25,"relayd CPU per 1,000 requests",ms,5,118.4341,1.6978,4.7787,61.3413,-99.1794,-99.8419,-95.7402,Station
+http,edge,edge,static_page,25,Server CPU used,cores,5,3.6931,3.484,0.7092,0.956,-5.5872,-6.3394,-4.829,Station
+http,edge,edge,static_page,50,Average latency,ms,5,10.165,4.391,6.3621,5.4365,-56.5289,-60.4275,-52.2462,Station
+http,edge,edge,static_page,50,P95 latency,ms,5,20.862,10.771,7.535,9.4621,-48.3094,-55.0035,-40.6195,Station
+http,edge,edge,static_page,50,Maximum latency,ms,5,55.062,29.021,12.2255,9.9993,-45.5833,-56.7508,-31.5323,Station
+http,edge,edge,static_page,50,TTFB P50,ms,5,9.045,2.853,6.0477,2.2306,-68.3695,-70.7141,-65.8373,Station
+http,edge,edge,static_page,50,TTFB P95,ms,5,20.531,9.451,7.906,8.4567,-53.9364,-59.8491,-47.1529,Station
+http,edge,edge,static_page,50,Throughput,Mbit/s,5,271.773,630.562,6.2926,5.2804,131.0894,110.0125,154.2815,Station
+http,edge,edge,static_page,50,"Engine CPU per 1,000 requests",ms,5,413.5492,184.3526,6.3004,3.6772,-55.4319,-58.9056,-51.6646,Station
+http,edge,edge,static_page,50,"App CPU per 1,000 requests",ms,5,231.9616,129.7072,6.9307,3.0539,-43.5468,-48.4146,-38.2197,Station
+http,edge,edge,static_page,50,"relayd CPU per 1,000 requests",ms,5,114.8815,0.1663,8.1137,120.3089,-99.7652,-99.9763,-97.6732,Station
+http,edge,edge,static_page,50,Server CPU used,cores,5,3.7307,3.5663,1.5591,2.3386,-4.1115,-5.0762,-3.1371,Station
+http,edge,edge,static_page,100,Average latency,ms,5,19.087,8.687,5.9474,8.7155,-54.8406,-59.6022,-49.5177,Station
+http,edge,edge,static_page,100,P95 latency,ms,5,36.896,20.301,6.9153,9.6025,-43.2432,-49.9464,-35.6423,Station
+http,edge,edge,static_page,100,Maximum latency,ms,5,71.544,48.369,10.4582,19.4591,-34.4365,-51.5748,-11.2328,Station
+http,edge,edge,static_page,100,TTFB P50,ms,5,17.974,5.795,6.309,7.6564,-67.57,-70.8937,-63.8668,Station
+http,edge,edge,static_page,100,TTFB P95,ms,5,36.54,17.426,6.9416,8.1476,-50.0746,-55.7458,-43.6766,Station
+http,edge,edge,static_page,100,Throughput,Mbit/s,5,288.292,635.661,6.0336,8.5651,122.6015,99.2066,148.7441,Station
+http,edge,edge,static_page,100,"Engine CPU per 1,000 requests",ms,5,396.466,189.8965,5.5792,8.7753,-52.2909,-57.6129,-46.3008,Station
+http,edge,edge,static_page,100,"App CPU per 1,000 requests",ms,5,221.2916,131.937,5.2252,7.3877,-41.1387,-46.5491,-35.1808,Station
+http,edge,edge,static_page,100,"relayd CPU per 1,000 requests",ms,5,113.2584,0.5299,5.3182,88.1311,-99.5366,-99.8737,-98.3001,Station
+http,edge,edge,static_page,100,Server CPU used,cores,5,3.7926,3.6898,0.8641,0.7729,-2.4771,-3.1648,-1.7844,equivalent
+http,edge,edge,profile,1,Average latency,ms,5,1.124,1.054,3.9332,6.5556,-5.3913,-12.7263,2.5602,unclear
+http,edge,edge,profile,1,P95 latency,ms,5,1.495,1.295,11.65,18.8935,-8.7929,-28.8608,16.936,unclear
+http,edge,edge,profile,1,Maximum latency,ms,5,5.346,3.041,24.6641,55.0806,-29.0632,-71.3014,75.3407,unclear
+http,edge,edge,profile,1,TTFB P50,ms,5,1.017,0.964,2.2503,3.6878,-5.2811,-8.9047,-1.5135,Station
+http,edge,edge,profile,1,TTFB P95,ms,5,1.405,1.213,10.8827,18.2445,-9.217,-28.5134,15.288,unclear
+http,edge,edge,profile,1,Throughput,Mbit/s,5,0.352,0.375,4.0536,6.5063,5.6331,-2.5908,14.5512,unclear
+http,edge,edge,profile,1,"Engine CPU per 1,000 requests",ms,5,698.4228,541.3394,4.8835,6.768,-23.3249,-30.0725,-15.9261,Station
+http,edge,edge,profile,1,"App CPU per 1,000 requests",ms,5,796.0964,656.755,3.2949,5.0977,-17.491,-22.1242,-12.5822,Station
+http,edge,edge,profile,1,"relayd CPU per 1,000 requests",ms,5,263.4943,6.4645,6.8052,97.0887,-99.2111,-99.9424,-89.2017,Station
+http,edge,edge,profile,1,Server CPU used,cores,5,1.7712,1.3306,1.1572,0.3535,-25.0677,-26.2373,-23.8796,Station
+http,edge,edge,profile,10,Average latency,ms,5,11.895,9.253,14.4663,14.1394,-23.9725,-33.405,-13.2039,Station
+http,edge,edge,profile,10,P95 latency,ms,5,33.669,29.724,19.0729,17.518,-15.1806,-28.6873,0.8843,unclear
+http,edge,edge,profile,10,Maximum latency,ms,5,75.608,60.063,21.6777,15.859,-10.8853,-35.5763,23.2688,unclear
+http,edge,edge,profile,10,TTFB P50,ms,5,6.1,4.35,14.3832,13.5601,-31.1067,-38.7252,-22.5409,Station
+http,edge,edge,profile,10,TTFB P95,ms,5,33.563,29.484,19.0781,17.61,-15.3963,-28.925,0.7075,unclear
+http,edge,edge,profile,10,Throughput,Mbit/s,5,0.33,0.422,13.6646,13.4349,31.0886,15.0978,49.3011,Station
+http,edge,edge,profile,10,"Engine CPU per 1,000 requests",ms,5,736.1136,426.8462,17.8796,14.8706,-44.6314,-52.4588,-35.5152,Station
+http,edge,edge,profile,10,"App CPU per 1,000 requests",ms,5,1011.1907,793.5628,11.119,12.8232,-23.3014,-30.0631,-15.8859,Station
+http,edge,edge,profile,10,"relayd CPU per 1,000 requests",ms,5,237.2825,11.2743,19.9704,84.0416,-97.8701,-99.7005,-84.8525,Station
+http,edge,edge,profile,10,Server CPU used,cores,5,3.7359,3.7359,0.8255,0.9243,0.4684,-0.7739,1.7263,equivalent
+http,edge,edge,profile,25,Average latency,ms,5,32.157,25.553,6.3767,7.0687,-20.8395,-29.7342,-10.8188,Station
+http,edge,edge,profile,25,P95 latency,ms,5,90.294,83.57,5.1949,9.8402,-8.0946,-19.0664,4.3645,unclear
+http,edge,edge,profile,25,Maximum latency,ms,5,151.343,130.136,17.9221,13.0837,-13.1818,-27.0881,3.3769,unclear
+http,edge,edge,profile,25,TTFB P50,ms,5,14.91,10.192,11.1581,3.8777,-34.3572,-41.2395,-26.6688,Station
+http,edge,edge,profile,25,TTFB P95,ms,5,90.274,83.519,5.1729,9.6332,-8.2072,-18.9839,4.003,unclear
+http,edge,edge,profile,25,Throughput,Mbit/s,5,0.3,0.378,6.3327,6.7312,26.9553,12.6545,43.0715,Station
+http,edge,edge,profile,25,"Engine CPU per 1,000 requests",ms,5,774.2805,461.6,6.6143,8.309,-40.922,-48.1161,-32.7304,Station
+http,edge,edge,profile,25,"App CPU per 1,000 requests",ms,5,1090.7663,865.4999,6.006,6.2188,-22.6161,-30.0493,-14.3929,Station
+http,edge,edge,profile,25,"relayd CPU per 1,000 requests",ms,5,261.3223,0.431,9.0477,136.4018,-99.3102,-99.9731,-82.3301,Station
+http,edge,edge,profile,25,Server CPU used,cores,5,3.883,3.8953,0.6964,0.6505,0.0395,-0.4438,0.5252,equivalent
+http,edge,edge,profile,50,Average latency,ms,5,68.885,48.063,8.6125,14.5251,-27.5014,-33.7079,-20.714,Station
+http,edge,edge,profile,50,P95 latency,ms,5,188.748,161.679,11.0878,19.8189,-9.1932,-20.228,3.3679,unclear
+http,edge,edge,profile,50,Maximum latency,ms,5,310.366,274.772,14.6339,23.0432,-1.5555,-18.1486,18.4013,unclear
+http,edge,edge,profile,50,TTFB P50,ms,5,27.069,14.896,11.3668,14.9309,-47.1801,-54.7907,-38.2883,Station
+http,edge,edge,profile,50,TTFB P95,ms,5,188.658,161.555,11.0981,19.8466,-9.2345,-20.2915,3.3561,unclear
+http,edge,edge,profile,50,Throughput,Mbit/s,5,0.273,0.387,9.4416,12.3725,38.5139,28.416,49.4058,Station
+http,edge,edge,profile,50,"Engine CPU per 1,000 requests",ms,5,820.1879,422.1131,11.7744,14.7936,-44.9273,-48.7572,-40.8111,Station
+http,edge,edge,profile,50,"App CPU per 1,000 requests",ms,5,1203.2891,831.1213,7.6,14.9793,-28.6488,-35.1957,-21.4404,Station
+http,edge,edge,profile,50,"relayd CPU per 1,000 requests",ms,5,258.4304,1.6332,13.6039,122.4732,-98.9573,-99.9002,-89.1077,Station
+http,edge,edge,profile,50,Server CPU used,cores,5,3.9191,3.9182,0.5711,0.6094,-0.0773,-0.6281,0.4766,equivalent
+http,edge,edge,profile,100,Average latency,ms,5,138.839,99.775,12.1283,14.5824,-24.9983,-32.862,-16.2136,Station
+http,edge,edge,profile,100,P95 latency,ms,5,375.547,324.621,12.244,20.499,-9.8411,-23.1507,5.7735,unclear
+http,edge,edge,profile,100,Maximum latency,ms,5,718.754,625.074,17.9364,25.3868,-10.2621,-23.9888,5.9435,unclear
+http,edge,edge,profile,100,TTFB P50,ms,5,32.131,15.123,35.8119,15.4297,-48.5648,-68.875,-15.0014,Station
+http,edge,edge,profile,100,TTFB P95,ms,5,375.495,324.529,12.2464,20.5153,-9.8779,-23.17,5.7138,unclear
+http,edge,edge,profile,100,Throughput,Mbit/s,5,0.254,0.35,11.7075,14.8205,33.9597,19.6369,49.9972,Station
+http,edge,edge,profile,100,"Engine CPU per 1,000 requests",ms,5,825.7089,451.4789,14.8578,16.9999,-44.2169,-49.7401,-38.0867,Station
+http,edge,edge,profile,100,"App CPU per 1,000 requests",ms,5,1299.2686,911.7337,11.7626,13.8963,-27.0656,-33.2788,-20.2738,Station
+http,edge,edge,profile,100,"relayd CPU per 1,000 requests",ms,5,275.4564,1.116,15.398,129.3222,-99.1702,-99.9512,-85.9026,Station
+http,edge,edge,profile,100,Server CPU used,cores,5,3.9404,3.9388,0.3731,0.5671,0.0475,-0.5452,0.6439,equivalent
+http,edge,edge,profile,200,Average latency,ms,5,272.294,222.112,10.6689,18.2392,-22.538,-30.4122,-13.7727,Station
+http,edge,edge,profile,200,P95 latency,ms,5,755.669,794.319,13.2329,18.6914,1.2859,-7.539,10.953,unclear
+http,edge,edge,profile,200,Maximum latency,ms,5,1253.863,1304.129,16.8854,3.5278,2.6317,-17.0092,26.921,unclear
+http,edge,edge,profile,200,TTFB P50,ms,5,33.497,14.639,15.2337,26.1338,-53.3359,-69.5915,-28.3903,Station
+http,edge,edge,profile,200,TTFB P95,ms,5,755.618,794.252,13.2299,18.6958,1.2833,-7.5462,10.9559,unclear
+http,edge,edge,profile,200,Throughput,Mbit/s,5,0.214,0.279,10.5293,20.5173,27.9832,10.2565,48.5599,Station
+http,edge,edge,profile,200,"Engine CPU per 1,000 requests",ms,5,958.8285,533.135,13.7379,28.5329,-40.4807,-49.7195,-29.5444,Station
+http,edge,edge,profile,200,"App CPU per 1,000 requests",ms,5,1490.3988,1121.7856,10.5601,25.4405,-21.6835,-33.5776,-7.6596,Station
+http,edge,edge,profile,200,"relayd CPU per 1,000 requests",ms,5,335.1092,14.7144,16.3303,64.5612,-96.8021,-98.9919,-89.8557,Station
+http,edge,edge,profile,200,Server CPU used,cores,5,3.9351,3.9083,0.5989,0.6323,-0.2978,-0.9317,0.3401,equivalent
+http,edge,edge,health_db,25,Average latency,ms,5,27.504,18.276,11.8127,13.4319,-33.1923,-40.0239,-25.5825,Station
+http,edge,edge,health_db,25,P95 latency,ms,5,80.522,65.554,12.7065,14.8375,-17.3642,-27.7365,-5.5032,Station
+http,edge,edge,health_db,25,Maximum latency,ms,5,148.443,144.482,35.0499,27.1363,-18.6648,-35.1696,2.0418,unclear
+http,edge,edge,health_db,25,TTFB P50,ms,5,12.196,5.978,11.7769,16.1285,-53.8111,-58.822,-48.1905,Station
+http,edge,edge,health_db,25,TTFB P95,ms,5,80.435,65.466,12.7269,14.8437,-17.3439,-27.7368,-5.4562,Station
+http,edge,edge,health_db,25,Throughput,Mbit/s,5,0,0,0,0,,,,no data
+http,edge,edge,health_db,25,"Engine CPU per 1,000 requests",ms,5,763.4249,371.0004,13.1705,12.2176,-52.6301,-58.1652,-46.3627,Station
+http,edge,edge,health_db,25,"App CPU per 1,000 requests",ms,5,940.135,636.2106,10.3974,11.927,-32.9268,-39.8814,-25.1676,Station
+http,edge,edge,health_db,25,"relayd CPU per 1,000 requests",ms,5,265.1798,2.1951,16.3132,113.9916,-99.442,-99.9492,-93.8646,Station
+http,edge,edge,health_db,25,Server CPU used,cores,5,3.8552,3.8579,0.5804,0.6403,0.2671,0.0253,0.5095,equivalent
+http,edge,edge,script_40k,25,Average latency,ms,5,6.971,2.707,8.3762,18.3974,-60.1365,-65.3535,-54.1339,Station
+http,edge,edge,script_40k,25,P95 latency,ms,5,14.096,6.338,7.658,21.0816,-53.5629,-60.7172,-45.1057,Station
+http,edge,edge,script_40k,25,Maximum latency,ms,5,40.105,22.764,15.2553,53.054,-32.2957,-57.6068,8.1275,unclear
+http,edge,edge,script_40k,25,TTFB P50,ms,5,6.018,1.775,9.1499,15.3283,-69.8608,-73.2284,-66.0697,Station
+http,edge,edge,script_40k,25,TTFB P95,ms,5,13.301,5.191,7.9926,20.1403,-59.545,-65.522,-52.532,Station
+http,edge,edge,script_40k,25,Throughput,Mbit/s,5,1153.387,2973.992,7.7551,15.8099,151.3605,118.505,189.1563,Station
+http,edge,edge,script_40k,25,"Engine CPU per 1,000 requests",ms,5,611.4806,231.887,7.7513,19.6886,-59.9456,-65.7427,-53.1676,Station
+http,edge,edge,script_40k,25,"App CPU per 1,000 requests",ms,5,289.6875,134.4784,8.7681,18.0923,-51.8821,-57.3403,-45.7256,Station
+http,edge,edge,script_40k,25,"relayd CPU per 1,000 requests",ms,5,139.0098,1.825,12.5489,82.1365,-99.2663,-99.9462,-90.0001,Station
+http,edge,edge,script_40k,25,Server CPU used,cores,5,3.7189,3.4752,1.0136,1.145,-6.7882,-7.7618,-5.8043,Station
+http,edge,edge,download_35m,4,Average latency,ms,5,326.284,55.486,76.7675,26.2895,-83.2183,-93.3202,-57.8388,Station
+http,edge,edge,download_35m,4,P95 latency,ms,5,515.722,77.114,42.5308,32.2108,-84.9623,-92.7058,-68.9984,Station
+http,edge,edge,download_35m,4,Maximum latency,ms,5,516.753,91.417,42.2747,29.2191,-83.0105,-91.3811,-66.5104,Station
+http,edge,edge,download_35m,4,TTFB P50,ms,5,1.201,2.524,36.7739,13.8606,82.3701,6.9483,210.9805,Docker
+http,edge,edge,download_35m,4,TTFB P95,ms,5,4.703,7.601,40.5352,11.3925,59.2173,8.8212,132.9524,Docker
+http,edge,edge,download_35m,4,Throughput,Mbit/s,5,3282.488,19611.058,41.2411,23.5059,560.8328,150.4376,1643.7477,Station
+http,edge,edge,download_35m,4,"Engine CPU per 1,000 requests",ms,5,203372.4064,41755.2213,31.6857,27.6416,-77.1681,-85.8631,-63.1251,Station
+http,edge,edge,download_35m,4,"App CPU per 1,000 requests",ms,5,12888.1166,4377.8775,18.019,31.4709,-62.7565,-76.6759,-40.5301,Station
+http,edge,edge,download_35m,4,"relayd CPU per 1,000 requests",ms,5,1834.345,205.8328,38.1941,95.5412,-96.5246,-99.7989,-39.9531,Station
+http,edge,edge,download_35m,4,Server CPU used,cores,5,2.1395,3.3763,36.105,2.7104,55.8763,-6.3384,159.4173,unclear
+http,edge,full,static_page,1,Requests/s,1/s,5,856.233,936.961,12.8607,15.6681,6.9643,1.3701,12.8672,Station
+http,edge,full,static_page,10,Requests/s,1/s,5,2638.265,4801.808,7.5687,5.892,80.7033,57.8137,106.9128,Station
+http,edge,full,static_page,25,Requests/s,1/s,5,2948.183,5367.893,6.2244,11.8709,77.2944,58.3258,98.5356,Station
+http,edge,full,static_page,50,Requests/s,1/s,5,3108.032,5128.519,13.3648,11.9194,69.1648,32.2881,116.3213,Station
+http,edge,full,static_page,100,Requests/s,1/s,5,3024.439,5559.043,9.6122,10.4857,82.6445,57.199,112.2088,Station
+http,edge,full,profile,1,Requests/s,1/s,5,600.588,634.387,14.4665,10.4143,11.6807,1.1126,23.3534,Station
+http,edge,full,profile,10,Requests/s,1/s,5,655.195,788.99,8.2208,10.5546,22.8783,9.624,37.7351,Station
+http,edge,full,profile,25,Requests/s,1/s,5,615.204,765.174,6.3741,6.5926,20.5211,12.6209,28.9755,Station
+http,edge,full,profile,50,Requests/s,1/s,5,574.23,751.245,5.2778,13.8287,28.358,11.3439,47.972,Station
+http,edge,full,profile,100,Requests/s,1/s,5,517.051,677.859,10.6162,16.3405,25.4503,12.7231,39.6145,Station
+http,edge,full,profile,200,Requests/s,1/s,5,465.44,594.673,19.0273,13.4741,31.554,18.6713,45.8353,Station
+http,edge,full,health_db,25,Requests/s,1/s,5,756.951,1132.494,9.157,16.0131,44.786,26.4157,65.8259,Station
+http,edge,full,script_40k,25,Requests/s,1/s,5,2191.045,4382.714,16.1432,9.6936,96.9012,67.8859,130.9313,Station
+http,edge,full,download_35m,4,Requests/s,1/s,5,14.19,32.884,16.0443,3.694,159.3009,116.2526,210.9184,Station
+http,edge,full,static_page,1,"P50 latency, ms",ms,5,1.098,1.021,13.3268,16.9039,-5.2439,-8.9947,-1.3386,Station
+http,edge,full,static_page,10,"P50 latency, ms",ms,5,3.437,1.842,5.605,6.1991,-46.8533,-52.7598,-40.2082,Station
+http,edge,full,static_page,25,"P50 latency, ms",ms,5,7.249,4.046,5.2535,11.5491,-44.0064,-48.3396,-39.3098,Station
+http,edge,full,static_page,50,"P50 latency, ms",ms,5,14.551,8.902,15.2852,10.2649,-41.3561,-53.5397,-25.9776,Station
+http,edge,full,static_page,100,"P50 latency, ms",ms,5,29.608,16.269,8.7657,9.7964,-44.6719,-50.9229,-37.6246,Station
+http,edge,full,profile,1,"P50 latency, ms",ms,5,1.575,1.483,14.5561,7.7914,-11.6885,-20.1854,-2.2871,Station
+http,edge,full,profile,10,"P50 latency, ms",ms,5,8.983,6.848,7.8699,11.5558,-25.6019,-35.111,-14.6993,Station
+http,edge,full,profile,25,"P50 latency, ms",ms,5,21.73,14.966,7.6079,6.176,-32.7566,-40.6585,-23.8025,Station
+http,edge,full,profile,50,"P50 latency, ms",ms,5,41.552,22.457,10.6336,15.2392,-45.1791,-57.3312,-29.5661,Station
+http,edge,full,profile,100,"P50 latency, ms",ms,5,56.22,26.564,10.7176,16.7927,-51.6693,-60.5811,-40.7426,Station
+http,edge,full,profile,200,"P50 latency, ms",ms,5,54.759,25.268,28.4687,29.2988,-56.9173,-70.9157,-36.1816,Station
+http,edge,full,health_db,25,"P50 latency, ms",ms,5,19.004,8.738,11.2349,20.2762,-54.1137,-63.9344,-41.6187,Station
+http,edge,full,script_40k,25,"P50 latency, ms",ms,5,10.337,5.123,12.9739,9.7924,-49.1055,-53.7461,-43.9993,Station
+http,edge,full,download_35m,4,"P50 latency, ms",ms,5,210.546,114.227,2.5944,4.034,-45.8954,-49.6369,-41.876,Station
+http,edge,full,static_page,1,"P99 latency, ms",ms,5,2.33,1.954,33.9632,44.8392,-11.0511,-21.441,0.713,unclear
+http,edge,full,static_page,10,"P99 latency, ms",ms,5,9.523,6.319,19.8837,7.7992,-36.3398,-48.1181,-21.8876,Station
+http,edge,full,static_page,25,"P99 latency, ms",ms,5,25.778,13.769,17.8889,27.7909,-41.8565,-56.8184,-21.7105,Station
+http,edge,full,static_page,50,"P99 latency, ms",ms,5,43.46,26.457,21.0222,27.9364,-35.8827,-55.8688,-6.8452,Station
+http,edge,full,static_page,100,"P99 latency, ms",ms,5,88.478,46.68,13.7334,16.5836,-46.1338,-56.9526,-32.596,Station
+http,edge,full,profile,1,"P99 latency, ms",ms,5,3.077,2.815,26.3888,31.0325,-7.1799,-23.3114,12.3448,unclear
+http,edge,full,profile,10,"P99 latency, ms",ms,5,47.427,42.11,11.3504,15.7327,-10.7399,-24.7459,5.8728,unclear
+http,edge,full,profile,25,"P99 latency, ms",ms,5,117.551,115.106,5.6993,10.4324,-3.8123,-12.9571,6.2932,unclear
+http,edge,full,profile,50,"P99 latency, ms",ms,5,257.471,238.426,3.3671,15.4508,-5.1676,-19.2511,11.3723,unclear
+http,edge,full,profile,100,"P99 latency, ms",ms,5,494.347,511.267,11.5786,18.809,-6.1143,-25.3093,18.0138,unclear
+http,edge,full,profile,200,"P99 latency, ms",ms,5,1125.072,783.954,17.0933,12.5709,-21.8717,-34.9889,-6.1079,Station
+http,edge,full,health_db,25,"P99 latency, ms",ms,5,99.025,80.335,26.9338,20.3128,-22.3209,-41.0524,2.3628,unclear
+http,edge,full,script_40k,25,"P99 latency, ms",ms,5,30.088,15.839,38.5226,15.3495,-51.436,-69.207,-23.4094,Station
+http,edge,full,download_35m,4,"P99 latency, ms",ms,5,464.655,168.559,23.3304,8.9239,-66.894,-75.5863,-55.107,Station
+http,edge,full,static_page,1,"Server CPU per 1,000 requests, ms",ms,5,2235.0457,1578.28,14.2926,16.9913,-27.621,-30.3964,-24.735,Station
+http,edge,full,static_page,10,"Server CPU per 1,000 requests, ms",ms,5,1297.8493,691.4573,8.1281,6.0776,-47.0124,-54.0661,-38.8755,Station
+http,edge,full,static_page,25,"Server CPU per 1,000 requests, ms",ms,5,1218.8059,627.6728,6.3039,14.1635,-46.4951,-52.5522,-39.6647,Station
+http,edge,full,static_page,50,"Server CPU per 1,000 requests, ms",ms,5,1199.1558,703.5932,16.1263,12.9978,-43.5148,-56.1793,-27.1902,Station
+http,edge,full,static_page,100,"Server CPU per 1,000 requests, ms",ms,5,1236.7075,658.1631,9.706,11.0807,-46.7647,-53.9944,-38.399,Station
+http,edge,full,profile,1,"Server CPU per 1,000 requests, ms",ms,5,2869.3693,2154.4248,15.4612,10.8056,-27.9172,-34.7357,-20.3864,Station
+http,edge,full,profile,10,"Server CPU per 1,000 requests, ms",ms,5,5686.9553,4745.8014,9.2587,10.276,-18.6369,-28.0951,-7.9346,Station
+http,edge,full,profile,25,"Server CPU per 1,000 requests, ms",ms,5,6290.8646,5057.5852,6.0277,6.5788,-17.4395,-22.856,-11.6427,Station
+http,edge,full,profile,50,"Server CPU per 1,000 requests, ms",ms,5,6746.2162,5142.1212,5.5713,16.1267,-22.1728,-32.4435,-10.3407,Station
+http,edge,full,profile,100,"Server CPU per 1,000 requests, ms",ms,5,7515.1646,5782.25,11.9896,20.0757,-20.4757,-27.9341,-12.2454,Station
+http,edge,full,profile,200,"Server CPU per 1,000 requests, ms",ms,5,8433.0783,6555.626,24.6437,16.3902,-24.171,-31.4225,-16.1527,Station
+http,edge,full,health_db,25,"Server CPU per 1,000 requests, ms",ms,5,5049.964,3413.3002,9.3632,19.6718,-31.0384,-39.9716,-20.7758,Station
+http,edge,full,script_40k,25,"Server CPU per 1,000 requests, ms",ms,5,1667.4793,804.2942,16.7526,11.0751,-51.7776,-58.9861,-43.3021,Station
+http,edge,full,download_35m,4,"Server CPU per 1,000 requests, ms",ms,5,272382.432,112255.0552,10.5744,2.6323,-61.2793,-65.0998,-57.0406,Station
+http,edge,full,static_page,1,Average latency,ms,5,1.167,1.066,15.2466,19.6548,-6.5071,-11.42,-1.3218,Station
+http,edge,full,static_page,1,P95 latency,ms,5,1.65,1.376,23.4303,32.5922,-11.7259,-21.8812,-0.2503,Station
+http,edge,full,static_page,1,Maximum latency,ms,5,4.204,2.727,41.7381,69.7046,-25.9932,-61.4861,42.2087,unclear
+http,edge,full,static_page,1,TTFB P50,ms,5,1.008,0.931,13.0775,16.8356,-6.0755,-9.9751,-2.007,Station
+http,edge,full,static_page,1,TTFB P95,ms,5,1.531,1.247,23.7936,32.8952,-12.552,-23.3559,-0.225,Station
+http,edge,full,static_page,1,Throughput,Mbit/s,5,47.538,52.02,12.8604,15.668,6.9642,1.3698,12.8674,Station
+http,edge,full,static_page,1,"Engine CPU per 1,000 requests",ms,5,751.7701,580.1931,14.7222,14.8555,-22.083,-24.1519,-19.9578,Station
+http,edge,full,static_page,1,"App CPU per 1,000 requests",ms,5,524.4921,358.0696,13.619,20.4287,-29.9483,-35.0262,-24.4736,Station
+http,edge,full,static_page,1,"relayd CPU per 1,000 requests",ms,5,311.9431,7.2018,14.1118,97.9362,-98.9581,-99.9064,-88.4023,Station
+http,edge,full,static_page,1,Server CPU used,cores,5,1.9035,1.4776,0.9504,2.2667,-22.5739,-24.1617,-20.9528,Station
+http,edge,full,static_page,10,Average latency,ms,5,3.782,2.079,7.8863,6.0319,-44.6225,-51.6022,-36.6361,Station
+http,edge,full,static_page,10,P95 latency,ms,5,6.863,4.071,13.177,7.0909,-43.4466,-52.235,-33.0412,Station
+http,edge,full,static_page,10,Maximum latency,ms,5,16.393,18.384,14.8405,11.7359,5.3406,-20.2763,39.1888,unclear
+http,edge,full,static_page,10,TTFB P50,ms,5,3.238,1.702,5.7988,6.0839,-48.1258,-53.8119,-41.7398,Station
+http,edge,full,static_page,10,TTFB P95,ms,5,6.619,3.823,12.092,7.5096,-44.9758,-53.2559,-35.229,Station
+http,edge,full,static_page,10,Throughput,Mbit/s,5,146.476,266.596,7.5687,5.892,80.7037,57.8138,106.9137,Station
+http,edge,full,static_page,10,"Engine CPU per 1,000 requests",ms,5,478.7731,221.95,8.559,5.0282,-54.6963,-60.7842,-47.6633,Station
+http,edge,full,static_page,10,"App CPU per 1,000 requests",ms,5,295.0275,170.3829,7.4344,5.1771,-41.7226,-48.3631,-34.2282,Station
+http,edge,full,static_page,10,"relayd CPU per 1,000 requests",ms,5,160.8434,0.7361,8.2487,169.4979,-99.6736,-99.9768,-95.4087,Station
+http,edge,full,static_page,10,Server CPU used,cores,5,3.4607,3.3037,0.8289,0.3922,-4.2515,-5.5988,-2.885,Station
+http,edge,full,static_page,25,Average latency,ms,5,8.446,4.638,6.2816,13.5536,-43.5293,-49.6431,-36.6733,Station
+http,edge,full,static_page,25,P95 latency,ms,5,16.993,9.717,9.6319,16.4134,-42.6544,-50.707,-33.2863,Station
+http,edge,full,static_page,25,Maximum latency,ms,5,48.113,23.94,30.7141,23.3879,-52.9109,-66.2039,-34.3894,Station
+http,edge,full,static_page,25,TTFB P50,ms,5,7.01,3.718,5.2718,10.9763,-46.7917,-50.6356,-42.6485,Station
+http,edge,full,static_page,25,TTFB P95,ms,5,16.711,9.048,9.6291,16.5972,-44.6591,-52.622,-35.3579,Station
+http,edge,full,static_page,25,Throughput,Mbit/s,5,163.683,298.025,6.2243,11.8709,77.2943,58.3258,98.5354,Station
+http,edge,full,static_page,25,"Engine CPU per 1,000 requests",ms,5,472.5342,193.5375,5.8206,13.7041,-57.3388,-62.0623,-52.0273,Station
+http,edge,full,static_page,25,"App CPU per 1,000 requests",ms,5,260.3034,147.5978,5.2515,13.3896,-42.0016,-48.5226,-34.6547,Station
+http,edge,full,static_page,25,"relayd CPU per 1,000 requests",ms,5,147.8924,1.3508,9.0279,96.0649,-99.6479,-99.9724,-95.5152,Station
+http,edge,full,static_page,25,Server CPU used,cores,5,3.6197,3.4369,0.5896,1.2261,-5.1523,-6.362,-3.927,Station
+http,edge,full,static_page,50,Average latency,ms,5,15.948,9.702,15.9477,13.446,-40.5746,-53.5837,-23.9195,Station
+http,edge,full,static_page,50,P95 latency,ms,5,32.994,19.428,17.1954,18.6725,-38.6833,-53.0558,-19.9105,Station
+http,edge,full,static_page,50,Maximum latency,ms,5,63.746,48.992,20.6629,46.7793,-26.5609,-57.0442,25.5549,unclear
+http,edge,full,static_page,50,TTFB P50,ms,5,14.203,8.053,15.3109,8.6262,-45.8425,-56.5485,-32.4986,Station
+http,edge,full,static_page,50,TTFB P95,ms,5,32.142,17.892,16.8472,18.4467,-41.8669,-55.155,-24.6415,Station
+http,edge,full,static_page,50,Throughput,Mbit/s,5,172.558,284.735,13.3648,11.9194,69.1647,32.2879,116.3212,Station
+http,edge,full,static_page,50,"Engine CPU per 1,000 requests",ms,5,457.2426,213.6084,15.6251,13.7594,-54.7502,-64.8607,-41.7306,Station
+http,edge,full,static_page,50,"App CPU per 1,000 requests",ms,5,249.2937,154.146,15.9913,14.0353,-40.717,-54.425,-22.8859,Station
+http,edge,full,static_page,50,"relayd CPU per 1,000 requests",ms,5,147.0936,3.1408,15.1132,84.6445,-99.1774,-99.8739,-94.6343,Station
+http,edge,full,static_page,50,Server CPU used,cores,5,3.6742,3.5046,0.7223,1.6021,-4.4354,-5.9585,-2.8877,Station
+http,edge,full,static_page,100,Average latency,ms,5,32.659,17.871,9.908,11.5766,-44.9801,-52.5596,-36.1897,Station
+http,edge,full,static_page,100,P95 latency,ms,5,66.97,36.176,10.4877,15.1094,-44.4558,-54.3028,-32.487,Station
+http,edge,full,static_page,100,Maximum latency,ms,5,152.482,76.945,22.0739,18.9648,-45.5921,-59.8306,-26.3065,Station
+http,edge,full,static_page,100,TTFB P50,ms,5,28.828,13.7,8.473,10.7883,-50.9584,-57.514,-43.3913,Station
+http,edge,full,static_page,100,TTFB P95,ms,5,64.893,32.412,10.5367,14.1057,-48.6861,-57.3509,-38.261,Station
+http,edge,full,static_page,100,Throughput,Mbit/s,5,167.917,308.638,9.6121,10.4857,82.6446,57.1993,112.2086,Station
+http,edge,full,static_page,100,"Engine CPU per 1,000 requests",ms,5,475.3512,202.7668,9.8932,10.7575,-57.5496,-63.5179,-50.6049,Station
+http,edge,full,static_page,100,"App CPU per 1,000 requests",ms,5,254.8489,141.1888,8.387,10.7776,-44.6694,-51.0932,-37.4019,Station
+http,edge,full,static_page,100,"relayd CPU per 1,000 requests",ms,5,143.7025,3.0123,10.9027,86.3937,-98.7937,-99.8414,-90.8281,Station
+http,edge,full,static_page,100,Server CPU used,cores,5,3.7407,3.6365,0.801,1.2321,-2.7726,-3.6126,-1.9252,equivalent
+http,edge,full,profile,1,Average latency,ms,5,1.664,1.575,15.5333,11.7771,-10.4811,-18.9348,-1.1459,Station
+http,edge,full,profile,1,P95 latency,ms,5,2.353,2.078,22.9787,22.9462,-12.0865,-23.8481,1.4916,unclear
+http,edge,full,profile,1,Maximum latency,ms,5,4.961,4.483,16.3785,43.9034,10.8689,-29.865,75.2609,unclear
+http,edge,full,profile,1,TTFB P50,ms,5,1.509,1.424,14.0333,7.5517,-11.2739,-19.5083,-2.1971,Station
+http,edge,full,profile,1,TTFB P95,ms,5,2.231,2.004,22.0565,22.2388,-11.5484,-23.6174,2.4275,unclear
+http,edge,full,profile,1,Throughput,Mbit/s,5,0.237,0.251,14.6142,10.4918,11.9393,1.3085,23.6856,Station
+http,edge,full,profile,1,"Engine CPU per 1,000 requests",ms,5,786.0558,574.5643,17.9175,11.6604,-28.2684,-36.9607,-18.3776,Station
+http,edge,full,profile,1,"App CPU per 1,000 requests",ms,5,883.5659,707.9229,11.3673,8.6557,-23.5513,-29.0473,-17.6295,Station
+http,edge,full,profile,1,"relayd CPU per 1,000 requests",ms,5,337.1774,16.5683,17.154,97.2226,-98.6759,-99.9051,-81.5293,Station
+http,edge,full,profile,1,Server CPU used,cores,5,1.6941,1.367,1.0157,1.1067,-19.5016,-21.16,-17.8084,Station
+http,edge,full,profile,10,Average latency,ms,5,15.106,12.558,8.6756,10.4971,-18.6343,-27.4461,-8.7523,Station
+http,edge,full,profile,10,P95 latency,ms,5,37.527,33.653,11.7539,11.4364,-11.3467,-22.1064,0.8992,unclear
+http,edge,full,profile,10,Maximum latency,ms,5,60.048,62.087,12.9913,24.0566,-2.3139,-21.2938,21.243,unclear
+http,edge,full,profile,10,TTFB P50,ms,5,8.919,6.758,7.6847,11.4774,-25.8032,-35.3285,-14.8749,Station
+http,edge,full,profile,10,TTFB P95,ms,5,37.453,33.561,11.8176,11.4631,-11.3168,-22.1023,0.9619,unclear
+http,edge,full,profile,10,Throughput,Mbit/s,5,0.259,0.313,8.3981,10.5636,23.0931,9.8088,37.9845,Station
+http,edge,full,profile,10,"Engine CPU per 1,000 requests",ms,5,798.391,433.16,11.3752,12.2611,-45.4593,-53.2644,-36.3508,Station
+http,edge,full,profile,10,"App CPU per 1,000 requests",ms,5,1166.826,918.7386,7.848,9.1382,-22.1421,-30.6605,-12.5773,Station
+http,edge,full,profile,10,"relayd CPU per 1,000 requests",ms,5,248.5929,16.9362,13.059,136.5565,-98.2425,-99.9226,-60.0756,Station
+http,edge,full,profile,10,Server CPU used,cores,5,3.7244,3.7335,1.1505,0.7828,-0.018,-1.4247,1.4088,equivalent
+http,edge,full,profile,25,Average latency,ms,5,39.427,31.794,5.7635,6.5666,-17.0061,-22.4482,-11.1821,Station
+http,edge,full,profile,25,P95 latency,ms,5,96.562,90.25,5.6369,5.4584,-6.5058,-10.7657,-2.0426,Station
+http,edge,full,profile,25,Maximum latency,ms,5,160.954,148.986,12.3385,8.0246,-10.2092,-29.1742,13.8339,unclear
+http,edge,full,profile,25,TTFB P50,ms,5,21.644,14.905,7.7029,6.2671,-32.8268,-40.8813,-23.6751,Station
+http,edge,full,profile,25,TTFB P95,ms,5,96.464,90.176,5.6155,5.4668,-6.5455,-10.7464,-2.1469,Station
+http,edge,full,profile,25,Throughput,Mbit/s,5,0.243,0.303,6.4144,6.5995,20.597,12.83,28.8987,Station
+http,edge,full,profile,25,"Engine CPU per 1,000 requests",ms,5,789.219,428.5005,7.2289,6.18,-44.4298,-48.6321,-39.8837,Station
+http,edge,full,profile,25,"App CPU per 1,000 requests",ms,5,1219.1066,950.5906,5.7091,5.7305,-20.9214,-25.8924,-15.6169,Station
+http,edge,full,profile,25,"relayd CPU per 1,000 requests",ms,5,259.8907,4.1041,4.3197,121.2837,-98.8674,-99.9261,-82.6474,Station
+http,edge,full,profile,25,Server CPU used,cores,5,3.8694,3.8526,0.5679,0.3068,-0.4829,-0.8389,-0.1256,equivalent
+http,edge,full,profile,50,Average latency,ms,5,82.011,63.968,4.3349,14.3858,-21.0534,-31.0177,-9.6498,Station
+http,edge,full,profile,50,P95 latency,ms,5,206.727,184.126,5.1279,14.582,-9.5257,-22.589,5.7421,unclear
+http,edge,full,profile,50,Maximum latency,ms,5,347.988,321.388,11.6491,20.8892,0.7234,-16.9556,22.1661,unclear
+http,edge,full,profile,50,TTFB P50,ms,5,41.478,22.403,10.6512,15.139,-45.2604,-57.3428,-29.7556,Station
+http,edge,full,profile,50,TTFB P95,ms,5,206.675,184.081,5.121,14.5647,-9.5474,-22.6014,5.7082,unclear
+http,edge,full,profile,50,Throughput,Mbit/s,5,0.227,0.298,5.305,13.8442,28.6236,11.6044,48.238,Station
+http,edge,full,profile,50,"Engine CPU per 1,000 requests",ms,5,809.0113,420.1069,8.9617,21.0623,-45.9266,-55.1881,-34.7509,Station
+http,edge,full,profile,50,"App CPU per 1,000 requests",ms,5,1315.6397,961.0656,4.884,13.964,-25.4767,-34.0182,-15.8295,Station
+http,edge,full,profile,50,"relayd CPU per 1,000 requests",ms,5,279.8436,1.7203,10.4071,134.8821,-98.9226,-99.9141,-86.4816,Station
+http,edge,full,profile,50,Server CPU used,cores,5,3.8953,3.8899,0.4345,0.6221,-0.0837,-0.8431,0.6816,equivalent
+http,edge,full,profile,100,Average latency,ms,5,168.185,130.918,10.2438,18.6758,-20.1285,-28.7599,-10.4512,Station
+http,edge,full,profile,100,P95 latency,ms,5,407.614,373.798,8.2541,19.515,-9.0492,-20.2681,3.7484,unclear
+http,edge,full,profile,100,Maximum latency,ms,5,799.433,662.703,10.1725,18.4518,-26.7,-43.2731,-5.2851,Station
+http,edge,full,profile,100,TTFB P50,ms,5,56.13,26.477,10.7375,16.795,-51.734,-60.6319,-40.8251,Station
+http,edge,full,profile,100,TTFB P95,ms,5,407.545,373.772,8.2524,19.5191,-9.044,-20.2708,3.7636,unclear
+http,edge,full,profile,100,Throughput,Mbit/s,5,0.204,0.269,10.6989,16.5285,25.9057,12.8901,40.422,Station
+http,edge,full,profile,100,"Engine CPU per 1,000 requests",ms,5,859.5414,441.3481,10.4493,19.3147,-47.243,-52.6015,-41.2786,Station
+http,edge,full,profile,100,"App CPU per 1,000 requests",ms,5,1438.6313,1058.1655,11.0534,16.7242,-24.4133,-30.1051,-18.2581,Station
+http,edge,full,profile,100,"relayd CPU per 1,000 requests",ms,5,320.4018,7.4936,15.1328,113.813,-97.2563,-99.6513,-78.4128,Station
+http,edge,full,profile,100,Server CPU used,cores,5,3.9125,3.8975,0.6119,0.6014,-0.242,-1.0965,0.6199,equivalent
+http,edge,full,profile,200,Average latency,ms,5,323.476,266.242,21.1798,13.4891,-21.957,-31.0565,-11.6566,Station
+http,edge,full,profile,200,P95 latency,ms,5,897.841,710.021,17.1145,12.5811,-16.8855,-24.6227,-8.3543,Station
+http,edge,full,profile,200,Maximum latency,ms,5,1312.02,1356.973,23.2907,13.6592,-1.7214,-18.5932,18.6472,unclear
+http,edge,full,profile,200,TTFB P50,ms,5,54.646,25.197,28.5157,29.3204,-56.948,-70.9644,-36.1654,Station
+http,edge,full,profile,200,TTFB P95,ms,5,897.735,709.931,17.1114,12.5799,-16.8843,-24.6217,-8.3527,Station
+http,edge,full,profile,200,Throughput,Mbit/s,5,0.185,0.235,19.2679,13.7607,31.4733,17.7439,46.8036,Station
+http,edge,full,profile,200,"Engine CPU per 1,000 requests",ms,5,937.6002,494.4015,27.449,16.7945,-49.0722,-54.7459,-42.6872,Station
+http,edge,full,profile,200,"App CPU per 1,000 requests",ms,5,1589.7213,1176.0691,21.725,14.4683,-26.7364,-32.6059,-20.3557,Station
+http,edge,full,profile,200,"relayd CPU per 1,000 requests",ms,5,320.5441,0.6522,33.1628,129.0299,-99.2138,-99.9476,-88.211,Station
+http,edge,full,profile,200,Server CPU used,cores,5,3.9059,3.9102,0.576,0.6112,-0.2666,-1.1469,0.6215,equivalent
+http,edge,full,health_db,25,Average latency,ms,5,32.353,21.639,9.6684,19.4803,-30.7807,-39.6479,-20.6106,Station
+http,edge,full,health_db,25,P95 latency,ms,5,82.48,66.502,11.6196,18.9775,-15.8809,-26.2988,-3.9903,Station
+http,edge,full,health_db,25,Maximum latency,ms,5,158.006,130.304,32.6748,20.3535,-16.9888,-40.7201,16.2429,unclear
+http,edge,full,health_db,25,TTFB P50,ms,5,18.958,8.679,11.3395,20.3293,-54.3155,-64.1833,-41.729,Station
+http,edge,full,health_db,25,TTFB P95,ms,5,82.429,66.46,11.6167,18.9877,-15.9242,-26.3581,-4.012,Station
+http,edge,full,health_db,25,Throughput,Mbit/s,5,0,0,0,0,,,,no data
+http,edge,full,health_db,25,"Engine CPU per 1,000 requests",ms,5,782.2447,326.9026,12.8378,20.3129,-55.8816,-62.3568,-48.2925,Station
+http,edge,full,health_db,25,"App CPU per 1,000 requests",ms,5,1001.5465,669.3882,8.1091,14.9236,-32.5268,-39.1702,-25.1578,Station
+http,edge,full,health_db,25,"relayd CPU per 1,000 requests",ms,5,249.1954,5.5438,12.7988,105.6442,-98.5199,-99.9072,-76.392,Station
+http,edge,full,health_db,25,Server CPU used,cores,5,3.8324,3.8256,0.7866,0.646,-0.1429,-0.5413,0.2571,equivalent
+http,edge,full,script_40k,25,Average latency,ms,5,11.352,5.69,16.7916,10.898,-49.156,-56.656,-40.3582,Station
+http,edge,full,script_40k,25,P95 latency,ms,5,22.043,11.919,27.1358,12.647,-49.584,-62.4629,-32.2864,Station
+http,edge,full,script_40k,25,Maximum latency,ms,5,50.213,27.881,55.034,27.3271,-51.0017,-75.8449,-0.6077,Station
+http,edge,full,script_40k,25,TTFB P50,ms,5,9.627,4.6,12.0931,10.1279,-51.3317,-55.5873,-46.6683,Station
+http,edge,full,script_40k,25,TTFB P95,ms,5,20.672,10.776,25.7618,12.4252,-50.6185,-62.5527,-34.8809,Station
+http,edge,full,script_40k,25,Throughput,Mbit/s,5,707.725,1415.652,16.1432,9.6936,96.9013,67.8858,130.9314,Station
+http,edge,full,script_40k,25,"Engine CPU per 1,000 requests",ms,5,673.0816,238.3054,16.2829,11.2753,-64.2127,-69.5234,-57.9767,Station
+http,edge,full,script_40k,25,"App CPU per 1,000 requests",ms,5,328.6511,148.3893,14.3113,10.0661,-54.1446,-59.7927,-47.7032,Station
+http,edge,full,script_40k,25,"relayd CPU per 1,000 requests",ms,5,178.3052,4.4422,22.1608,77.0856,-98.806,-99.8764,-88.4621,Station
+http,edge,full,script_40k,25,Server CPU used,cores,5,3.6724,3.5098,0.6294,1.1841,-5.0444,-6.0213,-4.0574,Station
+http,edge,full,download_35m,4,Average latency,ms,5,267.91,115.279,18.2334,4.6373,-60.4147,-67.0316,-52.4697,Station
+http,edge,full,download_35m,4,P95 latency,ms,5,446.509,156.281,25.1466,6.5636,-68.5605,-76.707,-57.5648,Station
+http,edge,full,download_35m,4,Maximum latency,ms,5,464.655,168.559,23.3304,8.9239,-66.894,-75.5863,-55.107,Station
+http,edge,full,download_35m,4,TTFB P50,ms,5,4.462,6.062,27.9931,5.1157,60.5284,5.164,145.0398,Docker
+http,edge,full,download_35m,4,TTFB P95,ms,5,14.087,15.707,44.6152,9.9824,35.7559,-34.4632,181.211,unclear
+http,edge,full,download_35m,4,Throughput,Mbit/s,5,3991.496,9249.894,16.045,3.694,159.302,116.2516,210.9226,Station
+http,edge,full,download_35m,4,"Engine CPU per 1,000 requests",ms,5,161188.2528,33861.5932,5.5566,7.4389,-79.2865,-81.6741,-76.5878,Station
+http,edge,full,download_35m,4,"App CPU per 1,000 requests",ms,5,10581.0545,4654.9153,8.1288,3.052,-54.6965,-57.8856,-51.2659,Station
+http,edge,full,download_35m,4,"relayd CPU per 1,000 requests",ms,5,1605.637,51.9867,54.7069,122.9827,-91.4749,-99.3323,8.8531,unclear
+http,edge,full,download_35m,4,Server CPU used,cores,5,3.794,3.6533,6.6779,2.6809,0.4159,-8.2597,9.9119,unclear
+scenario,session,full,websocket,0,"WebSocket upgrade P50, ms",ms,5,14.793,11.897,24.5875,10.6018,-19.7854,-40.2407,7.6716,unclear
+scenario,session,full,websocket,0,"Message round trip P50, ms",ms,5,2.161,1.972,3.0549,3.8572,-10.1497,-13.8186,-6.3245,Station
+scenario,session,full,websocket,0,"Message round trip P99, ms",ms,5,3.7,2.852,14.8755,15.9411,-12.346,-26.2383,4.1628,unclear
+scenario,session,full,websocket,0,"Ping round trip P50, ms",ms,5,0.853,0.723,3.542,3.6592,-15.0009,-21.4822,-7.9845,Station
+scenario,edge,edge,websocket,0,"WebSocket upgrade P50, ms",ms,5,1.96,2.394,13.4815,25.3984,24.0932,-10.268,71.6124,unclear
+scenario,edge,edge,websocket,0,"Message round trip P50, ms",ms,5,1.051,1.131,13.3456,13.651,5.1316,1.08,9.3456,Docker
+scenario,edge,edge,websocket,0,"Message round trip P99, ms",ms,5,1.77,1.984,30.601,32.7467,18.8215,-14.6366,65.3936,unclear
+scenario,edge,edge,websocket,0,"Ping round trip P50, ms",ms,5,0.349,0.378,5.3007,4.6436,7.9017,5.1294,10.7471,Docker
+scenario,edge,full,websocket,0,"WebSocket upgrade P50, ms",ms,5,9.516,7.571,10.6472,5.8351,-16.4946,-26.9913,-4.4886,Station
+scenario,edge,full,websocket,0,"Message round trip P50, ms",ms,5,1.528,1.627,1.929,4.7796,7.6672,1.1357,14.6204,Docker
+scenario,edge,full,websocket,0,"Message round trip P99, ms",ms,5,2.44,2.696,15.1046,14.6446,10.2893,1.3878,19.9723,Docker
+scenario,edge,full,websocket,0,"Ping round trip P50, ms",ms,5,0.525,0.555,1.6343,2.6554,7.3903,2.1793,12.8669,Docker
+lifecycle,session,edge,restart,0,Time,ms,5,1054.5,381.1,16.9979,16.6733,-66.0388,-71.4348,-59.6234,Station
+lifecycle,session,edge,stop_start,0,Time,ms,5,1512.3,447.8,7.8669,15.0702,-69.7117,-72.386,-66.7784,Station
+lifecycle,session,edge,redeploy,0,Time,ms,5,6425.9,1121.9,6.6742,131.961,-76.3675,-92.6762,-23.7426,Station
+lifecycle,session,edge,rebuild,0,Time,ms,5,37015.2,26898.7,5.7432,4.0937,-27.6209,-29.5712,-25.6165,Station
