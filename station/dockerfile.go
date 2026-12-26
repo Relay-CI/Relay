@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -120,17 +121,35 @@ func ParseDockerfile(path string) (*Dockerfile, error) {
 	defer f.Close()
 
 	var lines []string
+	bodies := map[int][]heredoc{} // by index in lines
 	scanner := bufio.NewScanner(f)
 	var cont string
 	for scanner.Scan() {
 		raw := scanner.Text()
+		if cont == "" && strings.HasPrefix(strings.TrimSpace(raw), "#") {
+			continue
+		}
 		// Handle line continuations (backslash at end of line).
 		if strings.HasSuffix(raw, "\\") {
 			cont += strings.TrimSuffix(raw, "\\") + " "
 			continue
 		}
-		lines = append(lines, cont+raw)
+		line := cont + raw
 		cont = ""
+		keyword, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if keyword = strings.ToUpper(keyword); keyword == "RUN" || keyword == "COPY" || keyword == "ADD" {
+			docs := findHeredocs(line)
+			if len(docs) > 0 && keyword != "RUN" {
+				return nil, fmt.Errorf("%s with a heredoc is not supported; use RUN cat > file <<'EOF' instead", keyword)
+			}
+			for i := range docs {
+				if !docs[i].read(scanner) {
+					return nil, fmt.Errorf("heredoc %q in RUN has no closing line", docs[i].name)
+				}
+			}
+			bodies[len(lines)] = docs
+		}
+		lines = append(lines, line)
 	}
 	if cont != "" {
 		lines = append(lines, cont)
@@ -139,7 +158,7 @@ func ParseDockerfile(path string) (*Dockerfile, error) {
 	df := &Dockerfile{}
 	var current *DFStage
 
-	for _, line := range lines {
+	for i, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -166,7 +185,9 @@ func ParseDockerfile(path string) (*Dockerfile, error) {
 			if current == nil {
 				continue
 			}
-			current.Instructions = append(current.Instructions, parseRun(rest))
+			ins := parseRun(rest)
+			ins.Shell = withHeredocs(ins.Shell, bodies[i])
+			current.Instructions = append(current.Instructions, ins)
 
 		case DFCopy:
 			if current == nil {
@@ -242,6 +263,84 @@ func ParseDockerfile(path string) (*Dockerfile, error) {
 		return nil, fmt.Errorf("no FROM instruction found in Dockerfile")
 	}
 	return df, scanner.Err()
+}
+
+// ─── heredocs ─────────────────────────────────────────────────────────────────
+
+// heredoc is a block of lines that belongs to a RUN instruction.
+type heredoc struct {
+	name string
+	tabs bool     // <<- : leading tabs do not count
+	body []string // including the closing line
+}
+
+func (h *heredoc) read(scanner *bufio.Scanner) bool {
+	for scanner.Scan() {
+		line := scanner.Text()
+		h.body = append(h.body, line)
+		if h.tabs {
+			line = strings.TrimLeft(line, "\t")
+		}
+		if line == h.name {
+			return true
+		}
+	}
+	return false
+}
+
+var heredocWord = regexp.MustCompile(`^\d*<<(-?)(?:([A-Za-z_][\w.-]*)|'([^'<]+)'|"([^"<]+)")`)
+
+// findHeredocs lists the heredocs a line starts. Like in BuildKit, one starts
+// a word outside quotes, so $((1<<2)) and <<< are none.
+func findHeredocs(line string) []heredoc {
+	var docs []heredoc
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case quote != 0:
+			if c == '\\' && quote == '"' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '#' && i > 0 && (line[i-1] == ' ' || line[i-1] == '\t'):
+			return docs // a shell comment
+		case (c == '<' || c >= '0' && c <= '9') && i > 0 && strings.IndexByte(" \t;&|(", line[i-1]) >= 0:
+			if m := heredocWord.FindStringSubmatch(line[i:]); m != nil {
+				docs = append(docs, heredoc{name: m[2] + m[3] + m[4], tabs: m[1] != ""})
+				i += len(m[0]) - 1
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		}
+	}
+	return docs
+}
+
+// withHeredocs returns the script for sh -c. The shell reads the blocks itself.
+// A RUN that is nothing but a heredoc runs the block as a script.
+func withHeredocs(shell string, docs []heredoc) string {
+	if len(docs) == 0 {
+		return shell
+	}
+	if m := heredocWord.FindString(shell); len(docs) == 1 && m != "" && m == shell {
+		body := docs[0].body
+		script := strings.Join(body[:len(body)-1], "\n") + "\n"
+		if docs[0].tabs {
+			script = strings.TrimLeft(strings.ReplaceAll(script, "\n\t", "\n"), "\t")
+		}
+		if program, ok := strings.CutPrefix(script, "#!"); ok {
+			program, _, _ = strings.Cut(program, "\n")
+			return strings.TrimSpace(program) + " <<'" + docs[0].name + "'\n" + script + docs[0].name
+		}
+		return script
+	}
+	for _, doc := range docs {
+		shell += "\n" + strings.Join(doc.body, "\n")
+	}
+	return shell
 }
 
 // ─── instruction parsers ──────────────────────────────────────────────────────

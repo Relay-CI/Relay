@@ -257,6 +257,18 @@ func TestIntegrationNonRootUser(t *testing.T) {
 
 // A malicious image whose /etc points at the host's /etc must not be able to
 // make Station write to the host.
+// nginx opens /dev/stderr by name, which fails when only root may open the log.
+func TestIntegrationNonRootUserOpensStdio(t *testing.T) {
+	itSetup(t)
+	r := itRun(t, daemonRunContainerReq{Image: "alpine", User: "nobody", Command: sh(`echo first; echo to-out >> /dev/stdout && echo to-err >> /dev/stderr && echo DONE; sleep 30`)})
+	out := waitLog(t, r.ID, "DONE", 5*time.Second)
+	for _, want := range []string{"first", "to-out", "to-err"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in log:\n%s", want, out)
+		}
+	}
+}
+
 func TestIntegrationSymlinkImageCannotTouchHost(t *testing.T) {
 	itSetup(t)
 	evil := snapshotPath("evil-symlink")

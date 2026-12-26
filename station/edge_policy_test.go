@@ -74,7 +74,7 @@ func TestSessionTrafficBypassesAMissingRelayd(t *testing.T) {
 	gone.Close()
 	send := func(relayd, method, uri, body string) (int, string) {
 		cfg := &SlotRecord{TrafficMode: "session", SessionURL: relayd}
-		ctx := context.WithValue(context.Background(), routeContextKey{}, cfg)
+		ctx := context.WithValue(context.Background(), routeContextKey{}, prepareProxyRoute(cfg))
 		ctx = context.WithValue(ctx, proxyTargetKey{}, proxyTargetMeta{Slot: "blue", Upstream: strings.TrimPrefix(slot.URL, "http://")})
 		req, _ := http.NewRequestWithContext(ctx, method, relayd, io.NopCloser(strings.NewReader(body)))
 		req.Header.Set("X-Relay-Original-Uri", uri)

@@ -870,6 +870,11 @@ func initFinalize(s *initSpec) error {
 	if err != nil {
 		return err
 	}
+	if u != nil {
+		if err := giveStdio(u); err != nil {
+			return err
+		}
+	}
 	if err := dropBoundingCaps(s.Caps); err != nil {
 		return err
 	}
@@ -897,6 +902,25 @@ func initFinalize(s *initSpec) error {
 	if s.Seccomp {
 		if err := installSeccomp(); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// giveStdio lets the app's user open /dev/stdout and /dev/stderr by name, as
+// nginx does. The descriptors work without it, but opening one again checks the
+// owner of the log behind it. /dev/null and other devices stay as they are.
+func giveStdio(u *userSpec) error {
+	for fd := 0; fd <= 2; fd++ {
+		var st unix.Stat_t
+		if err := unix.Fstat(fd, &st); err != nil {
+			return fmt.Errorf("stat stdio %d: %w", fd, err)
+		}
+		if kind := st.Mode & unix.S_IFMT; st.Uid == u.UID || kind != unix.S_IFREG && kind != unix.S_IFIFO {
+			continue
+		}
+		if err := unix.Fchown(fd, int(u.UID), -1); err != nil {
+			return fmt.Errorf("give stdio %d to user %d: %w", fd, u.UID, err)
 		}
 	}
 	return nil

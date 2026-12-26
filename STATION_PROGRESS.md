@@ -6,6 +6,13 @@ Updated 23 December 2026. Docker is still the default engine and Station is opt-
 
 The dashboard was rebuilt in `relayd/admin` (Preact, Vite; see its README) and builds into `relayd/ui`. The previous one is kept, unused, in `relayd/archive/ui-src-next`. It was tested in Chrome against an isolated relayd with a stand-in for the Docker CLI. Not tested yet: real containers and builds, GitHub, and Station lanes.
 
+## Station fixes (26 December 2026, v0.1.150-beta.2)
+
+- **Session lanes answered 502 while relayd was down** (`edge_policy.go`). `28a9faf` changed the type of the route in the request context, and the fallback still looked for the old one. The unit test built the request by hand and missed it; it now uses `prepareProxyRoute`. In v0.1.148 and v0.1.149.
+- **Images that do not run as root** exited at the start. Init now gives the app's user its stdout and stderr (`giveStdio`), and `copyTree` keeps owner and mode, so `/tmp` stays writable.
+- **Heredocs in `RUN`** were dropped without a warning (`dockerfile.go`). `COPY` and `ADD` with a heredoc now fail the build.
+- `COPY --chown` and `--chmod` are still ignored.
+
 ## Where things are
 
 - Source: this repository. Codex stopped on 22 Dec at 10:49, with everything compiling.

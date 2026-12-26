@@ -651,7 +651,7 @@ func runContainerForDaemon(req daemonRunContainerReq) (*daemonRunContainerResp, 
 		cleanup()
 		return nil, fmt.Errorf("create state dir: %w", err)
 	}
-	lf, createErr := os.OpenFile(logPath(id), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	lf, createErr := os.OpenFile(logPath(id), os.O_CREATE|os.O_WRONLY|os.O_TRUNC|os.O_APPEND, 0600)
 	if createErr != nil {
 		cleanup()
 		return nil, fmt.Errorf("create log: %w", createErr)

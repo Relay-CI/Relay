@@ -134,7 +134,7 @@ func cookieSlot(value string) string {
 type sessionTransport struct{ base http.RoundTripper }
 
 func (t sessionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	cfg, _ := req.Context().Value(routeContextKey{}).(*SlotRecord)
+	cfg, _ := req.Context().Value(routeContextKey{}).(*liveProxyRoute)
 	if cfg == nil || cfg.TrafficMode != "session" || cfg.SessionURL == "" {
 		return t.base.RoundTrip(req)
 	}

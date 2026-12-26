@@ -18,6 +18,9 @@ Docker stays the default engine. Station stays experimental.
 
 ## Fixed
 
+- Station: images that run as a user other than root, such as unprivileged nginx, exited right after the start. They could not open their own output, and their files and `/tmp` had lost their owner and permissions. Deploy such apps again to rebuild the image.
+- Station: the lines of a heredoc in a Dockerfile (`RUN cat > file <<'EOF'`) were left out without a warning. They now work in `RUN`. `COPY` and `ADD` with a heredoc stop the build with an error.
+- Station: lanes with session routing answered 502 while relayd was down or restarting. Affects v0.1.148 and v0.1.149.
 - Several dashboards loading at the same time could use up all database connections and hang the server.
 - The browser security policy blocked the form that creates a GitHub App.
 - RelayDB did not start with its default connection pooler: the pooler rejected its configuration, and could not log in to PostgreSQL 14 or later.

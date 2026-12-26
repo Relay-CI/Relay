@@ -38,8 +38,8 @@ func workdirPath(containerID string) string {
 // ─── hardlink copy ────────────────────────────────────────────────────────────
 
 // hardlinkCopy recursively copies src to dst, using hard links for regular
-// files so unchanged data costs zero extra disk space. New directories are
-// created with the same permissions as the source. Symlinks are recreated.
+// files so unchanged data costs zero extra disk space. Copies keep the owner and
+// permissions of the source: an app that is not root depends on both.
 func hardlinkCopy(src, dst string) error {
 	srcAbs, err := filepath.Abs(src)
 	if err != nil {
@@ -66,11 +66,17 @@ func copyTree(srcAbs, dst string, linkFiles bool) error {
 				return err
 			}
 			_ = os.Remove(target) // remove stale entry
-			return os.Symlink(link, target)
+			if err := os.Symlink(link, target); err != nil {
+				return err
+			}
+			return copyOwnerAndMode(target, info)
 		}
 
 		if info.IsDir() {
-			return os.MkdirAll(target, info.Mode())
+			if err := os.MkdirAll(target, info.Mode()); err != nil {
+				return err
+			}
+			return copyOwnerAndMode(target, info)
 		}
 
 		// Skip special files (devices, sockets, named pipes, etc.) — they
@@ -81,7 +87,10 @@ func copyTree(srcAbs, dst string, linkFiles bool) error {
 		}
 
 		if !linkFiles {
-			return copyFile(path, target, info.Mode())
+			if err := copyFile(path, target, info.Mode()); err != nil {
+				return err
+			}
+			return copyOwnerAndMode(target, info)
 		}
 		_ = os.Remove(target) // unlink stale copy first
 		if err := os.Link(path, target); err != nil {
@@ -89,6 +98,7 @@ func copyTree(srcAbs, dst string, linkFiles bool) error {
 			if cpErr := copyFile(path, target, info.Mode()); cpErr != nil {
 				return cpErr
 			}
+			return copyOwnerAndMode(target, info)
 		}
 		return nil
 	})
