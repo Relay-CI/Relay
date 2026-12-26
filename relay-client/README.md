@@ -71,6 +71,7 @@ relay init                         Interactive setup → writes .relay.json
 relay deploy [--stream]            Sync + build + rollout
 relay cancel <deploy-id>           Request cancellation of a running build
 relay status                       Latest deploy status
+relay logs                         Stream the running app's logs
 relay logs <id>                    Stream build logs
 relay list [--limit n]             Recent deploys (default 20)
 relay projects                     All projects and environments
@@ -93,6 +94,11 @@ relay secrets list/add/rm          Manage app secrets
 relay secrets add --key K --value V
 relay db status/logs/restart [--name svc]
                                    Inspect database companions
+relay db backup [--name svc]       Back up a PostgreSQL companion now
+relay db backups                   List backups
+relay db restore <id>              Replace the data with a backup
+relay db download <id> [--out f]   Save a backup to this computer
+relay db delete-backup <id>        Delete a backup
 relay plugin list/search           Inspect the server-side plugin catalog
 relay plugin install/remove        Install or remove local plugin JSON
 relay plugin install-url           Install a remote plugin over HTTPS with optional SHA256 pin
@@ -186,6 +192,7 @@ Downloads the correct `relayd` bundle for your platform from GitHub Releases, in
 ```bash
 relay agent install           # latest
 relay agent install --version v0.1.7
+relay agent install --beta    # newest beta, for testing
 ```
 
 Installs to `~/.relay/bin/` and prints the PATH line to add.
@@ -196,7 +203,10 @@ Checks GitHub Releases, compares with your installed `.relay-version`, and downl
 
 ```bash
 relay agent update
+relay agent update --beta     # move to the newest beta
 ```
+
+A beta stays installed until a newer stable release exists. The CLI has the same channel: `npm install -g @relay-org/relay@beta`.
 
 ### `version`
 
@@ -244,7 +254,12 @@ relay doctor
 | `--from-env`     |       no | `staging`                              | `relay rollback`: copy the image from this environment  |
 | `--from-branch`  |       no | `main`                                 | `relay rollback`: copy the image from this branch       |
 | `--key`, `--value` |     no | `API_KEY`, `...`                       | `relay secrets add` / `rm`                              |
-| `--name`         |       no | `db`                                   | `relay db logs` / `restart`: companion service name     |
+| `--name`         |       no | `db`                                   | `relay db logs` / `restart` / `backup`: companion service name |
+| `--target`       |       no | `db`                                   | `relay logs`: a service, proxy or replica instead of the app |
+| `--tail`         |       no | `500`                                  | `relay logs` / `relay db logs`: lines to start with (default 200) |
+| `--out`          |       no | `prod.dump`                            | `relay db download`: file to write                      |
+| `--yes`          |       no |                                        | Skip the confirmation of `db restore`, `db delete-backup` and `lane delete` |
+| `--beta`         |       no |                                        | `relay agent install` / `update`: use the beta channel  |
 | `--help`         |       no |                                        | `relay station` / `bench`: list the subcommands         |
 
 ## Config resolution order

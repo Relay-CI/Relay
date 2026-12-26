@@ -344,7 +344,10 @@ func (s *Server) deployVariant(log func(string, ...any), req DeployRequest, imag
 	generation := prevGen + 1
 	alias := variantPoolAlias(req.App, req.Env, req.Branch, name, generation)
 
-	base := s.buildAppContainerSpec(s.runtime, req.App, req.Env, req.Branch, variantReplicaName(req.App, req.Env, req.Branch, name, generation, 1), image, servicePort, networkName, extraEnv)
+	base, err := s.buildAppContainerSpec(s.runtime, req.App, req.Env, req.Branch, variantReplicaName(req.App, req.Env, req.Branch, name, generation, 1), image, servicePort, networkName, extraEnv)
+	if err != nil {
+		return nil, err
+	}
 	base.Env = append(base.Env, "RELAY_VARIANT="+name)
 	for i := 1; i <= replicas; i++ {
 		spec := replicaContainerSpec(base, variantReplicaName(req.App, req.Env, req.Branch, name, generation, i), alias)

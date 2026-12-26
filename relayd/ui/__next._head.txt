@@ -1,6 +1,0 @@
-1:"$Sreact.fragment"
-2:I[15434,["/dashboard/_next/static/chunks/198a9db81f5a56da.js"],"ViewportBoundary"]
-3:I[15434,["/dashboard/_next/static/chunks/198a9db81f5a56da.js"],"MetadataBoundary"]
-4:"$Sreact.suspense"
-5:I[93798,["/dashboard/_next/static/chunks/198a9db81f5a56da.js"],"IconMark"]
-0:{"buildId":"SaoQ1_JXT5-6ruI5wKPHm","rsc":["$","$1","h",{"children":[null,["$","$L2",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","div",null,{"hidden":true,"children":["$","$L3",null,{"children":["$","$4",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Relay dashboard"}],["$","meta","1",{"name":"description","content":"Relay deployment administration panel"}],["$","link","2",{"rel":"shortcut icon","href":"/relay-app-icon.png"}],["$","link","3",{"rel":"icon","href":"/relay-app-icon.png"}],["$","link","4",{"rel":"apple-touch-icon","href":"/relay-app-icon.png"}],["$","$L5","5",{}]]}]}]}],null]}],"loading":null,"isPartial":false}

@@ -253,7 +253,7 @@ registerTool(
 
 registerTool(
   "add_secret",
-  "Add or update a secret value for an app/env/branch. The value is encrypted at rest if RELAY_SECRET_KEY is configured on the agent.",
+  "Add or update a secret value for an app/env/branch. The value is encrypted at rest.",
   {
     app:    z.string(),
     env:    z.string(),

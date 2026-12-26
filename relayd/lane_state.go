@@ -49,7 +49,7 @@ type AppState struct {
 	ResourceMode         string    `json:"resource_mode,omitempty"`
 	Volumes              []string  `json:"volumes,omitempty"`
 	BuildpackKind        string    `json:"buildpack_kind,omitempty"` // e.g. "sveltekit", "django" — from the last successful build's BuildPlan.Kind
-	GitToken             string    `json:"-"`                        // stored in DB but never in API responses
+	GitToken             string    `json:"-"`                        // encrypted; never in API responses
 }
 
 type successfulLaneTransition struct {

@@ -250,7 +250,8 @@ ANALYTICS_URL=postgresql://relay:<password>@<app>__analytics__pool:5432/relay?ss
               <p>Back up <code className="font-mono text-xs">data/relay.db</code> — holds the encrypted credentials.</p>
               <p>Back up <code className="font-mono text-xs">data/relaydb.key</code> — required to decrypt them.</p>
               <p>Back up the named Docker volume for each lane (<code className="font-mono text-xs">relay__app__env__branch__svc__db_data</code>).</p>
-              <p>Both files and the volume are needed together for a full restore.</p>
+              <p>Relay also saves the data once a day. List backups with <code className="font-mono text-xs">relay db backups</code> and restore one with <code className="font-mono text-xs">relay db restore</code>.</p>
+              <p>Copy <code className="font-mono text-xs">data/backups/</code> to another machine or disk.</p>
             </div>
           </div>
         </div>

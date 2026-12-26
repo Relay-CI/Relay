@@ -50,6 +50,7 @@ type githubProjectRecord struct {
 	ProductionEnabled bool   `json:"production_enabled"`
 	WebhookID         int64  `json:"webhook_id,omitempty"`
 	WebhookSecret     string `json:"-"`
+	webhookSecretErr  error
 	StatusContext     string `json:"status_context"`
 	AuthMode          string `json:"auth_mode"`
 	InstallationID    int64  `json:"installation_id,omitempty"`
@@ -160,7 +161,9 @@ func (s *Server) getGitHubConnection() (*githubConnectionRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	rec.Token = s.decryptSecret(tokenEnc)
+	if rec.Token, err = s.decryptSecret(tokenEnc); err != nil {
+		return nil, fmt.Errorf("GitHub token: %w", err)
+	}
 	return &rec, nil
 }
 
@@ -187,7 +190,7 @@ func (s *Server) handleGitHubConnection(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusOK, s.githubConnectionView())
 	case http.MethodPost:
 		if !s.relaySecretKeyConfigured() {
-			httpError(w, http.StatusConflict, "set RELAY_SECRET_KEY before connecting GitHub so the access token is encrypted at rest")
+			httpError(w, http.StatusConflict, errSecretKeyMissing.Error())
 			return
 		}
 		var body struct {
@@ -213,13 +216,18 @@ func (s *Server) handleGitHubConnection(w http.ResponseWriter, r *http.Request) 
 			httpError(w, http.StatusBadGateway, "GitHub returned an account without a login")
 			return
 		}
+		tokenEnc, err := s.encryptSecret(body.Token)
+		if err != nil {
+			httpError(w, http.StatusConflict, "store GitHub connection: "+err.Error())
+			return
+		}
 		now := time.Now().UnixMilli()
 		_, err = s.db.Exec(
 			`INSERT INTO github_connections (id, login, avatar_url, html_url, token_enc, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(id) DO UPDATE SET login=excluded.login, avatar_url=excluded.avatar_url,
 			 html_url=excluded.html_url, token_enc=excluded.token_enc, updated_at=excluded.updated_at`,
-			defaultGitHubConnectionID, user.Login, user.AvatarURL, user.HTMLURL, s.encryptSecret(body.Token), now, now,
+			defaultGitHubConnectionID, user.Login, user.AvatarURL, user.HTMLURL, tokenEnc, now, now,
 		)
 		if err != nil {
 			httpError(w, http.StatusInternalServerError, "store GitHub connection: "+err.Error())
@@ -395,6 +403,10 @@ func (s *Server) connectGitHubProject(ctx context.Context, app string, repoFullN
 	if err != nil {
 		return fmt.Errorf("generate webhook secret: %w", err)
 	}
+	secretEnc, err := s.encryptSecret(secret)
+	if err != nil {
+		return err
+	}
 	hookID := int64(0)
 	createdHook := false
 	if existing != nil && strings.EqualFold(existing.RepoFullName, repo.FullName) && existing.WebhookID > 0 {
@@ -421,7 +433,7 @@ func (s *Server) connectGitHubProject(ctx context.Context, app string, repoFullN
 		 preview_enabled=excluded.preview_enabled, production_enabled=excluded.production_enabled,
 		 webhook_id=excluded.webhook_id, webhook_secret_enc=excluded.webhook_secret_enc, updated_at=excluded.updated_at`,
 		app, defaultGitHubConnectionID, repo.FullName, repo.CloneURL, repo.HTMLURL, productionBranch,
-		boolToInt(previewOn), boolToInt(productionOn), hookID, s.encryptSecret(secret), now, now,
+		boolToInt(previewOn), boolToInt(productionOn), hookID, secretEnc, now, now,
 	)
 	if err != nil {
 		if createdHook {
@@ -479,7 +491,7 @@ func (s *Server) connectGitHubAppProject(ctx context.Context, app string, instal
 		 installation_id=excluded.installation_id, repository_id=excluded.repository_id,
 		 updated_at=excluded.updated_at`,
 		app, repo.FullName, repo.CloneURL, repo.HTMLURL, productionBranch, boolToInt(previewOn),
-		boolToInt(productionOn), s.encryptSecret(""), installed.InstallationID, installed.ID, now, now,
+		boolToInt(productionOn), "", installed.InstallationID, installed.ID, now, now,
 	)
 	if err != nil {
 		return fmt.Errorf("store GitHub App project: %w", err)
@@ -541,7 +553,8 @@ func (s *Server) scanGitHubProject(scanner interface{ Scan(...any) error }) (*gi
 	}
 	rec.PreviewEnabled = previewEnabled != 0
 	rec.ProductionEnabled = productionEnabled != 0
-	rec.WebhookSecret = s.decryptSecret(secretEnc)
+	// The project must still load, so that it can be listed and disconnected.
+	rec.WebhookSecret, rec.webhookSecretErr = s.decryptSecret(secretEnc)
 	return &rec, nil
 }
 
@@ -600,12 +613,20 @@ func (s *Server) listGitHubProjectViews(app string) ([]githubProjectView, error)
 		return nil, err
 	}
 	defer rows.Close()
-	views := []githubProjectView{}
+	var projects []*githubProjectRecord
 	for rows.Next() {
 		project, err := s.scanGitHubProject(rows)
 		if err != nil {
 			return nil, err
 		}
+		projects = append(projects, project)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close() // The queries below need the connection.
+	views := []githubProjectView{}
+	for _, project := range projects {
 		view := githubProjectView{githubProjectRecord: *project, WebhookURL: s.githubWebhookURL()}
 		view.WebhookSecret = ""
 		view.Previews, _ = s.listGitHubPreviews(project.App, 12)
@@ -613,7 +634,7 @@ func (s *Server) listGitHubProjectViews(app string) ([]githubProjectView, error)
 		view.LastEvent = s.latestGitHubDelivery(project.RepoFullName)
 		views = append(views, view)
 	}
-	return views, rows.Err()
+	return views, nil
 }
 
 func (s *Server) listGitHubPreviews(app string, limit int) ([]githubPreviewRecord, error) {
@@ -718,14 +739,18 @@ func (s *Server) handleConnectedGitHubWebhook(w http.ResponseWriter, r *http.Req
 	if err != nil || project == nil {
 		return false
 	}
-	webhookSecret := project.WebhookSecret
+	webhookSecret, secretErr := project.WebhookSecret, project.webhookSecretErr
 	if project.AuthMode == "app" {
 		config, configErr := s.getGitHubAppConfig()
 		if configErr != nil || payload.Installation.ID != project.InstallationID || payload.Repository.ID != project.RepositoryID || !s.githubInstallationRepositoryActive(project.InstallationID, project.RepositoryID) {
 			httpError(w, http.StatusUnauthorized, "GitHub App installation does not match this Relay project")
 			return true
 		}
-		webhookSecret = config.WebhookSecret
+		webhookSecret, secretErr = config.WebhookSecret, nil
+	}
+	if secretErr != nil {
+		httpError(w, http.StatusInternalServerError, "webhook secret: "+secretErr.Error())
+		return true
 	}
 	if !verifyGithubSig256([]byte(webhookSecret), body, r.Header.Get("X-Hub-Signature-256")) {
 		httpError(w, http.StatusUnauthorized, "invalid signature")

@@ -2,6 +2,10 @@
 
 Updated 23 December 2026. Docker is still the default engine and Station is opt-in. Items 1 to 9 are in commit `42294d4`. Items 10 to 17 are in `5992bd9`. Items 18 to 25 are in `35a050a`, released as v0.1.143. Item 26 is in `d7a94b7`, released as v0.1.144.
 
+## Dashboard (26 December 2026)
+
+The dashboard was rebuilt in `relayd/admin` (Preact, Vite; see its README) and builds into `relayd/ui`. The previous one is kept, unused, in `relayd/archive/ui-src-next`. It was tested in Chrome against an isolated relayd with a stand-in for the Docker CLI. Not tested yet: real containers and builds, GitHub, and Station lanes.
+
 ## Where things are
 
 - Source: this repository. Codex stopped on 22 Dec at 10:49, with everything compiling.
@@ -169,7 +173,7 @@ Also passing on this code: the relayd suite on Windows, the Station suite in WSL
 
 ## Application benchmark and speed work, 23 December (not released)
 
-The code is in `89cd48b`. That commit skipped CI, so the commit after it, which changes only this file, runs CI on the same code. Do not skip CI again. A push to `main` that changes only `.md` files runs CI and does not release.
+The code is in `89cd48b`. That commit skipped CI, so the commit after it, which changes only this file, runs CI on the same code. Do not skip CI again. A push to `main` that changes only `.md` files runs CI and does not release. Other pushes publish a beta; see `docs/release-versioning.md`.
 
 `tests/appbench` runs a real application (Across) on both engines. The baseline, five repetitions on `39dd3d3` in Docker Desktop's Linux VM, is in `tests/appbench/results/2026-12-23-across-wsl2`. It led to these changes:
 

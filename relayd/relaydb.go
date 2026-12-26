@@ -174,7 +174,6 @@ func (m *relayDBManager) Ensure(runtime ContainerRuntime, target relayDBTarget, 
 	primaryImage := firstNonEmpty(strings.TrimSpace(svc.Image), "postgres:"+version)
 	poolerImage := firstNonEmpty(strings.TrimSpace(svc.PoolerImage), getenv("RELAY_PGBOUNCER_IMAGE", defaultPgBouncerImage))
 	poolerName := relayDBPoolContainerName(target.PrimaryName)
-	backendURL := postgresConnectionURL(username, password, target.PrimaryName, 5432, databaseName, target)
 	appURL := postgresConnectionURL(username, password, poolerName, 5432, databaseName, target)
 
 	connection := relayDBConnection{
@@ -258,8 +257,16 @@ func (m *relayDBManager) Ensure(runtime ContainerRuntime, target relayDBTarget, 
 		}
 
 	}
+	// Separate settings, because the image's DATABASE_URL parser takes the query
+	// string for a part of the database name. PostgreSQL 14 and later store
+	// SCRAM verifiers, which PgBouncer's default md5 login cannot satisfy.
 	poolerEnv := []string{
-		"DATABASE_URL=" + backendURL,
+		"DB_HOST=" + target.PrimaryName,
+		"DB_PORT=5432",
+		"DB_USER=" + username,
+		"DB_PASSWORD=" + password,
+		"DB_NAME=" + databaseName,
+		"AUTH_TYPE=scram-sha-256",
 		"POOL_MODE=transaction",
 		"MAX_CLIENT_CONN=" + strconv.Itoa(profile.MaxClientConnections),
 		"DEFAULT_POOL_SIZE=" + strconv.Itoa(profile.DefaultPoolSize),

@@ -53,7 +53,11 @@ func TestIsIgnoredWorkspaceEnvPath(t *testing.T) {
 
 func TestMergeLaneSecretsIntoEnvIncludesAdminSecrets(t *testing.T) {
 	s := newPreviewPortTestServer(t)
-	encrypted := s.encryptSecret("admin-token")
+	s.setRelaySecretKey("test", "env")
+	encrypted, err := s.encryptSecret("admin-token")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.db.Exec(
 		`INSERT OR REPLACE INTO app_secrets (app, env, branch, key, value) VALUES (?, ?, ?, ?, ?)`,
 		"demo", string(EnvProd), "main", "API_TOKEN", encrypted,
@@ -61,7 +65,9 @@ func TestMergeLaneSecretsIntoEnvIncludesAdminSecrets(t *testing.T) {
 		t.Fatalf("insert secret: %v", err)
 	}
 	target := map[string]string{"API_TOKEN": "old", "OTHER": "keep"}
-	s.mergeLaneSecretsIntoEnv("demo", EnvProd, "main", target, nil)
+	if _, err := s.mergeLaneSecretsIntoEnv("demo", EnvProd, "main", target, nil); err != nil {
+		t.Fatal(err)
+	}
 	if got := target["API_TOKEN"]; got != "admin-token" {
 		t.Fatalf("expected secret override, got %q", got)
 	}

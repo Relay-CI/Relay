@@ -26,7 +26,7 @@ func migrateStationCredentials(tx *sql.Tx) error {
 // alongside retained volumes when a lane is stopped or a service is removed.
 func (s *Server) stationDatabasePasswords(volume string) (string, string, error) {
 	if !s.relaySecretKeyConfigured() {
-		return "", "", fmt.Errorf("set RELAY_SECRET_KEY before provisioning Station databases")
+		return "", "", errSecretKeyMissing
 	}
 	var enc string
 	err := s.db.QueryRow("SELECT credentials FROM station_database_credentials WHERE volume=?", volume).Scan(&enc)
@@ -35,9 +35,8 @@ func (s *Server) stationDatabasePasswords(volume string) (string, string, error)
 		if _, err = rand.Read(random[:]); err != nil {
 			return "", "", err
 		}
-		enc = s.encryptSecret(hex.EncodeToString(random[:]))
-		if !strings.HasPrefix(enc, "enc:") {
-			return "", "", fmt.Errorf("cannot protect Station database credentials")
+		if enc, err = s.encryptSecret(hex.EncodeToString(random[:])); err != nil {
+			return "", "", err
 		}
 		if _, err = s.db.Exec("INSERT OR IGNORE INTO station_database_credentials(volume,credentials) VALUES(?,?)", volume, enc); err != nil {
 			return "", "", err
@@ -47,7 +46,10 @@ func (s *Server) stationDatabasePasswords(volume string) (string, string, error)
 	if err != nil {
 		return "", "", err
 	}
-	raw := s.decryptSecret(enc)
+	raw, err := s.decryptSecret(enc)
+	if err != nil {
+		return "", "", fmt.Errorf("retained database credentials: %w", err)
+	}
 	if _, err := hex.DecodeString(raw); err != nil || len(raw) != 96 || !strings.HasPrefix(enc, "enc:") {
 		return "", "", fmt.Errorf("cannot decrypt retained database credentials")
 	}

@@ -85,7 +85,7 @@ There are **43 tools**. Lane branches default to `main` unless a tool states oth
 | `get_app_config` | Inspect | Get the current lane configuration for an app including access_policy, public_host, engine, host_port, service_port, and rollout settings. |
 | `set_app_config` | Change | Update lane configuration for an app. Only supply the fields you want to change. |
 | `list_secrets` | Inspect | List secret key names (not values) for an app/env/branch. |
-| `add_secret` | Change | Add or update a secret value for an app/env/branch. The value is encrypted at rest if RELAY_SECRET_KEY is configured on the agent. |
+| `add_secret` | Change | Add or update a secret value for an app/env/branch. The value is encrypted at rest. |
 | `remove_secret` | Change | Delete a secret by key for an app/env/branch. |
 | `list_promotions` | Inspect | List promotion requests. Shows source/target lane, image, approval state, and post-promote health status. |
 | `approve_promotion` | Change | Approve a queued promotion request by ID. Requires owner role. |

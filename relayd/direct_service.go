@@ -296,7 +296,10 @@ func (s *Server) swapDirect(log func(string, ...any), req DeployRequest, image, 
 	next := nextActiveSlot(active)
 	old := appSlotContainerName(req.App, req.Env, req.Branch, active)
 	name := appSlotContainerName(req.App, req.Env, req.Branch, next)
-	spec := s.buildAppContainerSpec(s.runtime, req.App, req.Env, req.Branch, name, image, req.ServicePort, network, env)
+	spec, err := s.buildAppContainerSpec(s.runtime, req.App, req.Env, req.Branch, name, image, req.ServicePort, network, env)
+	if err != nil {
+		return err
+	}
 	if err := directBindings(req, &spec); err != nil {
 		return err
 	}

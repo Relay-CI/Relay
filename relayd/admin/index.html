@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-color-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Relay deployment administration" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <title>Relay</title>
+    <link rel="icon" href="/dashboard/relay-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/dashboard/relay-app-icon.png" />
+    <link rel="preload" href="/src/fonts/RelayForm-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // Runs before the first paint: apply the saved look, and ask for the data
+      // now instead of after the scripts have loaded.
+      (function () {
+        var root = document.documentElement;
+        try {
+          var saved = JSON.parse(localStorage.getItem("relay:theme") || "null") || {};
+          var mode = localStorage.getItem("relay-color-mode") || "dark";
+          if (saved.theme === "light") mode = "light";
+          if (mode === "system") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          root.dataset.colorMode = mode;
+          ["theme", "font", "radius", "density", "sidebar"].forEach(function (key) {
+            if (saved[key]) root.dataset[key] = saved[key];
+          });
+        } catch (_) {}
+        var options = { credentials: "include", headers: { "X-Requested-With": "relay-dashboard" } };
+        var get = function (path) {
+          var request = fetch(path, options);
+          request.catch(function () {});
+          return request;
+        };
+        window.__relay = { session: get("/api/auth/session"), projects: get("/api/projects"), deploys: get("/api/deploys") };
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>Relay needs JavaScript to show your projects.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

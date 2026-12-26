@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -495,14 +496,17 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 			} else {
 				rows, err := s.db.Query(`SELECT DISTINCT env FROM app_state WHERE app=?`, app)
 				if err == nil {
+					var envs []string
 					for rows.Next() {
 						var laneEnv string
-						if rows.Scan(&laneEnv) == nil && roleAtLeast(s.effectiveLaneRole(sess, app, DeployEnv(laneEnv)), "viewer") {
-							allowed = true
-							break
+						if rows.Scan(&laneEnv) == nil {
+							envs = append(envs, laneEnv)
 						}
 					}
 					rows.Close()
+					allowed = slices.ContainsFunc(envs, func(laneEnv string) bool {
+						return roleAtLeast(s.effectiveLaneRole(sess, app, DeployEnv(laneEnv)), "viewer")
+					})
 				}
 			}
 			if !allowed {

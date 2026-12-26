@@ -42,10 +42,12 @@ jobs:
         id: bench
         continue-on-error: true
         run: |
+          set -o pipefail
           mkdir -p out
           for n in 10 50 100; do
             mode=density; [ $n = 10 ] && mode=all
-            sudo env PATH="$PATH" ENGINES=station,docker MODE=$mode ITERATIONS=100 DENSITY=$n bash station/bench/run-native-linux.sh "$PWD/out/bench-$n"
+            sudo env PATH="$PATH" ENGINES=station,docker MODE=$mode ITERATIONS=100 DENSITY=$n bash station/bench/run-native-linux.sh "$PWD/out/bench-$n" 2>&1 | tee bench.log ||
+              { echo "::error title=Benchmark $n::$(tail -n 12 bench.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
           done
 
       - name: Functional checks
@@ -62,12 +64,17 @@ jobs:
 
       - name: Summarize
         if: always()
-        run: sudo python3 tests/native/summarize.py out | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          OUTCOMES: benchmark ${{ steps.bench.outcome }}, checks ${{ steps.check.outcome }}, soak ${{ steps.soak.outcome }}
+        run: |
+          echo "::notice title=Outcome::$OUTCOMES"
+          # sudo clears the environment, and the results belong to root.
+          sudo env GITHUB_ACTIONS=true python3 tests/native/summarize.py out | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Collect results
         if: always()
         run: |
-          sudo rm -rf out/*/station out/*/data out/*/repos
+          sudo sh -c 'rm -rf out/*/station out/*/data out/*/repos'
           sudo chown -R "$USER" out
 
       - uses: actions/upload-artifact@v4
@@ -77,5 +84,5 @@ jobs:
           path: out
 
       - name: Result
-        if: steps.bench.outcome == 'failure' || steps.check.outcome == 'failure' || steps.soak.outcome == 'failure'
+        if: always() && (steps.bench.outcome == 'failure' || steps.check.outcome == 'failure' || steps.soak.outcome == 'failure')
         run: exit 1

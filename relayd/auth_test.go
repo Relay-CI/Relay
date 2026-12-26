@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -322,21 +323,24 @@ func TestHandleServerConfigSetsRelaySecretKey(t *testing.T) {
 	if body["relay_secret_key_configured"] != true {
 		t.Fatalf("expected relay_secret_key_configured=true, got %#v", body)
 	}
-	if body["relay_secret_key_source"] != "dashboard" {
-		t.Fatalf("expected dashboard key source, got %#v", body)
+	if body["relay_secret_key_source"] != "file" {
+		t.Fatalf("expected file key source, got %#v", body)
 	}
-	if got := s.serverConfigGet("relay_secret_key"); got != "dashboard-passphrase" {
-		t.Fatalf("expected persisted dashboard key, got %q", got)
+	if got := s.serverConfigGet("relay_secret_key"); got != "" {
+		t.Fatalf("the key must not be stored in the database, got %q", got)
 	}
-	if encrypted := s.encryptSecret("token"); !strings.HasPrefix(encrypted, "enc:") {
-		t.Fatalf("expected newly configured key to encrypt immediately, got %q", encrypted)
+	if got, err := readRelaySecretKeyFile(filepath.Join(s.dataDir, relaySecretKeyFile)); err != nil || got != "dashboard-passphrase" {
+		t.Fatalf("expected the key in its file, got %q (%v)", got, err)
+	}
+	if encrypted, err := s.encryptSecret("token"); err != nil || !strings.HasPrefix(encrypted, "enc:") {
+		t.Fatalf("expected newly configured key to encrypt immediately, got %q (%v)", encrypted, err)
 	}
 }
 
 func TestHandleServerConfigRejectsUnsafeRelaySecretKeyRotation(t *testing.T) {
 	s := newPreviewPortTestServer(t)
-	s.setRelaySecretKey("first-passphrase", "dashboard")
-	encrypted := s.encryptSecret("admin-token")
+	s.setRelaySecretKey("first-passphrase", "file")
+	encrypted, _ := s.encryptSecret("admin-token")
 	if _, err := s.db.Exec(
 		`INSERT OR REPLACE INTO app_secrets (app, env, branch, key, value) VALUES (?, ?, ?, ?, ?)`,
 		"demo", "prod", "main", "TOKEN", encrypted,
@@ -354,7 +358,7 @@ func TestHandleServerConfigRejectsUnsafeRelaySecretKeyRotation(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected unsafe rotation to be rejected, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if got := s.decryptSecret(encrypted); got != "admin-token" {
+	if got, _ := s.decryptSecret(encrypted); got != "admin-token" {
 		t.Fatalf("expected old key to remain active, got %q", got)
 	}
 }

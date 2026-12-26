@@ -18,13 +18,23 @@ The repo contains two operator-facing deliverables:
 
 Releases should publish these together unless there is a strong reason to split them.
 
+## Beta And Stable
+
+`auto-release.yml` publishes both channels.
+
+1. **Beta.** Every push to `main` that changes more than `.md`, `.gitignore` or `.gitattributes` publishes the next beta, such as `v0.1.149-beta.1`. It is a GitHub prerelease and has the npm tag `beta`, so nobody receives it by default.
+2. **Test it.** `npm install -g @relay-org/relay@beta` and `relay agent install --beta`.
+3. **Stable.** On GitHub open **Actions -> Auto Release -> Run workflow**. Leave the field empty for the newest beta, or name one. The workflow rebuilds the same source as `v0.1.149` and publishes it as the latest release.
+
+Betas count towards the next patch release. For a minor or major release, push a first tag such as `v0.2.0-beta.0` before the change; the next push to `main` continues with `v0.2.0-beta.1`.
+
+`scripts/next-version.mjs` chooses the versions. The commit with the version number is reachable from its tag. Only stable versions are also recorded on `main`.
+
 ## Tag Format
 
-Use annotated Git tags:
-
 ```text
-v0.1.0
-v0.1.1
+v0.1.149-beta.1
+v0.1.149
 v0.2.0
 ```
 
@@ -39,7 +49,7 @@ v0.2.0
 7. Confirm no secrets, logs, databases, or local binaries are staged.
 8. Verify npm trusted publishing settings for both `@relay-org/relay` and `@relay-org/relay-mcp`.
 9. Create a changelog summary.
-10. Tag and publish the release.
+10. Test the beta, then run the workflow to promote it.
 
 ## npm Trusted Publishing
 

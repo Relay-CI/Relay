@@ -12,7 +12,7 @@ const groups = [
   { id: "security", title: "Control access", items: [
     ["Lane access policies", "Require Relay Login, make an app public, share a signed link, or limit access to an IP allowlist. Dev and staging require Relay Login by default."],
     ["User accounts", "Assign roles and access to the people using your server. The agent checks permissions for each operation."],
-    ["App secrets", "Manage app environment variables separately from source files. Configure RELAY_SECRET_KEY to encrypt stored secrets."],
+    ["App secrets", "Manage app environment variables separately from source files. Stored secrets are encrypted."],
   ], href: "/docs/agent#auth-surface", link: "Authentication and permissions" },
   { id: "build-tracking", title: "Inspect deployments", items: [
     ["Build history", "Each deployment has a build number, status, duration, and log. GitHub deployments also include commit details."],

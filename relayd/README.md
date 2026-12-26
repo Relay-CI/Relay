@@ -173,7 +173,10 @@ Environment variables:
 | `RELAY_MAX_UPLOAD_BYTES`    |                           `524288000` | Max bytes per sync session (default 500MB)                         |
 | `RELAY_CORS_ORIGINS`        |                                  `""` | Comma-separated browser origin allowlist; empty means same-origin only |
 | `RELAY_DASHBOARD_HOST`      |                                  `""` | Public HTTPS hostname used for the dashboard, GitHub webhook, and status links |
-| `RELAY_SECRET_KEY`          |                                  `""` | Passphrase used to encrypt GitHub credentials and other stored secrets; can also be set from Server Settings -> Security |
+| `RELAY_SECRET_KEY`          |                               *(auto)* | Passphrase that encrypts stored secrets. If empty, `relay-secret.key` in the data directory is used, and generated on first start |
+| `RELAY_BACKUP_INTERVAL_HOURS` |                               `24` | Hours between scheduled PostgreSQL backups; `0` turns them off |
+| `RELAY_BACKUP_KEEP`         |                                   `7` | Backups kept per database and kind |
+| `RELAY_BACKUP_DIR`          |                       `<data>/backups` | Where database backups are written |
 | `RELAY_ENABLE_PLUGIN_MUTATIONS` |                           `false` | Allows plugin install/remove API mutations                         |
 | `RELAY_PGBOUNCER_IMAGE`      | `edoburu/pgbouncer:v1.25.2-p0` | PgBouncer image used by RelayDB                                    |
 | `RELAY_PROBE_IMAGE`         |                      `busybox:1.36` | Helper image that checks TCP/UDP sockets of direct services when relayd is not on the Docker host |
@@ -243,7 +246,7 @@ curl -H "X-Relay-Token: $RELAY_TOKEN" http://localhost:8080/api/deploys
 
 ### Connected GitHub Delivery Workflow
 
-Configure a public HTTPS dashboard hostname and enable secret encryption, then open **Dashboard -> GitHub**. Owners can set `RELAY_SECRET_KEY` from **Server Settings -> Security** or provide it as an environment variable. Choose the owning organization when needed; leaving it empty creates the App under the current personal account. Relay creates a private GitHub App through the manifest flow with:
+Configure a public HTTPS dashboard hostname, then open **Dashboard -> GitHub**. Choose the owning organization when needed; leaving it empty creates the App under the current personal account. Relay creates a private GitHub App through the manifest flow with:
 
 - **Contents: read**
 - **Checks: write**

@@ -1,0 +1,116 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/254.5d0926a91f2f7897.js"
+        ],
+        "createdAt": "2026-12-21T11:36:56.518Z",
+        "reason": "Codex review: the violet utility belongs to the existing variant count badge in operations.tsx. The detector misidentifies it as a heading."
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/css/24362188ecd97013.css"
+        ],
+        "createdAt": "2026-12-21T11:36:56.667Z",
+        "reason": "Codex review: the generated violet utility styles a variant count badge, with no violet heading in the source."
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/css/24362188ecd97013.css"
+        ],
+        "createdAt": "2026-12-21T11:36:56.817Z",
+        "reason": "Codex review: the generated utility sheet lists independent classes. No amber background in the source has slate 400, 500 or 600 text. The selected filter uses amber 200."
+      },
+      {
+        "rule": "overused-font",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/162.8e440834baa6c304.js"
+        ],
+        "createdAt": "2026-12-21T11:36:56.966Z",
+        "reason": "Codex review: appearance.tsx offers Inter and Geist as optional user-selected fonts alongside System UI."
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/5.89eb01a7df50d29e.js"
+        ],
+        "createdAt": "2026-12-21T11:36:57.124Z",
+        "reason": "Codex review: server-settings.tsx uses a bottom border as the active tab indicator on a square button."
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/app/page-7279bbe145b4f853.js"
+        ],
+        "createdAt": "2026-12-21T11:37:27.176Z",
+        "reason": "Codex review: the only bg-amber-400 in this bundle is a text-free 1.5-unit status dot. The slate text belongs to separate elements."
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/03a1670d5eff4aa6.js"
+        ],
+        "createdAt": "2026-12-22T11:53:30.843Z",
+        "reason": "Codex review: server-settings.tsx lines 362-370 use a bottom underline on an active tab. The rounded notice is a separate element in this minified chunk."
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/f63c5bed21f7213f.css"
+        ],
+        "createdAt": "2026-12-22T11:55:12.341Z",
+        "reason": "Codex review: the minified stylesheet defines separate Tailwind utilities for amber backgrounds and slate text. No combined selector pairs these colors."
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/f63c5bed21f7213f.css"
+        ],
+        "createdAt": "2026-12-22T11:55:12.488Z",
+        "reason": "Codex review: the violet utility is for the variant count span in operations.tsx, not a heading."
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/dff54dc1a53aa0e2.js"
+        ],
+        "createdAt": "2026-12-22T11:55:12.638Z",
+        "reason": "Codex review: operations.tsx line 402 applies violet to a small variant count badge. The detector misidentified it as a heading."
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/ff81f28d2da9902b.js"
+        ],
+        "createdAt": "2026-12-22T11:55:12.794Z",
+        "reason": "Codex review: topbar.tsx uses amber for a separate status dot. The slate labels and icons are separate elements."
+      },
+      {
+        "rule": "overused-font",
+        "value": "*",
+        "files": [
+          "relayd/ui/_next/static/chunks/44ce733918478727.js"
+        ],
+        "createdAt": "2026-12-22T11:55:12.943Z",
+        "reason": "Codex review: appearance.tsx lines 17-18 define optional Inter and Geist presets in the dashboard font picker."
+      }
+    ]
+  }
+}

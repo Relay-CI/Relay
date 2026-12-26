@@ -28,6 +28,7 @@ var sqliteSchemaMigrations = []schemaMigration{
 	{version: 13, name: "encrypted Station volume credentials", up: migrateStationCredentials},
 	{version: 14, name: "Station database use", up: migrateStationCredentialUse},
 	{version: 15, name: "slot ports and image readiness", up: migrateSlotRuntimeState},
+	{version: 16, name: "database backups", up: migrateDatabaseBackups},
 }
 
 func migrateReplicasVariantsAnalytics(tx *sql.Tx) error {

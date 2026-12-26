@@ -25,14 +25,14 @@ jobs:
           cache: npm
           cache-dependency-path: |
             relay-client/package-lock.json
-            relayd/ui-src-next/package-lock.json
+            relayd/admin/package-lock.json
 
       - name: Test relay CLI
         working-directory: relay-client
         run: npm ci && npm test
 
       - name: Verify dashboard
-        working-directory: relayd/ui-src-next
+        working-directory: relayd/admin
         run: npm ci && npm run lint && npm run build
 
       - uses: actions/setup-go@v6
@@ -126,7 +126,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: relayd/ui-src-next/package-lock.json
+          cache-dependency-path: relayd/admin/package-lock.json
 
       - uses: actions/setup-go@v6
         with:
@@ -136,7 +136,7 @@ jobs:
             station/go.sum
 
       - name: Build dashboard bundle
-        working-directory: relayd/ui-src-next
+        working-directory: relayd/admin
         run: npm ci && npm run build
 
       - name: Build relayd (linux/${{ matrix.arch }})
@@ -184,7 +184,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: relayd/ui-src-next/package-lock.json
+          cache-dependency-path: relayd/admin/package-lock.json
 
       - uses: actions/setup-go@v6
         with:
@@ -284,7 +284,7 @@ jobs:
       - name: Publish relay-client
         working-directory: relay-client
         # No token needed — npm CLI detects OIDC and exchanges it automatically
-        run: npm publish --access public
+        run: npm publish --access public --tag ${{ contains(needs.version.outputs.tag, '-') && 'beta' || 'latest' }}
 
       - name: Install relay-mcp dependencies
         working-directory: relay-mcp
@@ -292,4 +292,4 @@ jobs:
 
       - name: Publish relay-mcp
         working-directory: relay-mcp
-        run: npm publish --access public
+        run: npm publish --access public --tag ${{ contains(needs.version.outputs.tag, '-') && 'beta' || 'latest' }}

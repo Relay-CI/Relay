@@ -1,5 +1,8 @@
 name: Auto Release
 
+# A push to main publishes a beta. To release it to everyone, run this workflow
+# by hand: it rebuilds a published beta, unchanged, under the stable version.
+# Both live in this file because npm trusts exactly one workflow per package.
 on:
   push:
     branches: [main]
@@ -7,21 +10,52 @@ on:
       - '**.md'
       - '.gitignore'
       - '.gitattributes'
+  workflow_dispatch:
+    inputs:
+      beta:
+        description: 'Beta to release as stable, e.g. v0.1.149-beta.2 (empty: the newest)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
   id-token: write
 
 concurrency:
-  group: auto-release-main
+  # Separate groups, so that a push cannot replace a waiting stable release.
+  group: auto-release-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Plan version
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      tag: ${{ steps.plan.outputs.tag }}
+      source: ${{ steps.plan.outputs.source }}
+      previous: ${{ steps.plan.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          CHANNEL: ${{ github.event_name == 'workflow_dispatch' && 'stable' || 'beta' }}
+          BETA: ${{ inputs.beta }}
+        run: |
+          set -o pipefail
+          echo "channel=$CHANNEL" | tee -a "$GITHUB_OUTPUT"
+          git tag | node scripts/next-version.mjs "$CHANNEL" "$BETA" | tee -a "$GITHUB_OUTPUT"
+
   verify:
     name: Verify release candidate
+    needs: plan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.source || github.sha }}
 
       - uses: actions/setup-node@v5
         with:
@@ -29,14 +63,22 @@ jobs:
           cache: npm
           cache-dependency-path: |
             relay-client/package-lock.json
-            relayd/ui-src-next/package-lock.json
+            relay-mcp/package-lock.json
+            relayd/admin/package-lock.json
 
       - name: Test relay CLI
         working-directory: relay-client
         run: npm ci && npm test
 
+      - name: Test relay-mcp
+        working-directory: relay-mcp
+        run: npm ci && npm test
+
+      - name: Test release versioning
+        run: node --test scripts/next-version.test.mjs
+
       - name: Verify dashboard
-        working-directory: relayd/ui-src-next
+        working-directory: relayd/admin
         run: npm ci && npm run lint && npm run build
 
       - uses: actions/setup-go@v6
@@ -58,56 +100,41 @@ jobs:
           CGO_ENABLED: "0"
         run: go test -count=1 -parallel=4 ./...
 
-  # ── Step 1: Bump version, commit, tag ──────────────────────────────────────
+  # ── Step 1: Stamp the version and tag it ───────────────────────────────────
+  # The version commit is reachable only from its tag, so betas leave no trace
+  # in the history of main.
   bump:
-    name: Bump version
-    needs: verify
+    name: Tag version
+    needs: [plan, verify]
     runs-on: ubuntu-latest
-    if: "!startsWith(github.event.head_commit.message, 'chore: release v')"
     outputs:
-      tag: ${{ steps.bump.outputs.tag }}
-      new_version: ${{ steps.bump.outputs.new_version }}
+      tag: ${{ needs.plan.outputs.tag }}
       commit: ${{ steps.bump.outputs.commit }}
       build_date: ${{ steps.bump.outputs.build_date }}
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.source || github.sha }}
 
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
 
-      - name: Bump patch version
-        id: bump
-        working-directory: relay-client
-        run: |
-          LATEST_TAG=$(git tag --list 'v*' --sort=-version:refname | head -n1)
-          CURRENT=${LATEST_TAG#v}
-          [ -z "$CURRENT" ] && CURRENT="0.0.0"
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
-          PATCH=$((PATCH + 1))
-          NEW="$MAJOR.$MINOR.$PATCH"
-          npm version "$NEW" --no-git-tag-version
-          echo "new_version=$NEW" >> $GITHUB_OUTPUT
-          echo "tag=v$NEW" >> $GITHUB_OUTPUT
-          echo "commit=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
-          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_OUTPUT
-
-      - name: Sync relay-mcp version
-        run: |
-          cd relay-mcp
-          npm version "${{ steps.bump.outputs.new_version }}" --no-git-tag-version
-
       - name: Commit and tag
+        id: bump
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
+          echo "commit=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          for package in relay-client relay-mcp; do
+            (cd "$package" && npm version "${TAG#v}" --no-git-tag-version)
+          done
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add relay-client/package.json relay-mcp/package.json
-          git commit -m "chore: release v${{ steps.bump.outputs.new_version }}"
-          git push origin main
-          git tag ${{ steps.bump.outputs.tag }}
-          git push origin ${{ steps.bump.outputs.tag }}
+          git commit -m "chore: release $TAG" -- relay-client/package.json relay-mcp/package.json
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
 
   # ── Step 2a: Build Linux binaries ──────────────────────────────────────────
   build-linux:
@@ -126,7 +153,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: relayd/ui-src-next/package-lock.json
+          cache-dependency-path: relayd/admin/package-lock.json
 
       - uses: actions/setup-go@v6
         with:
@@ -136,7 +163,7 @@ jobs:
             station/go.sum
 
       - name: Build dashboard
-        working-directory: relayd/ui-src-next
+        working-directory: relayd/admin
         run: npm ci && npm run build
 
       - name: Build relayd
@@ -185,7 +212,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: relayd/ui-src-next/package-lock.json
+          cache-dependency-path: relayd/admin/package-lock.json
 
       - uses: actions/setup-go@v6
         with:
@@ -216,7 +243,7 @@ jobs:
   # ── Step 3: Create GitHub Release with binaries ─────────────────────────────
   release:
     name: Publish GitHub Release
-    needs: [bump, build-linux, build-windows]
+    needs: [plan, bump, build-linux, build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -233,10 +260,15 @@ jobs:
       - name: Write release notes
         env:
           TAG: ${{ needs.bump.outputs.tag }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
         run: |
-          previous=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^")
-          if [ -f RELEASE_NOTES.md ] && ! git diff --quiet "$previous" "$TAG" -- RELEASE_NOTES.md; then
-            cat RELEASE_NOTES.md > body.md
+          if [ "$CHANNEL" = beta ]; then
+            npm_tag=@beta; agent_flag=' --beta'
+            printf 'This is a beta for testing. It may break.\n\n' > body.md
+          fi
+          if [ -f RELEASE_NOTES.md ] && ! git diff --quiet "$PREVIOUS" "$TAG" -- RELEASE_NOTES.md; then
+            cat RELEASE_NOTES.md >> body.md
             echo >> body.md
           fi
           cat >> body.md <<EOF
@@ -244,8 +276,8 @@ jobs:
 
           ### CLI (npm, all platforms)
           \`\`\`bash
-          npm install -g @relay-org/relay
-          relay agent install
+          npm install -g @relay-org/relay$npm_tag
+          relay agent install$agent_flag
           relayd
           \`\`\`
 
@@ -263,7 +295,10 @@ jobs:
         with:
           tag_name: ${{ needs.bump.outputs.tag }}
           name: Relay ${{ needs.bump.outputs.tag }}
+          prerelease: ${{ needs.plan.outputs.channel == 'beta' }}
+          make_latest: ${{ needs.plan.outputs.channel == 'stable' }}
           generate_release_notes: true
+          previous_tag: ${{ needs.plan.outputs.previous }}
           files: |
             artifacts/relay-linux-amd64/relay-linux-amd64.tar.gz
             artifacts/relay-linux-arm64/relay-linux-arm64.tar.gz
@@ -273,11 +308,13 @@ jobs:
   # ── Step 4: Publish to npm via OIDC ────────────────────────────────────────
   publish-npm:
     name: Publish npm
-    needs: [bump, release]
+    needs: [plan, bump, release]
     runs-on: ubuntu-latest
     environment: npm-publish
     permissions:
       id-token: write
+    env:
+      NPM_TAG: ${{ needs.plan.outputs.channel == 'stable' && 'latest' || 'beta' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -296,7 +333,7 @@ jobs:
       - name: Publish relay-client
         working-directory: relay-client
         # Trusted publishing generates provenance automatically via OIDC.
-        run: npm publish --access public
+        run: npm publish --access public --tag "$NPM_TAG"
 
       - name: Install relay-mcp dependencies
         working-directory: relay-mcp
@@ -305,4 +342,26 @@ jobs:
       - name: Publish relay-mcp
         working-directory: relay-mcp
         # Trusted publishing generates provenance automatically via OIDC.
-        run: npm publish --access public
+        run: npm publish --access public --tag "$NPM_TAG"
+
+  # ── Step 5: Keep the versions on main in step with the stable release ──────
+  record:
+    name: Record stable version
+    needs: [plan, bump, publish-npm]
+    if: needs.plan.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - env:
+          TAG: ${{ needs.bump.outputs.tag }}
+        run: |
+          for package in relay-client relay-mcp; do
+            (cd "$package" && npm version "${TAG#v}" --no-git-tag-version --allow-same-version)
+          done
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git diff --quiet -- '*/package.json' && exit 0
+          git commit -m "chore: release $TAG" -- relay-client/package.json relay-mcp/package.json
+          git push origin main

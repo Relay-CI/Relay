@@ -93,7 +93,7 @@ This example declares a RelayDB workload for the project:
 }
 ```
 
-RelayDB runs PostgreSQL with PgBouncer pooling and injects `DATABASE_URL` into the app. Its data and credentials stay associated with the lane across deployments. Preserve `relay.db` and `relaydb.key` in backups; the key is needed to recover stored RelayDB credentials.
+RelayDB runs PostgreSQL with PgBouncer pooling and injects `DATABASE_URL` into the app. Its data and credentials stay associated with the lane across deployments. Relay backs the data up once a day; see [Backups](../README.md#backups). Also keep copies of `relay.db`, `relaydb.key` and `relay-secret.key`: the keys are needed to recover stored credentials.
 
 See [RelayDB in the main reference](../README.md#relaydb) for profiles and operational limits, and the [agent reference](../relayd/README.md) for companion service behavior.
 

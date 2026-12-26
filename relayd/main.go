@@ -7,15 +7,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"embed"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -423,10 +420,12 @@ type Server struct {
 
 	apiToken        string
 	secretKeyMu     sync.RWMutex
-	secretKey       []byte // 32-byte AES-256 key for encrypting secrets at rest; nil = no encryption
+	secretKey       []byte // 32-byte AES-256 key for encrypting secrets at rest; nil = secrets cannot be saved
 	secretKeySource string
 
 	buildpacks []Buildpack
+
+	databaseJobs sync.Map // key: database container → bool; one backup or restore at a time
 
 	building sync.Map // key: "app__env__branch" → bool; guards per-lane build dedup
 
@@ -521,26 +520,6 @@ func (s *Server) setRelaySecretKey(raw string, source string) {
 	} else {
 		s.secretKeySource = ""
 	}
-}
-
-func (s *Server) hasEncryptedSecretRows() (bool, error) {
-	queries := []string{
-		`SELECT EXISTS(SELECT 1 FROM station_database_credentials LIMIT 1)`,
-		`SELECT EXISTS(SELECT 1 FROM app_secrets WHERE value LIKE 'enc:%' LIMIT 1)`,
-		`SELECT EXISTS(SELECT 1 FROM github_connections WHERE token_enc LIKE 'enc:%' LIMIT 1)`,
-		`SELECT EXISTS(SELECT 1 FROM github_projects WHERE webhook_secret_enc LIKE 'enc:%' LIMIT 1)`,
-		`SELECT EXISTS(SELECT 1 FROM github_app_config WHERE private_key_enc LIKE 'enc:%' OR webhook_secret_enc LIKE 'enc:%' LIMIT 1)`,
-	}
-	for _, query := range queries {
-		var exists int
-		if err := s.db.QueryRow(query).Scan(&exists); err != nil {
-			return false, err
-		}
-		if exists != 0 {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 // serverBaseDomain returns the effective base domain: DB value first, then env var.
@@ -851,10 +830,9 @@ func (s *Server) buildDoctorReport() doctorReport {
 		report.Checks["data_dir"] = doctorOK("Data directory is writable", s.dataDir)
 	}
 
-	if !s.relaySecretKeyConfigured() {
-		report.Checks["secret_key"] = doctorWarn("Secrets are not encrypted at rest", "RELAY_SECRET_KEY is not configured.", "Set RELAY_SECRET_KEY before production use.")
-	} else {
-		report.Checks["secret_key"] = doctorOK("Secrets encryption is enabled")
+	report.Checks["secret_key"] = s.secretKeyCheck()
+	if check, ok := s.backupCheck(); ok {
+		report.Checks["backups"] = check
 	}
 
 	if version, err := dockerServerVersion(); err != nil {
@@ -1261,7 +1239,7 @@ func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if len(currentKey) == sha256.Size && !bytes.Equal(currentKey, nextKey) {
-				hasEncryptedRows, err := s.hasEncryptedSecretRows()
+				hasEncryptedRows, err := hasEncryptedSecretRows(s.db)
 				if err != nil {
 					httpError(w, 500, "check encrypted secrets failed: "+err.Error())
 					return
@@ -1271,7 +1249,6 @@ func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			updates["relay_secret_key"] = newRelaySecretKey
 		}
 		if body.ImageRetentionPerLane != nil {
 			if *body.ImageRetentionPerLane < 0 {
@@ -1375,7 +1352,12 @@ func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if newRelaySecretKey != "" && strings.TrimSpace(os.Getenv("RELAY_SECRET_KEY")) == "" {
-			s.setRelaySecretKey(newRelaySecretKey, "dashboard")
+			// The key stays out of relay.db, where the values it protects are.
+			if err := writeRelaySecretKeyFile(filepath.Join(s.dataDir, relaySecretKeyFile), newRelaySecretKey); err != nil {
+				httpError(w, 500, err.Error())
+				return
+			}
+			s.setRelaySecretKey(newRelaySecretKey, "file")
 		}
 		if corsChanged {
 			s.setCORSOrigins(parseAllowedOrigins(s.corsOriginsRaw()))
@@ -1531,6 +1513,7 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 	}
 
 	byApp := map[string]*ProjectInfo{}
+	var lanes []ProjectEnv
 	for rows.Next() {
 		var pe ProjectEnv
 		var publicHostsRaw string
@@ -1546,6 +1529,12 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		pe.PublicHosts = parsePublicHosts(publicHostsRaw)
+		lanes = append(lanes, pe)
+	}
+	// Close the rows before any other query. A query inside this loop needs a
+	// second connection, and once every connection waits for one, they all hang.
+	rows.Close()
+	for _, pe := range lanes {
 		pe.PublicHost, pe.PublicHosts = canonicalizePublicHosts(pe.PublicHost, pe.PublicHosts)
 		pe.Engine = firstNonEmptyEngine(pe.Engine)
 		pe.TrafficMode = firstNonEmpty(normalizeTrafficMode(pe.TrafficMode), s.lanePolicy(DeployEnv(pe.Env)).DefaultTrafficMode)
@@ -1561,7 +1550,6 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 		}
 		byApp[pe.App].Envs = append(byApp[pe.App].Envs, pe)
 	}
-	rows.Close()
 	for _, proj := range byApp {
 		for i := range proj.Envs {
 			pe := &proj.Envs[i]
@@ -1585,10 +1573,15 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 			FROM project_services WHERE project=?`, proj.Name,
 		)
 		if svcs != nil {
+			var services []ProjectService
 			for svcs.Next() {
 				var ps ProjectService
 				_ = svcs.Scan(&ps.Project, &ps.Name, &ps.Type, &ps.Branch, &ps.Env,
 					&ps.Container, &ps.Network, &ps.Volume, &ps.EnvKey, &ps.EnvVal, &ps.Image, &ps.Port, &ps.HostPort, &ps.SpecHash)
+				services = append(services, ps)
+			}
+			svcs.Close()
+			for _, ps := range services {
 				if sess != nil && !roleAtLeast(s.effectiveLaneRole(sess, ps.Project, DeployEnv(ps.Env)), "viewer") {
 					continue
 				}
@@ -1597,7 +1590,6 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 				}
 				proj.Services = append(proj.Services, ps)
 			}
-			svcs.Close()
 		}
 	}
 
@@ -2533,20 +2525,10 @@ func main() {
 		panic(fmt.Errorf("initialize RelayDB credential key: %w", err))
 	}
 
-	// Derive a 32-byte AES-256 key from RELAY_SECRET_KEY, falling back to the
-	// owner-managed dashboard setting when the process environment is unset.
-	rawSecretKey := strings.TrimSpace(os.Getenv("RELAY_SECRET_KEY"))
-	secretKeySource := ""
-	if rawSecretKey != "" {
-		secretKeySource = "env"
-	} else {
-		_ = db.QueryRow(`SELECT value FROM server_config WHERE key='relay_secret_key'`).Scan(&rawSecretKey)
-		rawSecretKey = strings.TrimSpace(rawSecretKey)
-		if rawSecretKey != "" {
-			secretKeySource = "dashboard"
-		}
+	rawSecretKey, secretKeySource, err := loadRelaySecretKey(db, dataDir, os.Getenv("RELAY_SECRET_KEY"))
+	if err != nil {
+		panic(fmt.Errorf("initialize secret key: %w", err))
 	}
-	secretKey := deriveRelaySecretKey(rawSecretKey)
 
 	s := &Server{
 		deploys:               make(map[string]*Deploy),
@@ -2566,7 +2548,7 @@ func main() {
 		analyticsDB:           analyticsDB,
 		relayDB:               newRelayDBManager(db, relayDBKey, hostTotalMemMB),
 		apiToken:              apiToken,
-		secretKey:             secretKey,
+		secretKey:             deriveRelaySecretKey(rawSecretKey),
 		secretKeySource:       secretKeySource,
 		buildpacks:            defaultBuildpacks(),
 		buildCancels:          make(map[string]context.CancelFunc),
@@ -2577,6 +2559,11 @@ func main() {
 		eventsChans:           make(map[chan []byte]struct{}),
 		runtime:               &DockerRuntime{},
 		stationRuntime:        newStationRuntime(dataDir),
+	}
+	if converted, err := s.protectStoredSecrets(); err != nil {
+		fmt.Fprintf(os.Stderr, "secrets: %v\n", err)
+	} else if converted > 0 {
+		fmt.Printf("secrets: encrypted %d value(s) that were stored as plain text\n", converted)
 	}
 	s.setCORSOrigins(parseAllowedOrigins(s.corsOriginsRaw()))
 	if err := s.initCloud(runCfg); err != nil {
@@ -2630,6 +2617,8 @@ func main() {
 	go s.runHousekeepingWorker()
 	go superviseWorker("slot-reconciler", s.runSlotReconciler)
 	go superviseWorker("rollout-intent-reconciler", s.runRolloutIntentReconciler)
+	s.recoverBackups()
+	go superviseWorker("database-backups", s.runBackupWorker)
 	go superviseWorker("edge-healer", s.runEdgeHealer)
 	go runGuarded("warm-images", s.warmBuildpackBaseImages)
 
@@ -2649,13 +2638,13 @@ func main() {
 	// UI
 	uiRoot, _ := fs.Sub(uiFS, "ui")
 	uiHandler := uiAssetHandler(uiRoot)
-	mux.Handle("/dashboard/", http.StripPrefix("/dashboard/", uiHandler))
+	mux.Handle("/dashboard/", http.StripPrefix("/dashboard/", uiPageHandler(uiRoot)))
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/relay-app-icon.png", http.StatusMovedPermanently)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
-			http.Redirect(w, r, "/dashboard/", http.StatusFound)
+			redirectToDashboard(w, r)
 			return
 		}
 		// Fallback for SPA or other files if they are in root
@@ -3621,7 +3610,7 @@ func (s *Server) buildSnapshotJSONForSession(sess *UserSession) ([]byte, error) 
 		RolloutStatus        string   `json:"rollout_status,omitempty"`
 		RepoURL              string   `json:"repo_url"`
 		Stopped              bool     `json:"stopped,omitempty"`
-		Running              bool     `json:"running,omitempty"`
+		Running              bool     `json:"running"`
 		AccessRole           string   `json:"access_role,omitempty"`
 	}
 	type snapProject struct {
@@ -3631,6 +3620,7 @@ func (s *Server) buildSnapshotJSONForSession(sess *UserSession) ([]byte, error) 
 	}
 
 	byApp := map[string]*snapProject{}
+	var lanes []snapEnv
 	for rows.Next() {
 		var pe snapEnv
 		var publicHostsRaw string
@@ -3639,6 +3629,12 @@ func (s *Server) buildSnapshotJSONForSession(sess *UserSession) ([]byte, error) 
 			continue
 		}
 		pe.PublicHosts = parsePublicHosts(publicHostsRaw)
+		lanes = append(lanes, pe)
+	}
+	// Close the rows before any other query. A query inside this loop needs a
+	// second connection, and once every connection waits for one, they all hang.
+	rows.Close()
+	for _, pe := range lanes {
 		pe.PublicHost, pe.PublicHosts = canonicalizePublicHosts(pe.PublicHost, pe.PublicHosts)
 		pe.Engine = firstNonEmptyEngine(pe.Engine)
 		pe.TrafficMode = firstNonEmpty(normalizeTrafficMode(pe.TrafficMode), s.lanePolicy(DeployEnv(pe.Env)).DefaultTrafficMode)
@@ -3650,7 +3646,6 @@ func (s *Server) buildSnapshotJSONForSession(sess *UserSession) ([]byte, error) 
 		}
 		byApp[pe.App].Envs = append(byApp[pe.App].Envs, pe)
 	}
-	rows.Close()
 
 	for _, proj := range byApp {
 		svcs, _ := s.db.Query(
@@ -4677,7 +4672,7 @@ func (s *Server) handleGithubWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	query := `SELECT app, env, branch, mode, host_port, COALESCE(host_port_explicit,0), service_port, public_host, COALESCE(webhook_secret,''), COALESCE(git_token,'') FROM app_state WHERE repo_url IN (` +
+	query := `SELECT app, env, branch, mode, host_port, COALESCE(host_port_explicit,0), service_port, public_host, COALESCE(webhook_secret,'') FROM app_state WHERE repo_url IN (` +
 		strings.Repeat("?,", len(repoURLs)-1) + `?) AND branch=? AND (stopped IS NULL OR stopped=0)`
 	args := make([]any, 0, len(repoURLs)+1)
 	for _, u := range repoURLs {
@@ -4699,8 +4694,8 @@ func (s *Server) handleGithubWebhook(w http.ResponseWriter, r *http.Request) {
 	secretProtected := 0
 	for rows.Next() {
 		var st AppState
-		var envS, webhookSecret, gitToken string
-		if err := rows.Scan(&st.App, &envS, &st.Branch, &st.Mode, &st.HostPort, &st.HostPortExplicit, &st.ServicePort, &st.PublicHost, &webhookSecret, &gitToken); err != nil {
+		var envS, webhookSecret string
+		if err := rows.Scan(&st.App, &envS, &st.Branch, &st.Mode, &st.HostPort, &st.HostPortExplicit, &st.ServicePort, &st.PublicHost, &webhookSecret); err != nil {
 			continue
 		}
 		st.Env = DeployEnv(envS)
@@ -4753,7 +4748,6 @@ func (s *Server) handleGithubWebhook(w http.ResponseWriter, r *http.Request) {
 			ServicePort:      st.ServicePort,
 			PublicHost:       st.PublicHost,
 			CommitMessage:    commitMsg,
-			GitToken:         gitToken,
 		}
 
 		s.mu.Lock()
@@ -5125,13 +5119,19 @@ func (s *Server) handleAppStart(w http.ResponseWriter, r *http.Request) {
 				extraEnv[key] = value
 			}
 		}
-		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil)
+		if _, err := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil); err != nil {
+			httpError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err := s.runContainer(nil, st.App, st.Env, st.Branch, st.CurrentImage, st.ServicePort, st.HostPort, st.HostPortExplicit, st.Mode, st.TrafficMode, st.PublicHost, networkName, extraEnv); err != nil {
 			httpError(w, 500, err.Error())
 			return
 		}
 	} else {
-		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil)
+		if _, err := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil); err != nil {
+			httpError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err := s.runStationApp(logf, DeployRequest{
 			App:              st.App,
 			Env:              st.Env,
@@ -5252,13 +5252,19 @@ func (s *Server) handleAppRestart(w http.ResponseWriter, r *http.Request) {
 				extraEnv[key] = value
 			}
 		}
-		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil)
+		if _, err := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil); err != nil {
+			httpError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err := s.runContainer(nil, st.App, st.Env, st.Branch, st.CurrentImage, st.ServicePort, st.HostPort, st.HostPortExplicit, st.Mode, st.TrafficMode, st.PublicHost, networkName, extraEnv); err != nil {
 			httpError(w, 500, err.Error())
 			return
 		}
 	} else {
-		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil)
+		if _, err := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, nil); err != nil {
+			httpError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err := s.runStationApp(logf, DeployRequest{
 			App:              st.App,
 			Env:              st.Env,
@@ -5308,6 +5314,7 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 			TrafficMode          *string   `json:"traffic_mode"`
 			AccessPolicy         *string   `json:"access_policy"`
 			IPAllowlist          *string   `json:"ip_allowlist"`
+			ExpiresAt            *int64    `json:"expires_at"`
 			HostPort             *int      `json:"host_port"`
 			ServicePort          *int      `json:"service_port"`
 			PublicHost           *string   `json:"public_host"`
@@ -5434,6 +5441,13 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 		if body.IPAllowlist != nil {
 			st.IPAllowlist = normalizeIPAllowlist(*body.IPAllowlist)
 		}
+		if body.ExpiresAt != nil && *body.ExpiresAt != st.ExpiresAt {
+			if err := validateLaneExpiry(st.Env, *body.ExpiresAt, time.Now()); err != nil {
+				httpError(w, 400, err.Error())
+				return
+			}
+			st.ExpiresAt = *body.ExpiresAt
+		}
 		if body.HostPort != nil {
 			if *body.HostPort < 0 {
 				httpError(w, 400, "host_port must be >= 0")
@@ -5537,6 +5551,14 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.GitToken != nil {
 			st.GitToken = strings.TrimSpace(*body.GitToken)
+			if st.GitToken != "" {
+				enc, err := s.encryptSecret(st.GitToken)
+				if err != nil {
+					httpError(w, http.StatusConflict, "failed to save git token: "+err.Error())
+					return
+				}
+				st.GitToken = enc
+			}
 		}
 		if normalizeAccessPolicy(st.AccessPolicy) == AccessPolicyIPAllowlist && strings.TrimSpace(st.IPAllowlist) == "" {
 			httpError(w, 400, "ip_allowlist is required when access_policy is ip-allowlist")
@@ -5650,6 +5672,9 @@ func (s *Server) handleAppConfig(w http.ResponseWriter, r *http.Request) {
 		var stMap map[string]any
 		_ = json.Unmarshal(stBytes, &stMap)
 		stMap["git_token_set"] = st.GitToken != ""
+		if sess := s.validateUserSession(r); !s.hasUsers() || r.Context().Value(ctxKeySocket) == true || sess != nil && s.laneAccessAllowed(sess, app, e, "deployer") {
+			stMap["notification_signing_secret"] = s.notificationSigningSecret(app, e, branch)
+		}
 		writeJSON(w, 200, stMap)
 
 	default:
@@ -5887,8 +5912,8 @@ func validSecretEnvKey(key string) bool {
 func parseRawSecretEnvText(raw string) (map[string]string, error) {
 	out := map[string]string{}
 	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
-	for idx, line := range lines {
-		line = strings.TrimSpace(line)
+	for idx := 0; idx < len(lines); idx++ {
+		line := strings.TrimSpace(lines[idx])
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -5904,8 +5929,12 @@ func parseRawSecretEnvText(raw string) (map[string]string, error) {
 			return nil, fmt.Errorf("line %d has invalid key %q", idx+1, key)
 		}
 		value := strings.TrimSpace(line[eq+1:])
+		if joined, n := joinQuotedEnvLines(strings.TrimLeft(lines[idx][strings.Index(lines[idx], "=")+1:], " \t"), lines[idx+1:]); n > 0 {
+			value = joined
+			idx += n
+		}
 		if len(value) >= 2 {
-			if (strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) || (strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) {
+			if (strings.HasPrefix(value, "`") && strings.HasSuffix(value, "`")) || (strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) || (strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) {
 				value = value[1 : len(value)-1]
 			}
 		}
@@ -5955,7 +5984,12 @@ func (s *Server) handleAppSecrets(w http.ResponseWriter, r *http.Request) {
 			if err := rows.Scan(&sec.App, &sec.Env, &sec.Branch, &sec.Key, &sec.Value); err != nil {
 				continue
 			}
-			sec.Value = s.decryptSecret(sec.Value)
+			// Returning a placeholder would let an editor save it back over the
+			// real value.
+			if sec.Value, err = s.decryptSecret(sec.Value); err != nil {
+				httpError(w, http.StatusConflict, fmt.Sprintf("secret %s: %v", sec.Key, err))
+				return
+			}
 			out = append(out, sec)
 		}
 		writeJSON(w, 200, out)
@@ -6014,7 +6048,12 @@ func (s *Server) handleAppSecrets(w http.ResponseWriter, r *http.Request) {
 			}
 			sort.Strings(keys)
 			for _, key := range keys {
-				encrypted := s.encryptSecret(pairs[key])
+				encrypted, err := s.encryptSecret(pairs[key])
+				if err != nil {
+					_ = tx.Rollback()
+					httpError(w, http.StatusConflict, "failed to save secret: "+err.Error())
+					return
+				}
 				if _, err := tx.Exec(`INSERT OR REPLACE INTO app_secrets (app, env, branch, key, value) VALUES (?, ?, ?, ?, ?)`,
 					body.App, body.Env, body.Branch, key, encrypted); err != nil {
 					_ = tx.Rollback()
@@ -6038,7 +6077,11 @@ func (s *Server) handleAppSecrets(w http.ResponseWriter, r *http.Request) {
 			httpError(w, 400, "key must match [A-Za-z_][A-Za-z0-9_]*")
 			return
 		}
-		encrypted := s.encryptSecret(body.Value)
+		encrypted, err := s.encryptSecret(body.Value)
+		if err != nil {
+			httpError(w, http.StatusConflict, "failed to save secret: "+err.Error())
+			return
+		}
 		if _, err := s.db.Exec(`INSERT OR REPLACE INTO app_secrets (app, env, branch, key, value) VALUES (?, ?, ?, ?, ?)`,
 			body.App, body.Env, body.Branch, body.Key, encrypted); err != nil {
 			httpError(w, 500, "failed to save secret: "+err.Error())
@@ -6094,8 +6137,6 @@ func (s *Server) getAppSecrets(app string, env DeployEnv, branch string) (map[st
 		if err := rows.Scan(&k, &v, &e, &b); err != nil {
 			continue
 		}
-		v = s.decryptSecret(v)
-
 		spec := 0
 		if e == string(env) {
 			spec += 2
@@ -6114,22 +6155,25 @@ func (s *Server) getAppSecrets(app string, env DeployEnv, branch string) (map[st
 		}
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
 	for k, e := range entries {
-		res[k] = e.val
+		if res[k], err = s.decryptSecret(e.val); err != nil {
+			return nil, fmt.Errorf("secret %s: %w", k, err)
+		}
 	}
 	return res, nil
 }
 
-func (s *Server) mergeLaneSecretsIntoEnv(app string, env DeployEnv, branch string, target map[string]string, log func(string, ...any)) int {
+func (s *Server) mergeLaneSecretsIntoEnv(app string, env DeployEnv, branch string, target map[string]string, log func(string, ...any)) (int, error) {
 	if target == nil {
-		return 0
+		return 0, nil
 	}
 	secs, err := s.getAppSecrets(app, env, branch)
 	if err != nil {
-		if log != nil {
-			log("warning: could not load admin secrets: %v", err)
-		}
-		return 0
+		return 0, fmt.Errorf("load lane secrets: %w", err)
 	}
 	for k, v := range secs {
 		if log != nil && target[k] != "" && target[k] != v && strings.HasSuffix(k, "_URL") {
@@ -6140,7 +6184,7 @@ func (s *Server) mergeLaneSecretsIntoEnv(app string, env DeployEnv, branch strin
 		}
 		target[k] = v
 	}
-	return len(secs)
+	return len(secs), nil
 }
 
 func scrubWorkspaceEnvFiles(repoDir string) (int, error) {
@@ -6248,7 +6292,12 @@ func (s *Server) runDeploy(job DeployJob) {
 			req.RepoURL = state.RepoURL
 		}
 		if req.GitToken == "" {
-			req.GitToken = state.GitToken
+			token, err := s.decryptSecret(state.GitToken)
+			if err != nil {
+				failDeploy(s, d, err, "git token: "+err.Error())
+				return
+			}
+			req.GitToken = token
 		}
 		if req.Mode == "" {
 			req.Mode = state.Mode
@@ -6432,7 +6481,10 @@ func (s *Server) runDeploy(job DeployJob) {
 				}
 			}
 		}
-		s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, log)
+		if _, err := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, log); err != nil {
+			failDeploy(s, d, err, err.Error())
+			return
+		}
 		var runErr error
 		if rollbackEngine == EngineStation {
 			runErr = s.runStationApp(log, req, job.RollbackImage, extraEnv)
@@ -6716,7 +6768,11 @@ func (s *Server) runDeploy(job DeployJob) {
 	buildEnv := map[string]string{}
 	buildSecretCount := 0
 	if engine != EngineStation && plan.Kind != "coturn" {
-		buildSecretCount = s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, buildEnv, log)
+		buildSecretCount, err = s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, buildEnv, log)
+		if err != nil {
+			failDeploy(s, d, err, err.Error())
+			return
+		}
 	}
 	buildEnvB64 := encodeBuildEnvArgValue(buildEnv)
 	buildEnvScriptText := buildEnvScript(buildEnv)
@@ -6958,7 +7014,11 @@ func (s *Server) runDeploy(job DeployJob) {
 				extraEnv[key] = value
 			}
 		}
-		runtimeSecretCount := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, log)
+		runtimeSecretCount, err := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, log)
+		if err != nil {
+			failDeploy(s, d, err, err.Error())
+			return
+		}
 		if runtimeSecretCount > 0 {
 			log("runtime env: injected %d lane secret(s) into containers", runtimeSecretCount)
 		}
@@ -7021,7 +7081,11 @@ func (s *Server) runDeploy(job DeployJob) {
 				return
 			}
 		}
-		runtimeSecretCount := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, log)
+		runtimeSecretCount, err := s.mergeLaneSecretsIntoEnv(req.App, req.Env, req.Branch, extraEnv, log)
+		if err != nil {
+			failDeploy(s, d, err, err.Error())
+			return
+		}
 		if runtimeSecretCount > 0 {
 			log("runtime env: injected %d lane secret(s) into containers", runtimeSecretCount)
 		}
@@ -7728,9 +7792,12 @@ func (s *Server) runSlotContainerWithRuntime(runtime ContainerRuntime, log func(
 	containerName := appSlotContainerName(app, env, branch, slot)
 	s.forgetEdgeSlotUpstreams(containerName)
 	replicas := s.laneReplicas(app, env, branch)
+	spec, err := s.buildAppContainerSpec(runtime, app, env, branch, containerName, image, servicePort, networkName, extraEnv)
+	if err != nil {
+		return err
+	}
 	s.removeSlotContainers(runtime, app, env, branch, slot)
 
-	spec := s.buildAppContainerSpec(runtime, app, env, branch, containerName, image, servicePort, networkName, extraEnv)
 	if _, station := runtime.(*StationRuntime); station {
 		spec.Volumes = laneVolumes
 	} else if len(laneVolumes) > 0 {
@@ -7769,8 +7836,11 @@ func (s *Server) runSlotContainerWithRuntime(runtime ContainerRuntime, log func(
 // buildAppContainerSpec is the spec every app container shares — slot
 // replicas and production variants alike — so they get identical env,
 // secrets, volumes, resource limits and sandboxing.
-func (s *Server) buildAppContainerSpec(runtime ContainerRuntime, app string, env DeployEnv, branch string, containerName string, image string, servicePort int, networkName string, extraEnv map[string]string) ContainerSpec {
-	secs, _ := s.getAppSecrets(app, env, branch)
+func (s *Server) buildAppContainerSpec(runtime ContainerRuntime, app string, env DeployEnv, branch string, containerName string, image string, servicePort int, networkName string, extraEnv map[string]string) (ContainerSpec, error) {
+	secs, err := s.getAppSecrets(app, env, branch)
+	if err != nil {
+		return ContainerSpec{}, fmt.Errorf("load lane secrets: %w", err)
+	}
 	allEnv := make(map[string]string)
 	for k, v := range extraEnv {
 		allEnv[k] = v
@@ -7835,7 +7905,7 @@ func (s *Server) buildAppContainerSpec(runtime ContainerRuntime, app string, env
 			spec.MemLimit = fmt.Sprintf("%dm", mb)
 		}
 	}
-	return spec
+	return spec, nil
 }
 
 func (s *Server) runSlotContainer(log func(string, ...any), app string, env DeployEnv, branch string, slot string, image string, servicePort int, networkName string, extraEnv map[string]string, laneVolumes ...string) error {
@@ -10190,7 +10260,7 @@ func setControlSecurityHeaders(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; connect-src 'self' https: ws: wss:; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; connect-src 'self' https: ws: wss:; form-action 'self' https://github.com")
 	if isHTTPSRequest(r) {
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 	}
@@ -10319,61 +10389,6 @@ func (s *Server) handleAuditLog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-// ─── Secrets encryption ───────────────────────────────────────────────────────
-
-// encryptSecret encrypts plaintext using AES-256-GCM. Returns the plaintext
-// unchanged if no secret key is configured or on any error.
-func (s *Server) encryptSecret(plaintext string) string {
-	key := s.relaySecretKey()
-	if len(key) != 32 {
-		return plaintext
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return plaintext
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return plaintext
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err = rand.Read(nonce); err != nil {
-		return plaintext
-	}
-	ct := gcm.Seal(nonce, nonce, []byte(plaintext), nil)
-	return "enc:" + base64.StdEncoding.EncodeToString(ct)
-}
-
-// decryptSecret decrypts a value previously encrypted by encryptSecret.
-// Returns the value unchanged if it is not encrypted or on any error.
-func (s *Server) decryptSecret(ciphertext string) string {
-	key := s.relaySecretKey()
-	if len(key) != 32 || !strings.HasPrefix(ciphertext, "enc:") {
-		return ciphertext
-	}
-	data, err := base64.StdEncoding.DecodeString(ciphertext[4:])
-	if err != nil {
-		return ciphertext
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return ciphertext
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return ciphertext
-	}
-	ns := gcm.NonceSize()
-	if len(data) < ns {
-		return ciphertext
-	}
-	plaintext, err := gcm.Open(nil, data[:ns], data[ns:], nil)
-	if err != nil {
-		return ciphertext
-	}
-	return string(plaintext)
-}
-
 // ─── Build numbering ─────────────────────────────────────────────────────────
 
 // nextBuildNumber returns the next sequential build number for an app.
@@ -10431,8 +10446,11 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			u.Role = normalizeUserRole(u.Role)
-			u.Permissions, _ = s.userPermissions(u.ID)
 			out = append(out, u)
+		}
+		rows.Close()
+		for i := range out {
+			out[i].Permissions, _ = s.userPermissions(out[i].ID)
 		}
 		writeJSON(w, 200, out)
 
@@ -10669,12 +10687,7 @@ func (s *Server) emitDeployNotificationsByID(deployID string) {
 	if st == nil {
 		return
 	}
-	webhooks := notificationWebhookList(st.NotificationWebhooks)
-	if len(webhooks) == 0 {
-		return
-	}
 	payload := map[string]any{
-		"event": deployNotificationEvent(deploy.Status),
 		"deploy": map[string]any{
 			"id":             deploy.ID,
 			"app":            deploy.App,
@@ -10699,27 +10712,7 @@ func (s *Server) emitDeployNotificationsByID(deployID string) {
 			"standby_slot":          st.StandbySlot,
 		},
 	}
-	body, _ := json.Marshal(payload)
-	go func() {
-		client := notificationWebhookClient()
-		for _, endpoint := range webhooks {
-			req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "notification webhook: build request for %s: %v\n", endpoint, err)
-				continue
-			}
-			req.Header.Set("Content-Type", "application/json")
-			resp, err := client.Do(req)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "notification webhook: post to %s: %v\n", endpoint, err)
-				continue
-			}
-			if resp.StatusCode >= 400 {
-				fmt.Fprintf(os.Stderr, "notification webhook: %s returned %d\n", endpoint, resp.StatusCode)
-			}
-			_ = resp.Body.Close()
-		}
-	}()
+	s.notifyLane(st, deployNotificationEvent(deploy.Status), deployNotificationText(deploy), payload)
 }
 
 func (s *Server) updateDeployStatus(id string, status DeployStatus, errMsg string, started, ended *time.Time, imageTag, prevImg string) error {

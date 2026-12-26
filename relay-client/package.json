@@ -44,6 +44,8 @@
     "sync-bundle.js",
     "stack.js",
     "deploy.js",
+    "db-backup.js",
+    "releases.js",
     "config.js",
     "README.md"
   ]

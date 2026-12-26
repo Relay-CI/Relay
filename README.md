@@ -100,6 +100,7 @@ relay init                         Interactive setup → writes .relay.json
 relay deploy [--stream]            Sync + build + rollout
 relay pull                         Download server workspace to local directory
 relay status                       Latest deploy status
+relay logs                         Stream the running app's logs
 relay logs <id>                    Stream build logs
 relay list                         Recent deploys
 relay projects                     All projects and environments
@@ -114,7 +115,8 @@ relay plugin install-url           Install a remote plugin over HTTPS with optio
 relay version                      Show relay/relayd/station versions
 relay doctor                       Check agent connectivity, Docker, DNS, TLS, and socket state
 relay agent install [--version v]  Download relayd + station binaries
-relay agent update                 Update relayd + station to latest release
+relay agent update [--beta]        Update relayd + station to latest release or beta
+relay db backup/backups/restore    Back up and restore PostgreSQL
 relay agent status                 Show installed/latest versions and outdated status
 ```
 
@@ -184,9 +186,30 @@ Create `relay.json` in the app repository:
 
 Profiles are `auto`, `starter` (512 MB), `balanced` (2 GB), and `throughput`
 (8 GB). `auto` selects conservatively from host memory. The database volume and
-credential are stable across deploys and container replacement. Back up both
-`relay.db` and `relaydb.key`; losing `relaydb.key` makes stored RelayDB
-credentials unrecoverable.
+credential are stable across deploys and container replacement. Back up
+`relay.db`, `relaydb.key` and `relay-secret.key`; losing `relaydb.key` makes
+stored RelayDB credentials unrecoverable.
+
+### Backups
+
+Relay backs up every running RelayDB and `postgres` service on the Docker engine once a day and keeps the newest seven. Archives are `pg_dump` files in `backups/` inside the data directory.
+
+```bash
+relay db backup   --app my-app --env prod --branch main                # back up now
+relay db backups  --app my-app --env prod --branch main                # list, with IDs
+relay db download <id> --app my-app --env prod --branch main           # copy to this computer
+relay db restore  <id> --app my-app --env prod --branch main           # replace the data
+```
+
+A restore first saves the current data as a new backup. It loads the archive into a separate database and switches only after that succeeded, so a failed restore changes nothing. Open connections close once during the switch, and deploys of the lane wait. Settings made with `ALTER DATABASE ... SET` are not part of a backup.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `RELAY_BACKUP_INTERVAL_HOURS` | `24` | Hours between scheduled backups. `0` turns them off |
+| `RELAY_BACKUP_KEEP` | `7` | Backups kept per database, counted separately for scheduled, manual and pre-restore ones |
+| `RELAY_BACKUP_DIR` | `backups` in the data directory | Where archives are written |
+
+By default the archives are on the same disk as the database. Point `RELAY_BACKUP_DIR` at another disk, or copy the archives elsewhere, to survive a disk failure. Backups of a deleted lane stay in that directory until you remove them. `relay doctor` reports a failed backup, and the lane's notification webhooks receive `backup.failed`. MySQL, MongoDB, Redis and databases on Station are not backed up.
 
 RelayDB removes connection setup overhead and gives applications a strong
 single-node foundation. Discord- or YouTube-scale deployments still require
@@ -222,7 +245,7 @@ For a repository without a runnable root app, Relay checks common folders such a
 - Go builds look for a main package in the module root, direct subfolders and `cmd/*`. When several commands match, set `build_cmd` to a command such as `CGO_ENABLED=0 go build -o /out/app ./cmd/api`. Relay can bundle a Go module in `backend/` with a plain `web-client/index.html` and backend migrations.
 - Generated nginx images run as UID 101 and use `/tmp` for their PID and temporary files. Keep a custom `default.conf` aligned with `service_port`. Rebuild existing apps after updating the agent to pick up the new runtime.
 
-These same fields are editable in the dashboard under **Settings -> Build layout**.
+These same fields are editable in the dashboard under **Settings -> Build**.
 
 ---
 
@@ -235,7 +258,7 @@ These same fields are editable in the dashboard under **Settings -> Build layout
 
 > **⚠️ Use Docker.** Docker is Relay's default engine and the supported path for production, staging, dev, and preview lanes. Station is still experimental; keep it for local or WSL2 testing until a stable release is announced.
 
-Switch per app in the dashboard under **Settings → Runtime / Routing**.
+Switch per app in the dashboard under **Settings → Routing**.
 Docker supports canary traffic assessment. Station is intentionally explicit:
 it rejects a canary split below 100% rather than silently applying different
 semantics.
@@ -243,7 +266,7 @@ semantics.
 ### Application readiness
 
 Relay's default check confirms that the process accepts HTTP, preserving
-compatibility with existing apps. Docker lanes can opt into an application
+compatibility with existing apps. Lanes can opt into an application
 readiness gate in `relay.config.json`; Relay requires HTTP 2xx from this path
 before moving traffic:
 
@@ -251,8 +274,8 @@ before moving traffic:
 { "readiness_path": "/healthz" }
 ```
 
-The value must be an absolute path without a query string. Station does not
-support this opt-in gate yet and clearly rejects it during deployment.
+The value must be an absolute path without a query string. Docker and Station
+both support it.
 
 ### Session-based deployment handoff
 
@@ -389,6 +412,18 @@ Every deploy is assigned a sequential **build number** per app (`#1`, `#2`, …)
 - **Deployed by** — the username who triggered each deploy (for sync/CLI deploys)
 - **Commit message** — first line of the git commit message (for webhook-triggered deploys)
 
+### Deploy notifications
+
+Add webhook URLs under **Settings** for a lane, one per line. Slack and Discord webhook URLs receive a readable message. Every other URL receives JSON with `event`, `text`, and the `deploy` or `backup`. Events are `deploy.queued`, `deploy.started`, `deploy.succeeded`, `deploy.failed` and `backup.failed`.
+
+Relay tries up to three times, about 2 and 10 seconds apart, when a receiver is unreachable or answers with 408, 429 or 5xx. `X-Relay-Delivery` stays the same across attempts, so use it to ignore duplicates.
+
+To verify a JSON notification, compute HMAC-SHA256 over `X-Relay-Timestamp`, a dot and the raw body, and compare it with `X-Relay-Signature-256`. The key is `notification_signing_secret` in `GET /api/apps/config` for the lane, visible to deployers and owners. It changes if the Relay secret key changes.
+
+```js
+const expected = "sha256=" + crypto.createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
+```
+
 ### Notify users when a new release is live
 
 Browser apps on a public Relay lane can poll the update endpoint without exposing an admin token. The returned `version` is opaque: it does not reveal the image tag, repository, or commit.
@@ -422,7 +457,7 @@ Relay can own the complete branch-to-production path without a separate GitHub A
 
 `Connect GitHub -> push branch -> HTTPS preview -> merge -> production deploy -> health watch -> instant rollback`
 
-Before connecting, configure a public HTTPS dashboard hostname in **Server Settings** (or with `RELAY_DASHBOARD_HOST`) and enable secret encryption. Owners can set `RELAY_SECRET_KEY` from **Server Settings -> Security**, or continue to provide it as an environment variable. Relay will not persist a GitHub credential unless secret encryption is enabled.
+Before connecting, configure a public HTTPS dashboard hostname in **Server Settings** (or with `RELAY_DASHBOARD_HOST`). Relay will not persist a GitHub credential unless secret encryption is enabled.
 
 In **Dashboard -> GitHub**, choose **Create GitHub App**. Enter an organization name if the repositories are organization-owned, or leave it empty for your personal account. Relay uses GitHub's manifest flow to create a private App owned by that account with only these repository permissions:
 
@@ -464,15 +499,19 @@ Current limitation: live usage metrics are available for Docker-backed lanes. St
 
 ## Secrets Encryption at Rest
 
-Set `RELAY_SECRET_KEY` to enable AES-256-GCM encryption for all secrets stored in `relay.db`. You can set it from **Dashboard -> Server Settings -> Security**, or provide it as an environment variable:
+App secrets, git tokens and GitHub credentials in `relay.db` are always encrypted with AES-256-GCM. On first start Relay generates a key in `relay-secret.key` in the data directory. To supply your own, set it in the environment:
 
 ```bash
 RELAY_SECRET_KEY="your-strong-passphrase" relayd
 ```
 
-The key is hashed to 32 bytes (SHA-256) before use. Secrets written before this key was set remain readable as plain text. New writes are stored as `enc:<base64>`. The deploy path decrypts transparently.
+The environment takes precedence over the file. A key set in **Dashboard -> Server Settings -> Security** is written to the file, and can only change while nothing is encrypted yet.
 
-If the value is saved from the dashboard, Relay stores it in `server_config` and uses it on later restarts when the environment variable is absent. `RELAY_SECRET_KEY` from the process environment takes precedence. Relay blocks unsafe dashboard key changes when encrypted rows already exist because old encrypted values need the same key to decrypt.
+**Back up `relay-secret.key` separately from `relay.db`.** Without the key the stored secrets cannot be recovered. If it is missing or wrong, Relay does not save secrets, and starts and deploys that need them stop with an error. `relay doctor` shows how many values are affected.
+
+Owners can download app secrets as a `.env` file under **Server -> Security -> Export app secrets**, for all apps or one lane. The file is not encrypted. Each export is recorded as `secret.export` in the audit log. To move a lane, paste its part into **Paste Raw .env** in the settings of the other lane.
+
+When you update from v0.1.148 or older, Relay encrypts values that were stored as plain text and moves a key saved in the dashboard out of `relay.db`. Copies of the old database still contain them.
 
 ---
 
@@ -484,11 +523,12 @@ Every significant action is recorded in `relay.db` and exposed at `GET /api/audi
 | ---------------- | --------------------------------- |
 | `deploy.trigger` | CLI deploy or GitHub webhook push |
 | `secret.set`     | Secret created or updated         |
+| `secret.export`  | Owner downloaded app secrets      |
 | `user.create`    | New user account created          |
 | `user.delete`    | User account removed              |
 | `user.role`      | User role changed                 |
 
-The **Server → Activity Log** panel in the dashboard shows the last 100 entries with actor, target, and timestamp.
+The **Server → Audit log** panel in the dashboard shows the last 100 entries with actor, target, and timestamp.
 
 ---
 
@@ -526,11 +566,12 @@ Sample: [`plugins/astro-static.json`](plugins/astro-static.json)
 
 - Put `relayd` behind TLS + a reverse proxy (nginx, Caddy, Traefik)
 - Create an owner account through the dashboard on first boot (or set `RELAY_TOKEN` for legacy mode)
-- Set `RELAY_SECRET_KEY` from the environment or **Server Settings -> Security** to encrypt secrets at rest
+- Back up `relay-secret.key`, or set your own `RELAY_SECRET_KEY`. Keep it apart from copies of `relay.db`
+- Copy database backups to another machine or disk (`RELAY_BACKUP_DIR`)
 - Set `RELAY_CORS_ORIGINS` to your domain allowlist
 - Set `RELAY_ENABLE_PLUGIN_MUTATIONS=false` unless actively managing plugins
 - Persist `RELAY_DATA_DIR` on a durable volume and back it up
-- `relayd` creates `relay.db`, `relaydb.key`, `logs/`, and `token.txt` inside `RELAY_DATA_DIR` (defaults to `./data`)
+- `relayd` creates `relay.db`, `relaydb.key`, `relay-secret.key`, `backups/`, `logs/`, and `token.txt` inside `RELAY_DATA_DIR` (defaults to `./data`)
 - Review the Audit Log in the dashboard regularly — especially after onboarding new team members
 
 ---
@@ -540,6 +581,7 @@ Sample: [`plugins/astro-static.json`](plugins/astro-static.json)
 ```
 relay-client/   Node.js CLI (relay)
 relayd/         Go agent (relayd) — HTTP API, dashboard, builds, orchestration
+relayd/admin/   Dashboard source (Preact, Vite), built into relayd/ui
 station/        Experimental Go runtime (station) — snapshot engine for local / WSL2 workflows
 plugins/        Sample buildpack plugins
 smoke-apps/     Framework smoke test fixtures

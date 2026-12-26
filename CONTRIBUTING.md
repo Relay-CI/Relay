@@ -30,7 +30,7 @@ npm link
 - For Go changes, run `gofmt` and `go build`.
 - For CLI changes, run the command paths you touched.
 - For deploy-path changes, verify with at least one smoke app.
-- Keep the root README, [`relayd/README.md`](C:/Users/aloys/Downloads/relay/relayd/README.md), and [`relay-client/README.md`](C:/Users/aloys/Downloads/relay/relay-client/README.md) aligned.
+- Keep the root README, [`relayd/README.md`](relayd/README.md), and [`relay-client/README.md`](relay-client/README.md) aligned.
 
 ## Pull Requests
 

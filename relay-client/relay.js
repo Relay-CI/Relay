@@ -239,32 +239,7 @@ function parseArgs(argv) {
   return out;
 }
 
-function normalizeVersionTag(v) {
-  return String(v || "")
-    .trim()
-    .replace(/^v/i, "");
-}
-
-function parseSemver(v) {
-  const raw = normalizeVersionTag(v);
-  const [core, pre = ""] = raw.split("-", 2);
-  const [maj, min, pat] = core.split(".").map((x) => Number.parseInt(x, 10));
-  if (![maj, min, pat].every(Number.isFinite)) return null;
-  return { maj, min, pat, pre };
-}
-
-function compareVersions(a, b) {
-  const va = parseSemver(a);
-  const vb = parseSemver(b);
-  if (!va || !vb) return 0;
-  if (va.maj !== vb.maj) return va.maj - vb.maj;
-  if (va.min !== vb.min) return va.min - vb.min;
-  if (va.pat !== vb.pat) return va.pat - vb.pat;
-  if (va.pre === vb.pre) return 0;
-  if (!va.pre) return 1;
-  if (!vb.pre) return -1;
-  return va.pre.localeCompare(vb.pre);
-}
+const { compareVersions, newestTag } = require("./releases");
 
 function isOlderVersion(installed, latest) {
   return compareVersions(installed, latest) < 0;
@@ -342,7 +317,14 @@ function httpsDownload(url, dest) {
   });
 }
 
-async function fetchLatestReleaseTag() {
+async function fetchLatestReleaseTag({ beta = false } = {}) {
+  if (beta) {
+    const { status, body } = await httpsGet(RELEASES_API_LATEST.replace(/\/latest$/, "?per_page=50"));
+    if (status !== 200) throw new Error(`GitHub API returned HTTP ${status}`);
+    const tag = newestTag(JSON.parse(body.toString("utf8")));
+    if (!tag) throw new Error("GitHub lists no releases");
+    return tag;
+  }
   const { status, body } = await httpsGet(RELEASES_API_LATEST);
   if (status !== 200) throw new Error(`GitHub API returned HTTP ${status}`);
   let json;
@@ -1669,6 +1651,9 @@ ${c.bold}COMMANDS${c.reset}
   ${c.cyan}status${c.reset}                       Latest deploy for an app/env/branch
     --app  --env  --branch
 
+  ${c.cyan}logs${c.reset}                         Stream the running app's logs
+    --target <name>          Another container, such as a service or proxy
+    --tail   <n>             Lines to start with (default 200)
   ${c.cyan}logs${c.reset} <deploy-id>             Print or stream logs for a deploy
     --no-stream              Print logs without streaming (fetch & exit)
 
@@ -1710,12 +1695,18 @@ ${c.bold}COMMANDS${c.reset}
     --app  --env  --branch
   ${c.cyan}db restart${c.reset}  [--name <svc>]    Restart a database companion container
     --app  --env  --branch
+  ${c.cyan}db backup${c.reset}  [--name <svc>]     Back up a PostgreSQL companion now
+  ${c.cyan}db backups${c.reset}                   List backups (daily ones are automatic)
+  ${c.cyan}db restore${c.reset}  <id> [--yes]      Replace the data with a backup
+  ${c.cyan}db download${c.reset} <id> [--out <file>]  Save a backup to this computer
+  ${c.cyan}db delete-backup${c.reset} <id> [--yes]
 
   ${c.cyan}version${c.reset}                      Show relay, relayd, and station versions
   ${c.cyan}doctor${c.reset}                       Check client, agent, Docker, domains, and TLS
 
   ${c.cyan}agent install${c.reset}                Download relayd + station binaries for this platform
     --version <v>            Pin a release version (default: latest)
+    --beta                   Newest beta instead (also for agent update)
     --dir     <path>         Install directory (default: ~/.relay/bin)
   ${c.cyan}agent update${c.reset}                 Update relayd + station to latest release
   ${c.cyan}agent status${c.reset}                 Show installed agent version and path
@@ -2408,7 +2399,28 @@ async function main() {
   // â”€â”€ logs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (cmd === "logs") {
     const deployId = args._[1];
-    if (!deployId) die("Usage: relay logs <deploy-id> [--no-stream]");
+    if (!deployId) {
+      const { transport, resolved } = await resolveOrSetup(args, { needDeploy: true });
+      const lane = new URLSearchParams({ app: resolved.app, env: resolved.env, branch: resolved.branch });
+      try {
+        const { targets = [], default_target: fallback } = await apiJSON(transport, "GET", `/api/runtime/logs/targets?${lane}`);
+        const wanted = String(args.target || "").trim();
+        const target = wanted
+          ? targets.find((t) => [t.id, t.service, t.container, t.label].includes(wanted))
+          : targets.find((t) => t.id === fallback) || targets[0];
+        if (!target) {
+          const names = targets.map((t) => t.service || t.label || t.id).join(", ");
+          die(wanted && names ? `No log target "${wanted}". Available: ${names}` : `No logs for ${resolved.app}/${resolved.env}/${resolved.branch}. Is it running?`);
+        }
+        lane.set("target", target.id);
+        lane.set("tail", args.tail != null ? String(args.tail) : "200");
+        info(`Streaming logs for ${target.label || target.id}. For a build, use: relay logs <deploy-id>`);
+        await streamSSELines(transport, `/api/runtime/logs/stream?${lane}`);
+      } catch (e) {
+        die(e.status === 404 ? `No lane ${resolved.app}/${resolved.env}/${resolved.branch} on this server.` : e.message);
+      }
+      process.exit(0);
+    }
     const { transport } = await resolveOrSetup(args);
     try {
       if (!(args["no-stream"] === "true" || args["no-stream"] === true)) {
@@ -2784,6 +2796,16 @@ async function main() {
       die("relay db requires --app, --env, and --branch");
     }
 
+    const backups = require("./db-backup");
+    if (backups.COMMANDS.has(sub)) {
+      try {
+        await backups.run(sub, { args, transport, headers: tokenHeader(transport.token), lane: { app, env, branch }, apiJSON, prompt });
+      } catch (e) {
+        die(e.message);
+      }
+      process.exit(0);
+    }
+
     // ── db status ─────────────────────────────────────────────────────────
     if (!sub || sub === "status") {
       try {
@@ -2874,12 +2896,13 @@ async function main() {
       process.exit(0);
     }
 
-    die("Unknown db sub-command. Supported: status, logs [--name <svc>], restart [--name <svc>]");
+    die("Unknown db sub-command. Supported: status, logs [--name <svc>], restart [--name <svc>], backup [--name <svc>], backups, restore <id>, download <id> [--out <file>], delete-backup <id>");
   }
 
   // ── agent ──────────────────────────────────────────────────────────────────
   if (cmd === "agent") {
     const sub = args._[1];
+    const beta = String(args.beta) === "true";
 
     const installDir = path.resolve(
       args.dir ||
@@ -3000,7 +3023,7 @@ async function main() {
       if (!version) {
         info("Fetching latest release...");
         try {
-          version = await fetchLatestReleaseTag();
+          version = await fetchLatestReleaseTag({ beta });
         } catch (e) {
           die(`Could not determine latest release: ${e.message}`);
         }
@@ -3020,7 +3043,7 @@ async function main() {
 
       let latest;
       try {
-        latest = await fetchLatestReleaseTag();
+        latest = await fetchLatestReleaseTag({ beta });
       } catch (e) {
         die(`Could not check latest release: ${e.message}`);
       }

@@ -1,0 +1,24 @@
+{
+  "name": "relay-admin",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "lint": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "build": "tsc --noEmit && vite build && node scripts/compress.mjs ../ui"
+  },
+  "dependencies": {
+    "lucide-preact": "^1.96.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

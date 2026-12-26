@@ -34,7 +34,7 @@ func TestStationServicePasswords(t *testing.T) {
 			t.Fatal("credential protection failed")
 		}
 	}
-	if ok, err := s.hasEncryptedSecretRows(); !ok || err != nil {
+	if ok, err := hasEncryptedSecretRows(s.db); !ok || err != nil {
 		t.Fatal("rotation would lose credentials")
 	}
 	for _, bad := range []ServiceConfig{{Name: "db", Type: "postgres", Version: "..."}, {Name: "db", Type: "mysql", HostPort: 3306}, {Name: "db", Type: "redis", Volumes: []string{"/:/data"}}, {Name: "db", Type: "mongo", Command: "test"}} {

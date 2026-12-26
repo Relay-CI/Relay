@@ -12,7 +12,12 @@ relayd/relayd.exe
 station/station
 station/station.exe
 station/station-linux
+station/station_linux
 station/nativec_linux
+station/vessel
+station/vessel.exe
+smoke-apps/go-basic/go-smoke.exe
+smoke-apps/go-basic/go-smoke-linux
 
 # Next.js / Node.js
 .next/
@@ -26,6 +31,7 @@ relayd/ui-src/node_modules
 
 # Internal tooling
 .superpowers/
+.impeccable/hook.cache.json
 __pycache__/
 */__pycache__/
 **/__pycache__/

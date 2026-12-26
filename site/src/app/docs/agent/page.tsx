@@ -45,7 +45,7 @@ const environmentCards = [
   },
   {
     title: "Secrets encryption",
-    body: "Set RELAY_SECRET_KEY to any string and all new secrets are stored as AES-256-GCM ciphertext. Unencrypted secrets written before the key was set are still readable during migration.",
+    body: "Stored secrets are always AES-256-GCM ciphertext. The key comes from RELAY_SECRET_KEY, or from relay-secret.key in the data directory, which relayd generates on first start. Back it up apart from relay.db.",
     icon: Lock,
   },
   {
@@ -309,6 +309,8 @@ X-Relay-Token: <token>`}
             {[
               ["relay.db", "Deploy records, app_state, sync sessions, encrypted app secrets, user accounts, user sessions, audit log, project_services, lane policy state, promotion records, and analytics rows. Control-plane and analytics paths now use separate SQLite handles against the same file."],
               ["token.txt", "Persisted API token when RELAY_TOKEN is not supplied explicitly. Only used when no user accounts exist."],
+              ["relay-secret.key", "Key that encrypts app secrets and GitHub credentials. Not used while RELAY_SECRET_KEY is set."],
+              ["backups/", "Daily PostgreSQL backups. Set RELAY_BACKUP_DIR to keep them on another disk."],
               ["logs/", "Per-deploy log files that back relay logs and the dashboard."],
               ["workspaces/", "Per app/env/branch repo and staging directories used by the sync protocol. relay pull streams a tar of the repo/ subdirectory."],
               ["plugins/buildpacks/", "Installed JSON buildpack plugins loaded ahead of built-in buildpacks."],

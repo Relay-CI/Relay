@@ -85,3 +85,9 @@ See [GitHub delivery in the agent reference](../relayd/README.md#connected-githu
 ## Information to include in a bug report
 
 Include `relay version`, the failed command, the app/environment/branch, relevant `relay doctor` findings, and the failing log excerpt. Remove tokens, passwords, connection strings, and other secret values before sharing.
+
+## Secrets cannot be decrypted
+
+`relay doctor` reports this when the secret key is missing or differs from the one that encrypted the stored values, often after moving `relay.db` without its key. Restore `relay-secret.key` or the original `RELAY_SECRET_KEY`, then restart relayd. If the key is lost, save each affected secret again.
+
+If you go back to v0.1.148 or older, start it with `RELAY_SECRET_KEY` set to the content of `relay-secret.key`, because those releases do not read the file. They also refuse a database that a newer release has already migrated, so restore your copy of `relay.db` from before the update.

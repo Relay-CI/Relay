@@ -20,6 +20,21 @@ func (s *Server) refreshLaneExpiry(st *AppState, now time.Time) {
 	st.ExpiresAt = 0
 }
 
+const maxLaneExpiry = 30 * 24 * time.Hour
+
+// validateLaneExpiry checks a stop time (unix milliseconds) set by a person.
+// Only dev and preview lanes expire; the next deploy or restart starts the
+// normal retention period again.
+func validateLaneExpiry(env DeployEnv, at int64, now time.Time) error {
+	if env != EnvDev && env != EnvPreview {
+		return fmt.Errorf("expires_at applies to dev and preview lanes only")
+	}
+	if at <= now.UnixMilli() || at > now.Add(maxLaneExpiry).UnixMilli() {
+		return fmt.Errorf("expires_at must be in the next 30 days, in unix milliseconds")
+	}
+	return nil
+}
+
 func (s *Server) runLaneExpiryWorker() {
 	if s == nil || s.db == nil {
 		return

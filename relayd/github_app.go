@@ -238,8 +238,12 @@ func (s *Server) getGitHubAppConfig() (*githubAppConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	config.PrivateKey = s.decryptSecret(privateKeyEnc)
-	config.WebhookSecret = s.decryptSecret(webhookSecretEnc)
+	if config.PrivateKey, err = s.decryptSecret(privateKeyEnc); err != nil {
+		return nil, fmt.Errorf("GitHub App private key: %w", err)
+	}
+	if config.WebhookSecret, err = s.decryptSecret(webhookSecretEnc); err != nil {
+		return nil, fmt.Errorf("GitHub App webhook secret: %w", err)
+	}
 	return &config, nil
 }
 
@@ -266,7 +270,7 @@ func (s *Server) handleGitHubAppManifest(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !s.relaySecretKeyConfigured() {
-		httpError(w, http.StatusConflict, "set RELAY_SECRET_KEY before registering a GitHub App")
+		httpError(w, http.StatusConflict, errSecretKeyMissing.Error())
 		return
 	}
 	var request struct {
@@ -349,6 +353,16 @@ func (s *Server) handleGitHubAppManifestCallback(w http.ResponseWriter, r *http.
 		httpError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	privateKeyEnc, err := s.encryptSecret(conversion.PEM)
+	if err != nil {
+		httpError(w, http.StatusConflict, "store GitHub App credentials: "+err.Error())
+		return
+	}
+	webhookSecretEnc, err := s.encryptSecret(conversion.WebhookSecret)
+	if err != nil {
+		httpError(w, http.StatusConflict, "store GitHub App credentials: "+err.Error())
+		return
+	}
 	now := time.Now().UnixMilli()
 	_, err = s.db.Exec(
 		`INSERT INTO github_app_config
@@ -359,7 +373,7 @@ func (s *Server) handleGitHubAppManifestCallback(w http.ResponseWriter, r *http.
 		 private_key_enc=excluded.private_key_enc, webhook_secret_enc=excluded.webhook_secret_enc,
 		 updated_at=excluded.updated_at`,
 		defaultGitHubAppConfigID, conversion.ID, conversion.ClientID, conversion.Slug, conversion.Name,
-		conversion.Owner.Login, s.encryptSecret(conversion.PEM), s.encryptSecret(conversion.WebhookSecret), now, now,
+		conversion.Owner.Login, privateKeyEnc, webhookSecretEnc, now, now,
 	)
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, "store GitHub App credentials: "+err.Error())

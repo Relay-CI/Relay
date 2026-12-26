@@ -2,7 +2,7 @@
 data/
 *.log
 
-# old admin panel (replaced by ui-src-next)
+# old admin panel (replaced by admin)
 ui-src/
 
 # common junk

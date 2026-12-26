@@ -80,7 +80,10 @@ func (s *Server) runStationWorker(req DeployRequest, image string, env map[strin
 	next := nextActiveSlot(active)
 	name := appSlotContainerName(req.App, req.Env, req.Branch, next)
 	old := appSlotContainerName(req.App, req.Env, req.Branch, active)
-	spec := s.buildAppContainerSpec(rt, req.App, req.Env, req.Branch, name, image, req.ServicePort, network, env)
+	spec, err := s.buildAppContainerSpec(rt, req.App, req.Env, req.Branch, name, image, req.ServicePort, network, env)
+	if err != nil {
+		return err
+	}
 	spec.PortBindings = nil
 	spec.Volumes = req.stationVolumes
 	if !a.StopApp(name) {
