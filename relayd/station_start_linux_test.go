@@ -24,6 +24,12 @@ func TestStationBuildDefaults(t *testing.T) {
 			t.Fatal(tc)
 		}
 	}
+	t.Setenv("RELAY_BUILD_MEMORY_LIMIT", "5g")
+	cmd := exec.Command("station", "build-dockerfile")
+	configureStationBuild(cmd)
+	if !slices.Contains(cmd.Env, "STATION_BUILD_MEMORY_LIMIT=5g") {
+		t.Fatal("RELAY_BUILD_MEMORY_LIMIT does not reach Station builds")
+	}
 	t.Setenv("RELAY_TOKEN", "must-not-forward")
 	t.Setenv("STATION_STATE_DIR", "/srv/test station")
 	args := stationUnitArgs("/root/.relay/bin/station")

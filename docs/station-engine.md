@@ -14,6 +14,8 @@ Relay launches Linux Dockerfile builds with an isolated bridge per `RUN`. These 
 
 On Docker hosts with the iptables `FORWARD` policy set to `DROP` and a `DOCKER-USER` jump, Relay-managed builds append temporary rules for the build address, bridge and default uplink. They allow UDP 53, TCP 53/80/443 and established or related replies. Earlier firewall decisions still apply. Station removes the rules when the step finishes or is cancelled. The rules do not apply to running apps. Set `STATION_BUILD_FORWARD=off` on relayd to manage forwarding yourself.
 
+Each build step may use three quarters of the host's memory (at least 2 GB), plus swap. Set `RELAY_BUILD_MEMORY_LIMIT` on relayd, for example `5g`, to change this, or `0` to remove the limit. Large Next.js builds need the most.
+
 The host must support bridge egress and IPv4 forwarding. Relay leaves the host forwarding policy, global sysctls, DNS files and operator-created firewall rules unchanged. Use `relay cancel <deploy-id>` or **Cancel build** to stop a build. Closing the log stream leaves it running.
 
 ## How a Station deploy runs

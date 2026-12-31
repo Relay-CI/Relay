@@ -384,13 +384,17 @@ func execRun(ctx context.Context, ins DFInstruction, stageDir, workdir string, m
 	if os.Getuid() != 0 {
 		return fmt.Errorf("isolated RUN requires cgroup delegation and root")
 	}
+	limits, err := buildLimits()
+	if err != nil {
+		return err
+	}
 	id := randHex(8)
 	rec := &ContainerRecord{
 		ID: id, Dir: stageDir, ContainerCwd: workdir,
 		Command: []string{"/bin/sh", "-c", ins.Shell},
 		UserEnv: m.Env, User: m.User, NetMode: "none",
 		// Builds may use idle CPUs but yield them to running containers.
-		Limits: ResourceLimits{PidsLimit: 512, CPUWeight: 20, MemoryBytes: 2 << 30},
+		Limits: limits,
 	}
 	for _, mount := range ins.RunMounts {
 		if mount.Type != "cache" || strings.TrimSpace(mount.Target) == "" || strings.ContainsAny(mount.Target, ",:") {
@@ -455,6 +459,12 @@ func execRun(ctx context.Context, ins DFInstruction, stageDir, workdir string, m
 		_ = res.Cmd.Process.Kill()
 		<-done
 		err = ctx.Err()
+	}
+	if err != nil && ctx.Err() == nil {
+		// Read before the cgroup and its counters are removed.
+		if st, statErr := cgroupReadStats(id); statErr == nil && st.OOMKills > 0 {
+			err = buildOOMError(limits.MemoryBytes)
+		}
 	}
 	if cleanupErr := cgroupKill(id, 2*time.Second); cleanupErr != nil {
 		return fmt.Errorf("RUN cleanup: %w", cleanupErr)

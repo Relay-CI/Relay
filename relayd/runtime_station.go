@@ -99,6 +99,9 @@ func configureStationBuild(cmd *exec.Cmd) {
 	if os.Getenv("STATION_BUILD_FORWARD") == "" {
 		cmd.Env = append(cmd.Env, "STATION_BUILD_FORWARD=auto")
 	}
+	if mem := strings.TrimSpace(os.Getenv("RELAY_BUILD_MEMORY_LIMIT")); mem != "" && os.Getenv("STATION_BUILD_MEMORY_LIMIT") == "" {
+		cmd.Env = append(cmd.Env, "STATION_BUILD_MEMORY_LIMIT="+mem)
+	}
 }
 
 func runLoggedCommandWithContext(ctx context.Context, dir string, logw io.Writer, timeout time.Duration, label, bin string, args ...string) error {
