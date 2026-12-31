@@ -44,6 +44,7 @@ const relaydServiceUsage = `relayd service — manage systemd unit (Linux)
 Usage:
 	relayd service unit [--name relayd] [--user root] [--group root] [--data-dir /var/lib/relayd] [--addr :8080] [--bin /usr/local/bin/relayd]
 	relayd service install [--name relayd] [--user root] [--group root] [--data-dir /var/lib/relayd] [--addr :8080] [--bin /usr/local/bin/relayd]
+	relayd service enable-station [--name relayd]   run an installed service as root, which the Station engine needs
 
 Examples:
 	relayd service unit
@@ -2787,6 +2788,8 @@ func handleServiceCommand(args []string) error {
 		return nil
 	case "install":
 		return installSystemdUnit(cfg)
+	case "enable-station":
+		return enableStationService(cfg.Name)
 	default:
 		return fmt.Errorf("unknown service subcommand %q\n\n%s", mode, relaydServiceUsage)
 	}

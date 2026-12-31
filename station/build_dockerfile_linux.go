@@ -58,6 +58,9 @@ func BuildDockerfile(ctx context.Context, dockerfilePath, contextDir, outDir str
 		return nil, err
 	}
 	defer releaseLayers()
+	mounts := newBuildCacheMounts(contextDir, cache)
+	defer mounts.Close()
+	ctx = context.WithValue(ctx, buildMountsContextKey{}, mounts)
 	stageDirs := make(map[string]string)
 	var finalManifest *BuildManifest
 
@@ -228,6 +231,7 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (_ *BuildMan
 			}
 		}
 		var execErr error
+		started := time.Now()
 		stepCtx := ctx.ctx
 		if !isFinal && workspace.overlay != nil && step == len(stage.Instructions)-1 && ins.Kind == DFRun && keys[step] != "" {
 			stepCtx = withGoBuildCache(stepCtx, stage, ctx.contextDir, workspace.overlay.id, m)
@@ -235,6 +239,9 @@ func buildStage(idx int, stage DFStage, isFinal bool, ctx stageCtx) (_ *BuildMan
 		workdir, execErr = execInstruction(stepCtx, ins, rootfs, workdir, m, ctx.stageDirs, ctx.contextDir, ctx.logw)
 		if execErr != nil {
 			return nil, nil, execErr
+		}
+		if took := time.Since(started); took >= time.Second {
+			ctx.logf("[build] stage %d step %d/%d: %s took %.1fs", idx, step+1, len(stage.Instructions), ins.Kind, took.Seconds())
 		}
 		if step >= cached && ins.Kind == DFRun && workspace.overlay != nil {
 			if err := workspace.overlay.commit(keys[step]); err != nil {
@@ -373,8 +380,8 @@ func execInstruction(ctx context.Context, ins DFInstruction, stageDir, workdir s
 	return workdir, nil
 }
 
-// RUN never consumes the daemon environment, /dev tree or a shared writable
-// dependency cache. Cache mounts are private to this build, including stages.
+// RUN never consumes the daemon environment, /dev tree or files of another
+// application. Cache mounts belong to one application, see buildCacheMounts.
 type buildCacheContextKey struct{}
 
 func execRun(ctx context.Context, ins DFInstruction, stageDir, workdir string, m *BuildManifest, logw io.Writer) (result error) {
@@ -400,13 +407,12 @@ func execRun(ctx context.Context, ins DFInstruction, stageDir, workdir string, m
 		if mount.Type != "cache" || strings.TrimSpace(mount.Target) == "" || strings.ContainsAny(mount.Target, ",:") {
 			return fmt.Errorf("unsupported RUN mount %q at %q", mount.Type, mount.Target)
 		}
-		base, _ := ctx.Value(buildCacheContextKey{}).(string)
-		if base == "" {
-			return fmt.Errorf("missing private build cache")
+		mounts, _ := ctx.Value(buildMountsContextKey{}).(*buildCacheMounts)
+		if mounts == nil {
+			return fmt.Errorf("missing build cache")
 		}
-		key := sha256.Sum256([]byte(firstNonEmptyStr(mount.ID, mount.Source, mount.Target)))
-		src := filepath.Join(base, fmt.Sprintf("%x", key))
-		if err := os.MkdirAll(src, 0700); err != nil {
+		src, err := mounts.dir(firstNonEmptyStr(mount.ID, mount.Source, mount.Target))
+		if err != nil {
 			return err
 		}
 		target := resolveContainerPath(workdir, mount.Target)

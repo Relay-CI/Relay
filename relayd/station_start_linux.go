@@ -26,6 +26,7 @@ func ensureStationReady(ctx context.Context, logf func(string, ...any)) error {
 		return ctx.Err()
 	}
 	if stationAgentHealthy() {
+		warnOldStationDaemon(logf)
 		return nil
 	}
 	// A read-only probe can have cached a miss just before the socket appeared.
@@ -34,7 +35,10 @@ func ensureStationReady(ctx context.Context, logf func(string, ...any)) error {
 		return nil
 	}
 	sock := stationSocketPath()
-	if os.Geteuid() != 0 || sock != "/run/station/station.sock" {
+	if os.Geteuid() != 0 && sock == "/run/station/station.sock" {
+		return fmt.Errorf("Station needs relayd to run as root, and this relayd does not; on the server run: sudo relayd service enable-station (or choose Docker in the lane's settings)")
+	}
+	if sock != "/run/station/station.sock" {
 		return fmt.Errorf("cannot reach Station at %s; check the external daemon and socket permissions", sock)
 	}
 	if logf != nil {
@@ -44,6 +48,13 @@ func ensureStationReady(ctx context.Context, logf func(string, ...any)) error {
 		return err
 	}
 	return waitStationReady(ctx, sock, logf)
+}
+
+// The daemon keeps running when relayd is updated, so an old one can lack fixes.
+func warnOldStationDaemon(logf func(string, ...any)) {
+	if a, err := getStationAgent(); logf != nil && err == nil && a != nil && a.outdated.Load() {
+		logf("[station] the running Station daemon is from an older release; to update it, which briefly interrupts Station apps, run: sudo systemctl stop station && sudo systemctl restart relayd")
+	}
 }
 
 func waitStationReady(ctx context.Context, sock string, logf func(string, ...any)) error {
@@ -110,9 +121,10 @@ func stationUnitArgs(bin string) []string {
 	args := []string{
 		"--unit=station.service", "--collect", "--service-type=exec",
 		"--property=Delegate=yes", "--property=Restart=on-failure",
-		"--property=RestartSec=3", "--setenv=STATION_TCP=0",
+		// Apps and their proxies outlive the daemon, which adopts them again.
+		"--property=RestartSec=3", "--property=KillMode=process", "--setenv=STATION_TCP=0",
 	}
-	for _, key := range []string{"STATION_STATE_DIR", "STATION_RUN_DIR", "STATION_CGROUP_PARENT", "STATION_EGRESS", "STATION_PROXY_BIND", "STATION_BUILD_NETWORK"} {
+	for _, key := range []string{"STATION_STATE_DIR", "STATION_RUN_DIR", "STATION_CGROUP_PARENT", "STATION_EGRESS", "STATION_FORWARD", "STATION_PROXY_BIND", "STATION_BUILD_NETWORK"} {
 		if v := os.Getenv(key); v != "" {
 			args = append(args, "--setenv="+key+"="+v)
 		}

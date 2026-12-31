@@ -46,6 +46,7 @@
     "deploy.js",
     "db-backup.js",
     "releases.js",
+    "agent-service.js",
     "config.js",
     "README.md"
   ]

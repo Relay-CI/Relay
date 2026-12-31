@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,7 @@ type stationAgent struct {
 	token string
 
 	storageWarning atomic.Pointer[string] // last reported by /health
+	outdated       atomic.Bool            // lacks a feature of this release
 }
 
 func (a *stationAgent) setToken(t string) {
@@ -112,9 +114,11 @@ func (a *stationAgent) healthy() bool {
 		return false
 	}
 	var health struct {
-		StorageWarning string `json:"storage_warning"`
+		StorageWarning string   `json:"storage_warning"`
+		Features       []string `json:"features"`
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&health) == nil {
+		a.outdated.Store(!slices.Contains(health.Features, "egress-forward"))
 		if old := a.storageWarning.Swap(&health.StorageWarning); health.StorageWarning != "" && (old == nil || *old != health.StorageWarning) {
 			fmt.Fprintf(os.Stderr, "station storage: %s\n", health.StorageWarning)
 		}

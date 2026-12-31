@@ -195,7 +195,7 @@ relay agent install --version v0.1.7
 relay agent install --beta    # newest beta, for testing
 ```
 
-Installs to `~/.relay/bin/` and prints the PATH line to add.
+If this machine runs relayd as a systemd service, the files the service runs are replaced, and the command to restart it is printed. Otherwise they go to `~/.relay/bin/`. `--dir` or `RELAY_BIN_DIR` choose another place.
 
 ### `agent update`
 

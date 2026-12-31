@@ -220,7 +220,9 @@ func configureBridgeEgress(ni netInfo) error {
 	if err != nil {
 		return failure(fmt.Errorf("install bridge NAT/isolation: %w", err))
 	}
-	warnForwardDrop(ni)
+	if strings.HasPrefix(ni.Name, "station-build-") || !allowEgressForward(ni) {
+		warnForwardDrop(ni)
+	}
 	return setBridgeForwarding(ni, true)
 }
 
@@ -275,6 +277,9 @@ func pruneBridgeRules(bridge, subnet string) error {
 		warnOnce("station: nft cleanup: " + err.Error())
 	}
 	if iptablesPath() != "" {
+		if err := removeEgressForward(bridge, subnet); err != nil {
+			warnOnce("station: forward rule cleanup: " + err.Error())
+		}
 		return configureIPTables(ni, true)
 	}
 	return nil

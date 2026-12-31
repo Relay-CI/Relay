@@ -37,6 +37,8 @@ For a persistent Linux installation that survives SSH disconnects and reboots, u
 sudo relayd service install --user relay --group relay --data-dir /var/lib/relayd
 ```
 
+To use the experimental Station engine as well, relayd must run as root. `sudo relayd service enable-station` changes an installed service.
+
 Choose the persistent data location before deploying apps. See the [agent reference](../relayd/README.md) before changing an existing installation's data directory.
 
 ## 2. Connect your project — on your laptop

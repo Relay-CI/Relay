@@ -240,6 +240,7 @@ function parseArgs(argv) {
 }
 
 const { compareVersions, newestTag } = require("./releases");
+const { agentInstallDir, relaydService, writable } = require("./agent-service");
 
 function isOlderVersion(installed, latest) {
   return compareVersions(installed, latest) < 0;
@@ -1707,7 +1708,7 @@ ${c.bold}COMMANDS${c.reset}
   ${c.cyan}agent install${c.reset}                Download relayd + station binaries for this platform
     --version <v>            Pin a release version (default: latest)
     --beta                   Newest beta instead (also for agent update)
-    --dir     <path>         Install directory (default: ~/.relay/bin)
+    --dir     <path>         Install directory (default: where the relayd service runs, else ~/.relay/bin)
   ${c.cyan}agent update${c.reset}                 Update relayd + station to latest release
   ${c.cyan}agent status${c.reset}                 Show installed agent version and path
 `);
@@ -1748,11 +1749,7 @@ async function main() {
   }
 
   if (cmd === "version") {
-    const installDir = path.resolve(
-      args.dir ||
-        process.env.RELAY_BIN_DIR ||
-        path.join(os.homedir(), ".relay", "bin"),
-    );
+    const installDir = agentInstallDir(args.dir);
     const ext = process.platform === "win32" ? ".exe" : "";
     const vf = path.join(installDir, ".relay-version");
 
@@ -1823,11 +1820,7 @@ async function main() {
 
   // â”€â”€ init â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (cmd === "doctor") {
-    const installDir = path.resolve(
-      args.dir ||
-        process.env.RELAY_BIN_DIR ||
-        path.join(os.homedir(), ".relay", "bin"),
-    );
+    const installDir = agentInstallDir(args.dir);
     const ext = process.platform === "win32" ? ".exe" : "";
     const relaydPath = path.join(installDir, `relayd${ext}`);
     const stationPath = path.join(installDir, `station${ext}`);
@@ -2904,11 +2897,7 @@ async function main() {
     const sub = args._[1];
     const beta = String(args.beta) === "true";
 
-    const installDir = path.resolve(
-      args.dir ||
-        process.env.RELAY_BIN_DIR ||
-        path.join(os.homedir(), ".relay", "bin"),
-    );
+    const installDir = agentInstallDir(args.dir);
 
     function platformAsset() {
       const p = process.platform;
@@ -2938,7 +2927,9 @@ async function main() {
       info(`Into     : ${installDir}`);
       console.log("");
 
-      await fsp.mkdir(installDir, { recursive: true });
+      if (!writable(installDir)) {
+        die(`Cannot write to ${installDir}. Run the command with sudo, or choose another place with --dir.`);
+      }
 
       const dlSpinner = createSpinner(`Downloading ${asset.tarball}`);
       dlSpinner.start();
@@ -2991,6 +2982,18 @@ async function main() {
       ok(
         `station  ${c.dim}\u2192${c.reset} ${path.join(installDir, "station" + ext)}`,
       );
+
+      const service = relaydService();
+      if (service) {
+        console.log("");
+        if (path.dirname(service.bin) !== installDir) {
+          warn(`The relayd service runs ${service.bin}, which was not updated. Install there with --dir ${path.dirname(service.bin)}`);
+        } else {
+          console.log(`${c.bold}Restart the service to use this version:${c.reset}`);
+          console.log(`  ${c.cyan}sudo systemctl restart relayd${c.reset}\n`);
+        }
+        return;
+      }
 
       console.log(`\n${c.bold}Add to PATH then start the agent:${c.reset}`);
       if (process.platform === "win32") {

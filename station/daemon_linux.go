@@ -197,6 +197,9 @@ func cmdDaemon(portFile string) {
 	initPublishPool(poolSize)
 	if os.Getuid() == 0 {
 		reconcileOnStart()
+		if egressForwardEnabled() {
+			go keepEgressForward()
+		}
 	}
 
 	// Primary endpoint: a Unix socket readable by root (or STATION_SOCKET_GROUP).
@@ -275,7 +278,7 @@ func daemonHealth(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set(hdrContentType, mimeJSON)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":              true,
-		"features":        []string{"wait-ready", "publish", "limits", "stats", "logs", "route-pools-v1", "volumes"},
+		"features":        []string{"wait-ready", "publish", "limits", "stats", "logs", "route-pools-v1", "volumes", "egress-forward"},
 		"storage_warning": storageWarning,
 	})
 }

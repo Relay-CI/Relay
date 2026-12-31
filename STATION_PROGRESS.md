@@ -6,6 +6,20 @@ Updated 23 December 2026. Docker is still the default engine and Station is opt-
 
 The dashboard was rebuilt in `relayd/admin` (Preact, Vite; see its README) and builds into `relayd/ui`. The previous one is kept, unused, in `relayd/archive/ui-src-next`. It was tested in Chrome against an isolated relayd with a stand-in for the Docker CLI. Not tested yet: real containers and builds, GitHub, and Station lanes.
 
+## Setup, networking and build caches (31 December 2026, after v0.1.151-beta.1)
+
+Found while moving a real server (Ubuntu 24.04, Docker, 8 GB) to Station:
+
+- **Outbound traffic of running apps** (`egress_forward_linux.go`). Docker's `FORWARD DROP` policy blocked it, so a database connection timed out. The daemon now appends tagged rules per bridge, checks them every 30 s and removes them with the network. This replaces the earlier decision to only log advice. Tested in a network namespace with that policy: the previous build timed out, this one connects, survives a flushed chain, and a DROP in `DOCKER-USER` still wins.
+- **Cache mounts persist** (`build_cache_mounts_linux.go`), per lane, inside the layer budget. A crash or power loss discards a cache instead of reusing half of it.
+- **Build memory** (`build_memory_linux.go`): three quarters of the host instead of 2 GB, swap allowed.
+- **Setup**: `relayd service enable-station` (`relayd/service_station.go`), and `relay agent install` follows the service (`relay-client/agent-service.js`).
+- New transient `station.service` units use `KillMode=process`. A daemon without the `egress-forward` feature is reported in the deploy log.
+
+One run each of a Next.js 16 app in WSL2: a code change took 91 s before and 77 s after. With changed packages, `npm ci` took 131 s with empty caches and 45 s with kept ones.
+
+Not tested: `KillMode=process` with running lanes, and these changes on a real server.
+
 ## Station fixes (26 December 2026, v0.1.150-beta.2)
 
 - **Session lanes answered 502 while relayd was down** (`edge_policy.go`). `28a9faf` changed the type of the route in the request context, and the fallback still looked for the old one. The unit test built the request by hand and missed it; it now uses `prepareProxyRoute`. In v0.1.148 and v0.1.149.
